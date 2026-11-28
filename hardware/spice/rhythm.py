@@ -8,6 +8,7 @@ H = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, H)
 import supply
 def taperA(x): return 0.2 * x if x <= 0.5 else 0.1 + 1.8 * (x - 0.5)
+def bassLaw(x): return 0.2 * x if x <= 0.5 else 0.1 + 1.0 * (x - 0.5)   # 15k audio pot, as a fraction of 25k
 def power(pres, rail, kn):
     """Long-tailed pair, LM3886 and feedback with Presence, from the pair's first gate lg1. Rails: fixed at +/-rail by default
     (an ideal supply); supply=rheo or supply=active with sag=S builds the real supply (supply.py) and limits the LM3886 at its live rails."""
@@ -58,19 +59,20 @@ CRS dsg 0 {S['c']:.6g}
 RNF out lg2 100k
 RFB lg2 0 4.7k
 CPR lg2 pn 0.1u
-RPR pn 0 {5000*(1-pres)+47:.6g}
+RPR pn 0 {5000*(1-max(pres,0.5))+47:.6g}
 """
 # DRIVE stage parts (v0.3.1): kn may override them (dcc, drtop, drbot, drstop, drs, dcs, dcd) to try alternatives
 DRIVE = dict(dcc=47e-9, drtop=100e3, drbot=3.3e3, drstop=47e3, drs=1.5e3, dcs=0.68e-6, dcd=470e-12)
 # SAG parts (v0.5), as SagParts in the engine
 SAG = dict(reff=16.0, ra=3.3e3, rr=68e3, c=1e-6, kl=0.5, kp=22e3 / (2 * 30e3), dmax=16.0)
 # CLIP parts (v0.5), as ClipParts in the engine
-CLIP = dict(rg=1.5e3, cg=33e-6, rf0=7.5e3, rpot=100e3, cf=2.2e-9, rs=4.7e3, rb1=10e3, rb2=2e3, cl=4.7e-9, rout=6.2e3, vsat=13.5)
+CLIP = dict(rg=1.5e3, cg=33e-6, rf0=7.5e3, rpot=100e3, cf=2.2e-9, rs=4.7e3, rb1=10e3, rpot2=56e3, rb2=2e3, cl=4.7e-9, rout=6.2e3, vsat=13.5)
 def clip_stage(jub):
-    c = CLIP; rp = c["rpot"] * taperA(min(max(jub / 10, 0), 1))
+    c = CLIP; rp = c["rpot"] * taperA(min(max(jub / 10, 0), 1)); rb1 = c["rb1"] + c["rpot2"] * taperA(min(max(jub / 10, 0), 1))
     return f"""* CLIP (v0.5): G3 -> OPA2134 non-inverting drive stage (Rg {c['rg']:.3g} + Cg {c['cg']:.3g} to ground, Rf0 {c['rf0']:.3g} + the 100k audio pot
 *   ({rp:.6g}) with Cf {c['cf']:.3g} across) limited at +/-{c['vsat']:g} V -> Rs {c['rs']:.3g} -> two red LEDs in series (+) / one red LED (-) -> buffer
-*   -> makeup Rb1 {c['rb1']:.3g} / Rb2 {c['rb2']:.3g} (Cl {c['cl']:.3g} across Rb2) -> buffer -> Rout {c['rout']:.3g} -> Q3's gate
+*   -> makeup Rb1 {c['rb1']:.3g} + the pot's second gang ({rb1 - c['rb1']:.6g}, 56k audio) / Rb2 {c['rb2']:.3g} (Cl {c['cl']:.3g} across Rb2)
+*   -> buffer -> Rout {c['rout']:.3g} -> Q3's gate
 ECL oa 0 g3 cin 1e5
 BCL co 0 V=max(min(V(oa),{c['vsat']:g}),-{c['vsat']:g})
 RCF1 co cfa {c['rf0']:.6g}
@@ -83,11 +85,17 @@ DC1 cl cl2 LED
 DC2 cl2 0 LED
 DC3 0 cl LED
 BCB cb 0 V=V(cl)
-RCB1 cb cm {c['rb1']:.6g}
+RCB1 cb cm {rb1:.6g}
 RCB2 cm 0 {c['rb2']:.6g}
 CCL cm 0 {c['cl']:.6g}
 BCO cq 0 V=V(cm)
 RCO cq g3c {c['rout']:.6g}"""
+def presence_cut(pres):
+    """Presence's lower half (v0.5): gang B (100k, audio law) is the pair's 100k gate resistor, 4.7 nF from the gate to its wiper"""
+    tc = min(max((5 - 10 * pres) / 5, 0), 1)
+    if tc <= 0: return "RL1 lg1 0 100k"
+    lo = min(max(taperA(1 - tc), 0.0005), 0.9995)
+    return f"* PRESENCE below 5: gang B wiper at {lo:.4f} of its track from ground\nRL1A lg1 pw {100e3*(1-lo):.6g}\nRL1B pw 0 {100e3*lo:.6g}\nCPW lg1 pw 4.7n"
 def drive_stage(dv, kn):
     d = {k: kn.get(k, v) for k, v in DRIVE.items()}
     return f"""* DRIVE: Q1 follower -> 1k -> {d['dcc']:.3g} -> {d['drtop']:.3g} -> 100k log pot ({d['drbot']:.3g} below) -> {d['drstop']:.3g} gate stopper
@@ -107,7 +115,7 @@ CSQ sd 0 {d['dcs']:.6g}
 BBUFD bd 0 V=max(min(V(dq),17.98),0.02)
 RTH1 bd d1b 6.8k"""
 def netlist(amp, kn, out):
-    t = min(max(kn["treble"] / 10, 0.0004), 0.9996); b = max(taperA(kn["bass"] / 10), 0.0004); m = max(kn["middle"] / 10, 0.004)
+    t = min(max(kn["treble"] / 10, 0.0004), 0.9996); b = max(bassLaw(kn["bass"] / 10), 0.0004); m = max(kn["middle"] / 10, 0.004)
     vv = min(max(taperA(kn["volume"] / 10), 0.0005), 0.9995); ma = min(max(taperA(kn["master"] / 10), 0.0005), 0.9995)
     jub = kn["jubilee"]; con = jub >= 0.05
     dr = kn.get("drive", 0); don = dr >= 0.05; dv = min(max(taperA(dr / 10), 0.0005), 0.9995)
@@ -118,7 +126,7 @@ def netlist(amp, kn, out):
 .model LED D(IS={isled:.6e} N=2)
 VDD dd 0 DC 18
 {"VP vp 0 DC 15" + chr(10) + "VN vn 0 DC -15" if kn.get("sag", 0) < 0.05 else f"BVP vp 0 V=15-{SAG['kp'] * SAG['kl']:.9g}*V(dsg)" + chr(10) + f"BVN vn 0 V=-15+{SAG['kl']:g}*V(dsg)"}
-{"VIN in 0 SIN(0 " + str(amp) + " 220)" if kn.get("burst", 1) == 1 else f"BIN in 0 V={amp}*sin(2*pi*220*time)*(1+{kn['burst'] - 1}*(time<0.1))"}
+{"VIN in 0 SIN(0 " + str(amp) + " " + str(kn.get("freq", 220)) + ")" if kn.get("burst", 1) == 1 else f"BIN in 0 V={amp}*sin(2*pi*{kn.get('freq', 220)}*time)*(1+{kn['burst'] - 1}*(time<0.1))"}
 * Q1: 1k stopper, 1M leak; source 3.3k then 1.5k || 0.68u
 RIN in g1 1k
 RLK g1 0 1Meg
@@ -164,7 +172,7 @@ R4 a4 mw 4.7k
 RM1 mw mv {100e3*(1-ma):.6g}
 RM2 mv 0 {100e3*ma:.6g}
 C5 mv lg1 1u
-RL1 lg1 0 100k
+{presence_cut(pres)}
 {power(pres, rail, kn)}.tran 2.6u 0.5 {kn.get("tstart", 0.3)} 2.6u
 .control
 run

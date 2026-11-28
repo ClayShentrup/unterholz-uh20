@@ -73,6 +73,9 @@ struct Butter8 {
 };
 
 inline double taperA(double x) { return x <= 0.5 ? 0.2 * x : 0.1 + 1.8 * (x - 0.5); }
+// BASS (v0.5): a 15k audio pot (about 17% at half; v0.4.1's 25k pot at 10% matched it up to 5, and its top quarter did nothing
+// audible, the stack's bass being complete by about 14k), as a fraction of the stack's 25k: identical arithmetic up to half
+inline double bassLaw(double x) { return x <= 0.5 ? 0.2 * x : 0.1 + 1.0 * (x - 0.5); }
 inline double clampd(double x, double lo, double hi) { return x < lo ? lo : (x > hi ? hi : x); }
 
 struct Params {
@@ -91,7 +94,7 @@ public:
         srate = sampleRate; OS = osFor(srate); FSI = srate * OS;
         XF = kRef ? 32768 : (int)std::lround(32768 * FSI / 384000);
         aaup.set(18000, FSI); aadn.set(18000, FSI);
-        built = false; update(p, true); reset();
+        built = false; update(tgt, true); reset(); gliding = false;
     }
     void reset() {
         aaup.reset(); aadn.reset();
@@ -102,9 +105,18 @@ public:
         cpl.initDC(ltp.d20); fb.initDC(0);
         vout = 0; vposR = vnegR = railRest(); ph = 0; psin = 0; pcos = 1; xf = 0; isense = 0; dsag = 0; ltp.iinj = 0; ltp.Vp = LTP_V; ltp.Vn = -LTP_V;
     }
-    void setParams(const Params& np) { if (!(np == p)) update(np, false); }
+    // A new setting glides there (v0.5): the continuous knobs move toward it with a 10 ms time constant, the circuit rebuilt every
+    // 32 samples, as a turned pot moves through its travel rather than jumping (an instant jump of Master or Clip clicked); the
+    // switches (Bright, Shift, Output) change at once. Before prepare(), and for a setting that does not change, nothing glides.
+    void setParams(const Params& np) {
+        if (np == tgt) return;
+        tgt = np;
+        if (!built) { update(np, false); return; }
+        if (!gliding) { gliding = true; gcount = GS; }
+    }
     void process(float* buf, int n) { for (int i = 0; i < n; ++i) buf[i] = (float)tick(buf[i]); }
     double tick(double in) {
+        if (gliding && ++gcount >= GS) { gcount = 0; glideStep(); }
         const double xin = in * p.inputVolts;
         double ydec = 0;
         for (int k = 0; k < OS; ++k) {
@@ -118,6 +130,21 @@ public:
             if (k == 0) ydec = z;
         }
         return ydec * gout;
+    }
+
+    static constexpr int GS = 32;              // glide: samples between rebuilds
+    static constexpr double GLIDE_TAU = 0.010;  // glide: time constant (s)
+    Params tgt; bool gliding = false; int gcount = 0;
+    void glideStep() {
+        const double a = 1 - std::exp(-GS / (GLIDE_TAU * srate));
+        Params c = tgt;   // the switches and calibrations at once
+        auto mv = [&](double cur, double t) { const double v = cur + (t - cur) * a; return std::abs(t - v) < 1e-3 ? t : v; };
+        c.volume = mv(p.volume, tgt.volume); c.treble = mv(p.treble, tgt.treble); c.middle = mv(p.middle, tgt.middle); c.bass = mv(p.bass, tgt.bass);
+        c.presence = mv(p.presence, tgt.presence); c.clip = mv(p.clip, tgt.clip); c.sag = mv(p.sag, tgt.sag); c.master = mv(p.master, tgt.master);
+        // Drive glides within its travel; across its switch (0) it changes at once, as the switch's own crossfade covers that
+        c.drive = (tgt.drive >= 0.05) == (p.drive >= 0.05) ? mv(p.drive, tgt.drive) : tgt.drive; c.trimDb = mv(p.trimDb, tgt.trimDb);
+        update(c, false);
+        if (c == tgt) gliding = false;
     }
 
     // ---------------------------------------------------------------- circuit
@@ -161,7 +188,7 @@ public:
     jk::LongTailPair ltp;
     jk::Network<10> rN1;  // Q1 drain -> 4.7k -> A -> Mark III stack -> Volume (bright) -> 22n -> Q2 gate (1M); A -> 0.47u -> LEDs
     jk::Network<3> rN2;   // Q2 drain -> 22n -> 100k -> Q3 gate (6.8k)
-    jk::Network<5> rN3;   // Q3 drain -> 100n -> 47k -> Master (1M log) -> 0.1u -> LTP gate (1M)
+    jk::Network<6> rN3;   // Q3 drain -> 100n -> 47k -> Master (1M log) -> 0.1u -> LTP gate (1M); 5 = Presence gang B's wiper
     // DRIVE stage parts (v0.3.1): coupling cap, the resistors above and below the 100k pot, gate stopper, drain resistor and the
     // capacitor across it, source resistor and its (partial) bypass
     struct DriveParts { double Cc = 47e-9, Rtop = 100e3, Rbot = 3300, Rstop = 47e3, Rd = 68e3, Cd = 470e-12, Rs = 1500, Cs = 0.68e-6; } dp;
@@ -178,7 +205,7 @@ public:
     // across Rb2; Rout from the last buffer to Q3's gate (about G3's own source resistance, 100k || 6.8k); Vsat: the op-amp's output
     // swing on +/-15 V. The makeup puts the LEDs' knees at +0.6 / -0.3 V on Q3's gate, just inside the window where Q3 conducts
     // without clipping itself (cut-off at -0.31 V, its gate conducting from about +0.7 V), so the LEDs shape the clipping at every gain.
-    struct ClipParts { double Rg = 1.5e3, Cg = 33e-6, Rf0 = 7.5e3, Rpot = 100e3, Cf = 2.2e-9, Rs = 4.7e3, Rb1 = 10e3, Rb2 = 2e3, Cl = 4.7e-9, Rout = 6.2e3, Vsat = 13.5; } cp;
+    struct ClipParts { double Rg = 1.5e3, Cg = 33e-6, Rf0 = 7.5e3, Rpot = 100e3, Cf = 2.2e-9, Rs = 4.7e3, Rb1 = 10e3, Rpot2 = 56e3, Rb2 = 2e3, Cl = 4.7e-9, Rout = 6.2e3, Vsat = 13.5; } cp;
     Biquad cdrv, cmk;
     // LEDs: a red LED one way, two in series the other (1.8 V at 10 mA each)
     static constexpr double NVT1 = 2.0 * jk::VT, NVT2 = 4.0 * jk::VT;
@@ -198,6 +225,16 @@ public:
     double ksag = 0, isense = 0, dsag = 0; bool son = false;
     double psin = 0, pcos = 1, rsin = 0, rcos = 1, grsup = 1, kres = 0, ksense = 0, kat = 0, krt = 0;   // the default build's phasor and reciprocals
 
+    // PRESENCE (v0.5): one knob, a dual-gang pot with a balance (MN) law, each gang acting over its own half of the travel.
+    //   5-10, gang A (5k): the feedback presence of v0.4.1, unchanged: 0.1 uF + the gang + 47 ohm across the feedback network's 4.7k
+    //     leg, so the highs get less feedback (brighter). These settings render byte-identical to v0.4.1.
+    //   0-5, gang B (100k): the treble cut of a no-feedback presence (Mesa's patent US 7,412,064, its "modern" mode): the gang is the
+    //     pair's 100k gate resistor, with 4.7 nF from the gate to its wiper; turning down walks the wiper from the gate end (the
+    //     capacitor shorted, as at 5 and above) to ground, so the capacitor rolls the highs off ahead of the power section. Gang A
+    //     rests at its 5 setting meanwhile.
+    static double presenceR(double presence) { return 5000 * (1 - clampd(presence / 10, 0.5, 1)) + 47; }
+    static double presenceCut(double presence) { return clampd((5 - presence) / 5, 0, 1); }   // gang B's wiper, gate end (0) to ground (1)
+    static constexpr double PRES_CCUT = 4.7e-9;
     // rail-to-rail op-amp follower on the 18 V preamp supply (e.g. OPA2197): unity gain, limited at its rails
     static double buf(double v) { return std::clamp(v, 0.02, VPRE - 0.02); }
 
@@ -300,7 +337,7 @@ public:
         q1.src.R(1, -1, 1500); q1.src.C(1, -1, 0.68e-6 + (p.shift ? 22e-6 : 0)); q1.build(fs);
         // Q1 drain -> 4.7k -> A; Mark III stack from A (250p, 250k treble, 100k slope, 0.1u, 0.047u, 250k bass, 25k mid); w -> Volume
         {
-            const double t = clampd(p.treble / 10, 0.0004, 0.9996), b = std::max(taperA(p.bass / 10), 0.0004), m = std::max(p.middle / 10, 0.004);
+            const double t = clampd(p.treble / 10, 0.0004, 0.9996), b = std::max(bassLaw(p.bass / 10), 0.0004), m = std::max(p.middle / 10, 0.004);
             const double vv = clampd(taperA(p.volume / 10), 0.0005, 0.9995);
             // every pot <= 100k: the network is the original scaled by 1/10 (R) and 10 (C), driven by the drain's follower through
             // 6.8k (Q1's 68k drain resistance / 10), so its transfer is unchanged
@@ -327,12 +364,17 @@ public:
             const double rf = cp.Rf0 + cp.Rpot * taperA(clampd(p.clip / 10, 0, 1)), K = 2 * fs;
             const double a = rf * cp.Cf, b = cp.Rg * cp.Cg, c = rf * cp.Cg;
             cdrv.secondOrder(1, a + b + c, a * b, 1, a + b, a * b, K);
-            const double rp = cp.Rb1 * cp.Rb2 / (cp.Rb1 + cp.Rb2), k = cp.Rb2 / (cp.Rb1 + cp.Rb2);
+            const double rb1 = cp.Rb1 + cp.Rpot2 * taperA(clampd(p.clip / 10, 0, 1));   // the makeup's top: Rb1 + the pot's second gang
+            const double rp = rb1 * cp.Rb2 / (rb1 + cp.Rb2), k = cp.Rb2 / (rb1 + cp.Rb2);
             cmk.firstOrder(k, 0, 1, rp * cp.Cl, K);
         }
         const double ma = clampd(taperA(p.master / 10), 0.0005, 0.9995);
         { auto& n = rN3; n.clear(); n.rs = 4700; n.C(0, 1, 1e-6); n.R(1, 2, 4700); n.R(2, -1, 1e9);   // Q3 follower, 47k / 10
-          n.R(2, 3, 100e3 * (1 - ma)); n.R(3, -1, 100e3 * ma); n.C(3, 4, 1e-6); n.R(4, -1, 100e3); n.out = 4; n.build(fs); }
+          n.R(2, 3, 100e3 * (1 - ma)); n.R(3, -1, 100e3 * ma); n.C(3, 4, 1e-6);
+          const double tc = presenceCut(p.presence);
+          if (tc <= 0) { n.R(4, -1, 100e3); n.R(5, -1, 1e9); }   // Presence 5-10: gang B's capacitor shorted, its track the pair's 100k gate resistor (node 5 idle)
+          else { const double lo = clampd(taperA(1 - tc), 0.0005, 0.9995); n.R(4, 5, 100e3 * (1 - lo)); n.R(5, -1, 100e3 * lo); n.C(4, 5, PRES_CCUT); }   // gang B: audio law
+          n.out = 4; n.build(fs); }
         // ---- DRIVE: a cascaded J201 of the same family (Rd 68k || 470p, Rs 1.5k || 0.68u), fed through 47n and a 100k log pot with
         // 100k above it and 3.3k below it (so the stage's input runs from 1/60 of Q1's output just past the switch to 1/2 at 10: the low
         // end starts just above the clean tone's level, the top is the most gain the design allows), into the gate through a 47k stopper; at 0 a switch takes the
@@ -355,7 +397,7 @@ public:
         // Miller input capacitance of each J201 at its operating point, at its gate node
         // ---- power: long-tailed pair (J201 x2, 22k drains, 30k tail, +/-15 V), coupling into the LM3886, feedback with Presence
         { auto& n = cpl; n.clear(); n.rs = 1; n.C(0, -1, CCOMP); n.C(0, 1, 1e-6); n.R(1, -1, 47e3); n.out = 1; n.build(fs); }   // CCOMP: dominant-pole compensation at the pair's output
-        { auto& n = fb; n.clear(); n.rs = 100e3; n.R(0, -1, 4700); n.C(0, 1, 0.1e-6); n.R(1, -1, 5000 * (1 - clampd(p.presence / 10, 0, 1)) + 47); n.out = 0; n.build(fs); }
+        { auto& n = fb; n.clear(); n.rs = 100e3; n.R(0, -1, 4700); n.C(0, 1, 0.1e-6); n.R(1, -1, presenceR(p.presence)); n.out = 0; n.build(fs); }
         rsup = 0.3; grsup = 1 / rsup; kres = 1 / (CRES * fs); ksense = 1 / (SAG_TS * fs);
         krt = 1 / (sp.Rr * sp.C * fs); kat = krt + 1 / (sp.Ra * sp.C * fs);
         rsin = std::sin(2 * kPi * 60.0 / fs); rcos = std::cos(2 * kPi * 60.0 / fs);

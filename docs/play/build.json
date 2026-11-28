@@ -3,6 +3,6 @@
   "emscripten": "7.0.1",
   "flags": "-std=c++20 -O3 -fno-exceptions -fno-rtti --no-entry -sSTANDALONE_WASM -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=33554432 -sSTACK_SIZE=1048576",
   "sources": "source/dsp/UH20Engine.h source/dsp/JfetKit.h web/uh20_web.cpp tools/build_web.sh",
-  "sources_sha256": "9f3712b5f609418d21b7b7f35f20ac81f6740ee51e5f4bb371f4e6e0afc4f416",
-  "wasm_sha256": "9b8c6731c198b6bd757ad881bf9c36592a5fe1831a3d0b9573adb49b2247176a"
+  "sources_sha256": "55a4d25407822bbd0119d48431c269a5bec9226e679c2360cd3bfa8375214b0c",
+  "wasm_sha256": "ce10fbf8b1c66af16717ba918c1fa357d0790c44b5d2c891c66a6859c88ae2e0"
 }

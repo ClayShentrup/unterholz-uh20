@@ -12,10 +12,12 @@ int main(int argc, char** argv) {
     Params p; p.output = 1; p.clip = std::atof(argv[2]); p.drive = std::atof(argv[3]);
     const double AMP = std::atof(argv[1]), BURST = argc > 4 ? std::atof(argv[4]) : 1, T0 = argc > 5 ? std::atof(argv[5]) : 0.3;
     p.sag = argc > 6 ? std::atof(argv[6]) : 0;
+    p.presence = argc > 7 ? std::atof(argv[7]) : 5;
+    const double FQ = argc > 8 ? std::atof(argv[8]) : 220;
     Engine e; e.CRES = 1e3; e.setParams(p); e.prepare(48000);   // stiff reservoirs, as in the netlist's ideal supply
     const double FSI = e.FSI;
     for (int i = 0; i < (int)(0.5 * FSI); ++i) {
-        const double t = i / FSI; e.amp(AMP * (t < 0.1 ? BURST : 1) * std::sin(2 * kPi * 220 * t));
+        const double t = i / FSI; e.amp(AMP * (t < 0.1 ? BURST : 1) * std::sin(2 * kPi * FQ * t));
         if (t >= T0) std::printf("%.9e %.6f %.6f %.6f %.6f\n", t, e.don ? e.qd.vd : e.q1.vd, e.q3.vd, e.ltp.d2, e.vout);
     }
 }

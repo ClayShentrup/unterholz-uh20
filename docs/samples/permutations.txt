@@ -8,9 +8,9 @@
 08 Crunch - drive 6, clip 0, volume 5, treble 4, middle 7, bass 5, presence 6, master 6.5|drive=6 clip=0 volume=5 treble=4 middle=7 bass=5 presence=6 master=6.5
 09 Lead - drive 8, clip 0, volume 5, treble 4, middle 7, bass 5, presence 6, master 6.5|drive=8 clip=0 volume=5 treble=4 middle=7 bass=5 presence=6 master=6.5
 10 Lead - drive 10, clip 0, volume 5, treble 4, middle 7, bass 5, presence 6, master 6.5|drive=10 clip=0 volume=5 treble=4 middle=7 bass=5 presence=6 master=6.5
-11 Edge of breakup - drive 0, clip 5, volume 5, treble 4, middle 7, bass 5, presence 6, master 6.5|drive=0 clip=5 volume=5 treble=4 middle=7 bass=5 presence=6 master=6.5
-12 Edge of breakup - drive 2, clip 5, volume 5, treble 4, middle 7, bass 5, presence 6, master 6.5|drive=2 clip=5 volume=5 treble=4 middle=7 bass=5 presence=6 master=6.5
-13 Crunch - drive 4, clip 5, volume 5, treble 4, middle 7, bass 5, presence 6, master 6.5|drive=4 clip=5 volume=5 treble=4 middle=7 bass=5 presence=6 master=6.5
+11 Clean - drive 0, clip 5, volume 5, treble 4, middle 7, bass 5, presence 6, master 6.5|drive=0 clip=5 volume=5 treble=4 middle=7 bass=5 presence=6 master=6.5
+12 Clean - drive 2, clip 5, volume 5, treble 4, middle 7, bass 5, presence 6, master 6.5|drive=2 clip=5 volume=5 treble=4 middle=7 bass=5 presence=6 master=6.5
+13 Edge of breakup - drive 4, clip 5, volume 5, treble 4, middle 7, bass 5, presence 6, master 6.5|drive=4 clip=5 volume=5 treble=4 middle=7 bass=5 presence=6 master=6.5
 14 Lead - drive 6, clip 5, volume 5, treble 4, middle 7, bass 5, presence 6, master 6.5|drive=6 clip=5 volume=5 treble=4 middle=7 bass=5 presence=6 master=6.5
 15 Lead - drive 8, clip 5, volume 5, treble 4, middle 7, bass 5, presence 6, master 6.5|drive=8 clip=5 volume=5 treble=4 middle=7 bass=5 presence=6 master=6.5
 16 Lead - drive 10, clip 5, volume 5, treble 4, middle 7, bass 5, presence 6, master 6.5|drive=10 clip=5 volume=5 treble=4 middle=7 bass=5 presence=6 master=6.5

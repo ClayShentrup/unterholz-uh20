@@ -72,6 +72,7 @@ Added 2026-11-28 (Rindu 2.2; each against a fault that once shipped or nearly di
   rates_all    44.1, 48, 88.2, 96, 176.4 and 192 kHz agree, effects in and out, random settings included
   presets      every factory preset (renderer --presets; spec presets_cli) rendered and put through the main checks
   range        contexts may carry their own "_limits"
+  tone         tone knobs judged by the spectrum's shape across their travel (near-inert FAIL, dead stretch WARN)
 Their spec fields: fx_context, stability_knobs, pedal, pump_fx, knob_ranges, fuzz_settings, mute_knobs, sustain_by_design,
 automation, presets_cli, fx_max, stereo_fx (each described where it is read, below).
 """
@@ -387,10 +388,33 @@ def t_pump(amp, R, pool, quick, di):
     sigs = {"chord": held_chord(), "note": held_note()}
     for nm, x in sigs.items():
         r_in = rise_db(x); R.check("pump", f"input {nm}", r_in < 0.5, f"the test signal itself rises {r_in:.2f} dB (must be under 0.5)")
-    res = list(pool.map(lambda j: (j, rise_db(amp.render(sigs[j[1]], j[0][1], cab=False))), [(c, s) for c in cases for s in sigs]))
+    # (2026-11-28) relative to the stiff supply: a test chord whose strings interfere can rise on its own through a distorting
+    # amp (2.3-2.7 dB on a stiff Rindu at Volume 7, Master 6-10, where the single note reads 0.05 dB), so a supply knob
+    # (pump_supply_knob, default "sag") is judged by what it adds: its rise minus the rise of the same setting with the knob
+    # at 0 must stay within 1 dB. At 0 (or on an amp with no such knob) the absolute rule stays, against the dry input's own rise (the held note: see below).
+    sk = amp.s.get("pump_supply_knob", "sag"); has = sk in amp.s["knobs"]
+    base0 = lambda k: dict(k, **{sk: 0}) if has else dict(k)
+    keys = {}
     for c in cases:
-        r = {s: v for (cc, s), v in res if cc[0] == c[0]}; worst = max(r.values())
-        R.check("pump", c[0], worst <= 1.0, f"rises at most {worst:.2f} dB after 150 ms (chord {r['chord']:.2f}, note {r['note']:.2f}; limit 1.0)")
+        for kn in (c[1], base0(c[1])):
+            for s in sigs: keys[(tuple(sorted(kn.items())), s)] = (kn, s)
+    res = dict(pool.map(lambda kv: (kv[0], rise_db(amp.render(sigs[kv[1][1]], kv[1][0], cab=False))), keys.items()))
+    r_in = {nm: rise_db(x) for nm, x in sigs.items()}
+    for c in cases:
+        k = tuple(sorted(c[1].items())); k0 = tuple(sorted(base0(c[1]).items()))
+        stiff = (not has) or dict(base := {**amp.s.get("fixed", {}), **amp.s["base"], **c[1]}).get(sk, 0) < 0.05
+        if stiff:
+            # the held note against the dry note. The chord is left out of the absolute rule: a plucked string's period is
+            # its delay plus half a sample, so no three strings can be in exact ratio, and a distorting stiff amp turns their
+            # slow drift into level (Rindu at Volume 7, Sag 0: 1.2 dB on the chord, 0.05 on the note). Chords at a stiff
+            # setting are pump_fx's (steady sines in exact ratios).
+            worst = res[(k, 'note')] - r_in['note']
+            R.check("pump", c[0], worst <= 1.0, f"the held note rises {worst:.2f} dB more than the dry note after 150 ms ({res[(k, 'note')]:.2f} vs "
+                    f"{r_in['note']:.2f}; limit 1.0); the chord {res[(k, 'chord')]:.2f} dB, for the relative rule")
+        else:
+            d = {s: res[(k, s)] - res[(k0, s)] for s in sigs}; worst = max(d.values())
+            R.check("pump", c[0], worst <= 1.0, f"{sk} adds {worst:.2f} dB of rise over {sk} 0 after 150 ms (chord {res[(k, 'chord')]:.2f} vs {res[(k0, 'chord')]:.2f}, "
+                    f"note {res[(k, 'note')]:.2f} vs {res[(k0, 'note')]:.2f}; limit 1.0)")
 
 def t_range(amp, R, pool, quick, di):
     rk = amp.s.get("range_knobs", {})
@@ -618,6 +642,34 @@ def t_range_limits(amp, R, pool, quick, di):
 #   presets_cli        true when `cli --presets` prints the factory presets as JSON (every preset is then rendered and checked)
 #   fx_max             [{name, knobs, tail_s, sustain}] effects at their extremes (default: every fx knob and its context at 10)
 #   stereo_fx          [{name, knobs}] stereo effects for the mono check (default: each fx_knob at 3, 6 and 10 with its context)
+def t_tone(amp, R, pool, quick, di):
+    """(added 2026-11-28) tone knobs judged by the spectrum's shape, not its level: each knob in tone_knobs (default: every knob
+    that is not a gain or range knob) at 0, 2.5, 5, 7.5 and 10, on the guitar DI with the cab on, at base and each of
+    tone_contexts. Each render's third-octave levels (60 Hz - 10 kHz) less their mean is its shape. From 0 to 10 the shape must
+    move by tone_min_db somewhere (FAIL: a near-inert tone knob; alive only asks 1 dB, and level alone misses a knob that tilts
+    the spectrum without changing the loudness, or one whose only effect is a cliff at the end); a quarter of the travel that
+    moves it by under tone_dead_db everywhere is a dead stretch (WARN)."""
+    # (a supply knob is not a tone knob: "sag" is left out of the default, as are gain and range knobs)
+    tk = amp.s.get("tone_knobs") or [k for k in amp.s["knobs"] if k not in amp.s["gain_knobs"] and k not in amp.s.get("range_knobs", {}) and k != "sag"]
+    if not tk: return
+    print("tone: every tone knob moves the spectrum's shape across its travel")
+    ctxs = [{}] + amp.s.get("tone_contexts", []); clip = di[:int(9 * SR)]; steps = [0, 2.5, 5, 7.5, 10]
+    cs = third_octaves(clip)[0]; band = (cs >= 60) & (cs <= 10000)
+    def shape(j):
+        k, ci, v = j; ac = amp.s.get("alive_context", {}).get(k, {})   # a knob that only acts with another set (alive_context)
+        b = third_octaves(amp.render(clip, dict(ctxs[ci], **ac, **{k: v})))[1][band]; return j, b - b.mean()
+    res = dict(pool.map(shape, [(k, ci, v) for k in tk for ci in range(len(ctxs)) for v in steps]))
+    for k in tk:
+        for ci, c in enumerate(ctxs):
+            sh = [res[(k, ci, v)] for v in steps]; tot = float(np.max(np.abs(sh[-1] - sh[0])))
+            q = [float(np.max(np.abs(b - a))) for a, b in zip(sh, sh[1:])]
+            nm = f"{k} ({', '.join(f'{a} {b}' for a, b in c.items()) or 'base'})"
+            R.check("tone", nm, tot >= LIMITS["tone_min_db"], f"shape moves {tot:.1f} dB from 0 to 10 (min {LIMITS['tone_min_db']}); by quarter: "
+                    + ", ".join(f"{x:.1f}" for x in q))
+            dead = [f"{steps[i]}-{steps[i + 1]}" for i, x in enumerate(q) if x < LIMITS["tone_dead_db"]]
+            if dead and tot >= LIMITS["tone_min_db"]:
+                R.check("tone", nm + " dead stretch", False, f"{', '.join(dead)} moves the shape under {LIMITS['tone_dead_db']} dB", warn_only=True)
+
 LIMITS.update({
     "pump_db": 1.0,               # t_pump_fx: a held chord may not rise more than this after 150 ms
     "fuzz_dc_dbfs": -40.0,        # DC while playing and in the tail
@@ -635,6 +687,8 @@ LIMITS.update({
     "fxmax_peak_dbfs": 6.0,       # effects at their extremes: the output's peak stays under this
     "preset_level_db": 9.0,       # every preset's loudness within this of the presets' median
     "preset_peak_dbfs": -1.0,     # and its peak under this (the plug-in's output into a host)
+    "tone_min_db": 3.0,           # a tone knob 0 -> 10 moves the spectrum's shape this much somewhere (t_tone)
+    "tone_dead_db": 0.5,          # a quarter of its travel moving it less everywhere is a dead stretch (WARN)
 })
 
 def all_knobs(amp):
@@ -896,7 +950,8 @@ def t_presets(amp, R, pool, quick, di):
                 f"soft-picking distortion {sd:.1f} dB, cleans up {clean:.1f} dB, aliasing {alias:.0f} dB, held chord rises {pump:.2f} dB")
 
 TESTS.update({"pedal": t_pedal, "pump_fx": t_pump_fx, "range": t_range_limits, "fuzz": t_fuzz, "cpu": t_cpu, "clicks": t_clicks, "fxmax": t_fxmax, "mono": t_mono, "rates_all": t_rates_all, "presets": t_presets})
-NEEDS_DI |= {"pedal", "mono", "rates_all", "presets"}
+TESTS["tone"] = t_tone
+NEEDS_DI |= {"pedal", "mono", "rates_all", "presets", "tone"}
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("spec"); ap.add_argument("--cli"); ap.add_argument("--quick", action="store_true")

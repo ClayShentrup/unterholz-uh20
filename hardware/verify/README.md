@@ -58,11 +58,11 @@ v0.5 (2026-11-28, branch `ranges`), the Clip drive stage at Q3's gate and the Sa
 
 | AMP V, Clip, Drive (Sag) | first or Drive stage | Q3 drain | speaker |
 |---|---|---|---|
-| 0.1, 5, 0 | -58.4 dB | -49.4 dB | -49.1 dB |
-| 0.1, 10, 0 | -58.4 dB | -50.9 dB | -57.4 dB |
-| 0.3, 10, 0 | -58.5 dB | -55.2 dB | -53.4 dB |
-| 0.1, 5, 8 | -46.6 dB | -46.5 dB | -43.4 dB |
-| 0.1, 10, 3 | -60.8 dB | -55.1 dB | -60.1 dB |
+| 0.1, 5, 0 | -58.4 dB | -49.4 dB | -49.0 dB |
+| 0.1, 10, 0 | -58.4 dB | -49.1 dB | -48.8 dB |
+| 0.3, 10, 0 | -58.5 dB | -54.6 dB | -54.1 dB |
+| 0.1, 5, 8 | -46.6 dB | -45.5 dB | -43.8 dB |
+| 0.1, 10, 3 | -60.8 dB | -51.8 dB | -51.7 dB |
 | 0.3, 0, 0, Sag 10, `BURST 1 TSTART 0.1` | -58.5 dB | -49.9 dB | -54.2 dB |
 | 0.1, 0, 8, Sag 10, `BURST 1 TSTART 0.1` | -46.6 dB | -44.4 dB | -42.0 dB |
 | 0.1, 0, 8, Sag 10, `BURST 3 TSTART 0.1` | -46.6 dB | -44.4 dB | -42.0 dB |
@@ -70,3 +70,7 @@ v0.5 (2026-11-28, branch `ranges`), the Clip drive stage at Q3's gate and the Sa
 
 Levels agree within 0.03 dB at every node. At 0.1 V, Drive 8, Sag 10 takes 5.91 dB off the speaker in both (24.28 -> 18.37 dBV).
 The v0.3.1-v0.4.1 Sag transconductor stays in the netlist as `sag1=S`.
+
+Presence (v0.5, both ways from 5), `compare.py 0.02 0 0 1 0.3 0 PRESENCE 3000` (a 3 kHz tone): speaker -2.64 / -2.12 / 3.44 / 7.58 dBV
+in ngspice at Presence 0 / 2.5 / 5 / 10, the engine within 0.04 dB (-42.5 / -43.7 / -46.6 / -49.1 dB residual). `compare.py` takes
+PRESENCE and FREQ as its 7th and 8th arguments.

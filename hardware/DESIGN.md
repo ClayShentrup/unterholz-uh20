@@ -48,18 +48,27 @@ already saw.
 - **Circuit.** G3 (the 100k / 6.8k divider after Q2) -> OPA2134 non-inverting drive stage on the +/-15 V rails: 1.5k + 33 uF to ground,
   7.5k + the 100k audio Clip pot in the feedback with 2.2 nF across it, so the gain is 6 (pot at 0) to 73.7 (at 10) in the lows and
   mids and falls toward 1 above about 670 Hz at full Clip -> 4.7k -> the LEDs (two red LEDs in series on the positive swing, one on the
-  negative) -> buffer -> 10k / 2k makeup divider (1/6, 4.7 nF across the 2k: 20 kHz) -> buffer -> 6.2k (about G3's own source
-  resistance, 100k || 6.8k = 6.37k) -> Q3's gate. A switch on the pot joins G3 to the gate directly at 0, as in v0.4.1.
+  negative) -> buffer -> makeup divider: 10k + the pot's second gang (56k audio) over 2k, 4.7 nF across the 2k -> buffer -> 6.2k
+  (about G3's own source resistance, 100k || 6.8k = 6.37k) -> Q3's gate. A switch on the pot joins G3 to the gate directly at 0, as in
+  v0.4.1.
 - **Why 1/6.** The makeup puts the LEDs' knees at +0.60 / -0.30 V on Q3's gate, just inside Q3's own window, so the LEDs and not Q3
   shape the clipping (with Hanwell's 1/2 the knees sat at +0.9 / -1.8 V, outside it, and Q3 did all the clipping). The drive stage's
-  minimum gain of 6 then makes Clip just past 0 unity: the net gain into the knees runs from 1 to 12.3 (+22 dB). Two LEDs on the
-  positive side keep both knees inside the window, since Q3 cuts off first on the negative side.
-- **Measured** (sanity suite range check, 196 Hz at soft picking, 0.03, AMP output), distortion re the fundamental from Clip 0 to 10:
-  Volume 3 -43.3 -> -23.4 dB, Volume 5 -41.5 -> -18.4, Volume 8 -30.9 -> -6.9, Volume 10 -24.8 -> -6.6, Drive 2 -39.6 -> -13.3,
-  Drive 5 -34.1 -> -8.1, Drive 8 -17.9 -> -6.5, Drive 10 -11.9 -> -6.4; compression (a 20 dB input step) +6.7 to +17 dB; monotonic at
-  every quarter of the travel. At medium picking (0.1), Volume 5: -31.0 / -26.9 / -24.1 / -9.0 / -7.3 dB at Clip 0 / 2.5 / 5 / 7.5 / 10,
-  Drive 8: -8.5 / -7.9 / -7.4 / -6.2 / -6.2. Only Drive 10 + Volume 10 + Master 10 stays as it was (-6.2 -> -5.8 dB): the whole amp is
-  already a square wave there. Clip raises the level at clean settings (puzzle DI, Volume 5: +9.3 dB at Clip 10; at Drive 8 +0.5 dB).
+  minimum gain of 6 then makes Clip just past 0 unity. Two LEDs on the positive side keep both knees inside the window, since Q3 cuts
+  off first on the negative side.
+- **Level hold** (the second gang, added after the first cut's +9 dB at clean settings: Clay's knobs change character, not volume).
+  The LEDs' output is already fixed by their knees, so what raised the level was the soft playing under the knees getting all of the
+  drive. The second gang raises the makeup's top resistor with the drive, from 10k to 66k: the net gain for soft playing runs only
+  from 1 to 2.5 while the knees come down from +0.60 / -0.30 V to +0.11 / -0.05 V at 10, so Clip turns more of the playing into LED
+  clipping and sustain at about the same level. Puzzle-remains DI loudness (REC) against Clip 0, at Clip 2.5 / 5 / 7.5 / 10: Drive 0
+  +1.5 / +2.3 / +3.4 / +2.6 LU, Drive 5 +0.7 / +1.0 / +1.2 / -0.2, Drive 10 +0.2 / +0.2 / +0.2 / -1.6, Volume 3 +1.8 / +2.7 / +4.4 /
+  +3.9 (without the second gang: +8.5, +3.5, +0.6 and +11.6 at 10). A larger gang (68k-100k) holds the clean settings closer but
+  drops the high-gain ones (100k: -5.2 at Drive 10) and leaves soft playing at clean settings too clean to compress.
+- **Measured** (sanity suite range check, 196 Hz at medium picking, 0.1, AMP output), distortion re the fundamental from Clip 0 to
+  10, and compression of a 20 dB input step (0.01 -> 0.1; at the clean settings 0.03 -> 0.3, soft to hard picking, since a level-held
+  clipper leaves very soft playing clean): Volume 3 -32.7 -> -24.3 dB (+4.0 dB of compression), Volume 5 -31.0 -> -13.9 (+7.0), Drive 2
+  -29.1 -> -11.8 (+8.1), Volume 8 -12.2 -> -6.6 (+8.6), Volume 10 -8.8 -> -5.7 (+7.6), Drive 5 -23.7 -> -8.8 (+5.8), Drive 8 -8.5 -> -5.4
+  (+7.0), Drive 10 -7.9 -> -5.3 (+4.7); monotonic at every quarter of the travel. Only Drive 10 + Volume 10 + Master 10 stays as it was:
+  the whole amp is already a square wave there.
 
 ### Sag, v0.5: the pair's rails given a source impedance
 
@@ -90,6 +99,43 @@ rails (v0.3.1), so the supply that sets the power section's ceiling is the long-
 - Against v0.4.1's Sag: a fast droop, no thump, Sag 5 where its Sag 10 was, and Sag 10 well beyond it, at more level cost (6 dB
   instead of 3).
 
+### Presence, v0.5: both ways from 5
+
+The sanity suite's tone check found v0.4.1's Presence nearly inert: on the guitar DI with the cab, 0 -> 10 moved the spectrum's shape
+2.0 dB (minimum 3; by quarter 0.3, 0.4, 0.6, 0.9). It is the classic feedback presence (0.1 uF and a 5k pot across the 4.7k leg of the
+global feedback), whose reach is the power section's loop gain, and at the reference Master (6.5) the guitar drives the pair hard
+enough that little is left: 5.8 dB of shape at Master 3, 3.0 at 6.5, 2.6 at 9. Even with the branch taken out entirely at 0 (a 25k
+or 100k pot) it reached only 3.0-3.2 dB. (Mesa's Mark III schematic is not public; its presence is a feedback-shunt of the same
+kind.) So the lower half now does what Mesa's own presence patent (US 7,412,064) does in its no-feedback mode: rolls the highs off
+ahead of the power section.
+
+- **Circuit.** One knob, a dual-gang pot with a balance (MN) law, each gang moving over its half of the travel. Presence 5-10, gang A
+  (5k): the v0.4.1 feedback presence, unchanged, so the puzzle remains' Presence 6 (and every setting from 5 up) renders byte-identical
+  to v0.4.1. Presence 0-5, gang B (100k, audio law): it is the pair's 100k gate resistor, with 4.7 nF from the gate to its wiper;
+  at 5 the wiper sits at the gate end (the capacitor shorted), and turning down walks it to ground, so the capacitor shunts the
+  highs at the pair's input. Gang A rests at its 5 position meanwhile. (In a production unit with digital pots, the two gangs are two
+  MCP41HV51s, 5k and 100k.)
+- **Measured.** Tone check: 7.8 dB of shape from 0 to 10, by quarter 3.8, 3.2, 0.6, 0.9 (v0.4.1: 2.0; 0.3, 0.4, 0.6, 0.9). Against
+  ngspice, a 3 kHz tone of 20 mV at the studio-clean panel, speaker level -2.64 / -2.12 / 3.44 / 7.58 dBV at Presence 0 / 2.5 / 5 /
+  10, engine within 0.04 dB, -42 to -49 dB waveform residual; 220 Hz at 0.1-0.3 V, Presence 0, 2.5 and 10, Drive 0 and 8: within 0.03 dB.
+
+### Bass, v0.5: the travel used
+
+The tone check warned of a dead stretch: Bass 7.5 -> 10 moved the shape under 0.5 dB (0.29). The stack's bass is complete by about
+14k of the 25k pot (with a 50k pot the shape moves 0.2 dB from 25k to 50k), so the top quarter of a 25k audio pot did nothing. Now a
+15k audio pot (about 17% at half): up to 5 the same resistance as before and the same arithmetic, so the default and every setting
+up to 5 render byte-identical; above, it spreads the rest over the travel. Shape by quarter 1.7, 1.4, 2.8, 0.55 dB (was 1.7, 1.4,
+3.2, 0.29), 6.0 dB in all (6.2).
+
+### Knob moves glide
+
+The suite's new click check (random knob jumps while a chord rings) found 6 of 200 jumps clicking, all large and instant (Master 0 ->
+10, Clip 10 -> 5, Bass 7.2 -> 0): the engine took a new setting at the next sample. A new setting now glides: the continuous knobs
+move toward it with a 10 ms time constant, the circuit rebuilt every 32 samples; Bright, Shift and Output change at once, and Drive
+across its switch keeps its own crossfade. A setting that does not move never glides, so every fixed render is unchanged. 0 of 200
+jumps click. The command-line renderer takes `knob@seconds=value` moves (64-sample blocks, like a host) and `--presets` (the plug-in
+has no factory presets: it prints an empty list).
+
 ### Verified against ngspice
 
 `spice/rhythm.py` writes both (the v0.3.1-v0.4.1 transconductor stays available as `sag1=S`); `verify/compare.py`, 220 Hz, studio-clean
@@ -97,11 +143,11 @@ panel; levels within 0.03 dB at every node:
 
 | AMP V, Clip, Drive (Sag) | first or Drive stage | Q3 drain | speaker |
 |---|---|---|---|
-| 0.1, 5, 0 | -58.4 dB | -49.4 dB | -49.1 dB |
-| 0.1, 10, 0 | -58.4 dB | -50.9 dB | -57.4 dB |
-| 0.3, 10, 0 | -58.5 dB | -55.2 dB | -53.4 dB |
-| 0.1, 5, 8 | -46.6 dB | -46.5 dB | -43.4 dB |
-| 0.1, 10, 3 | -60.8 dB | -55.1 dB | -60.1 dB |
+| 0.1, 5, 0 | -58.4 dB | -49.4 dB | -49.0 dB |
+| 0.1, 10, 0 | -58.4 dB | -49.1 dB | -48.8 dB |
+| 0.3, 10, 0 | -58.5 dB | -54.6 dB | -54.1 dB |
+| 0.1, 5, 8 | -46.6 dB | -45.5 dB | -43.8 dB |
+| 0.1, 10, 3 | -60.8 dB | -51.8 dB | -51.7 dB |
 | 0.3, 0, 0, Sag 10, from 0.1 s | -58.5 dB | -49.9 dB | -54.2 dB |
 | 0.1, 0, 8, Sag 10, from 0.1 s | -46.6 dB | -44.4 dB | -42.0 dB |
 | 0.1, 0, 8, Sag 10, first 0.1 s at 3x | -46.6 dB | -44.4 dB | -42.0 dB |
@@ -111,7 +157,8 @@ At 0.1 V, Drive 8, Sag 10 takes 5.91 dB off the speaker in ngspice and in the pl
 
 ### Pots
 
-Clip: 100k audio. Sag: 100k linear (a divider on the sense signal; it carries microamps). Every pot is still 100k or less.
+Clip: 100k audio, dual gang (the second 56k). Sag: 100k linear (a divider on the sense signal; it carries microamps). Presence: 5k +
+100k dual gang, MN (balance) law. Bass: 15k audio. Every pot is still 100k or less.
 
 ## v0.4.1: the output, calibrated (2026-11-28)
 

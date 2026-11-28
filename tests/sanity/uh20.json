@@ -55,22 +55,30 @@
  "range_knobs": {
   "clip": {
    "measure": "saturation",
-   "level": 0.03,
    "contexts": [
     {
-     "volume": 3
+     "volume": 3,
+     "_limits": {
+      "soft": 0.03
+     }
     },
     {
-     "volume": 5
+     "volume": 5,
+     "_limits": {
+      "soft": 0.03
+     }
+    },
+    {
+     "drive": 2,
+     "_limits": {
+      "soft": 0.03
+     }
     },
     {
      "volume": 8
     },
     {
      "volume": 10
-    },
-    {
-     "drive": 2
     },
     {
      "drive": 5
@@ -115,5 +123,7 @@
    5,
    10
   ]
- }
+ },
+ "automation": true,
+ "presets_cli": true
 }

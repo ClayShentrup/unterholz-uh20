@@ -43,8 +43,8 @@ Panel::Panel(AudioProcessorValueTreeState& state) : apvts(state) {
         {"treble", "HÖHEN", "treble", "HOEHEN (treble): top end. The tone stack comes before the last gain stages, so more treble also drives them harder."},
         {"middle", "MITTEN", "middle", "MITTEN (middle): midrange body. Low = the scooped Mark-style stack; high = fuller, and more mids pushed into the gain stages."},
         {"bass", "TIEFEN", "bass", "TIEFEN (bass): low end. With high LAUT or ANTRIEB keep it at 5 or below; above that the low end gets loose."},
-        {"presence", "PRÄSENZ", "presence", "PRAESENZ (presence): upper-mid bite from the power stage's feedback loop. 0 = smooth and dark, 10 = cutting."},
-        {"jubilee", "CLIP", "LED clip", "CLIP: more drive into asymmetric red LEDs before the last gain stage, with the level held: subtle at the bottom, more squash, sustain and LED edge toward 10, at every LAUT and ANTRIEB setting. The diode-clipping idea of Marshall's JCM800 2205/2210 (1982) and Silver Jubilee 2555 (1987, LEDs). 0 = off."},
+        {"presence", "PRÄSENZ", "presence", "PRAESENZ (presence): treble character from the power stage, both ways from 5. Up = the highs get less feedback (cutting); down = they are rolled off before the power section (smooth, dark)."},
+        {"jubilee", "CLIP", "LED clip", "CLIP: more drive into asymmetric red LEDs before the last gain stage, with the level held: subtle at the bottom, more squash, sustain and LED edge toward 10, at every LAUT and ANTRIEB setting, not more volume. The diode-clipping idea of Marshall's JCM800 2205/2210 (1982) and Silver Jubilee 2555 (1987, LEDs). 0 = off."},
         {"sag", "DURCHHANG", "sag", "DURCHHANG (sag): the power section's supply gives way when you dig in, as a real one does: it droops in milliseconds and comes back within about 70 ms as you ease off. Earlier breakup, more grit and a longer tail at high SUMME; 10 is a brown-out of about 6 dB; never swells back."},
         {"master", "SUMME", "master", "SUMME (master): level into the power stage. 6.5 = the studio clean tone; higher = more power-amp crunch and compression."},
     };
