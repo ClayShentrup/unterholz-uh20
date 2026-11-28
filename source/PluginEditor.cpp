@@ -44,8 +44,8 @@ Panel::Panel(AudioProcessorValueTreeState& state) : apvts(state) {
         {"middle", "MITTEN", "middle", "MITTEN (middle): midrange body. Low = the scooped Mark-style stack; high = fuller, and more mids pushed into the gain stages."},
         {"bass", "TIEFEN", "bass", "TIEFEN (bass): low end. With high LAUT or ANTRIEB keep it at 5 or below; above that the low end gets loose."},
         {"presence", "PRÄSENZ", "presence", "PRAESENZ (presence): upper-mid bite from the power stage's feedback loop. 0 = smooth and dark, 10 = cutting."},
-        {"jubilee", "CLIP", "LED clip", "CLIP: LEDs clip the peaks: flatter tops, more sustain, thicker (asymmetric). The diode-clipping idea of Marshall's JCM800 2205/2210 (1982) and Silver Jubilee 2555 (1987, LEDs). 0 = off."},
-        {"sag", "DURCHHANG", "sag", "DURCHHANG (sag): the power section gives way under hard playing. Higher = hard notes and chords squash (up to 3.5 dB) and swell back as you ease off; soft playing is left alone."},
+        {"jubilee", "CLIP", "LED clip", "CLIP: more drive into asymmetric red LEDs before the last gain stage, with the level held: subtle at the bottom, more squash, sustain and LED edge toward 10, at every LAUT and ANTRIEB setting. The diode-clipping idea of Marshall's JCM800 2205/2210 (1982) and Silver Jubilee 2555 (1987, LEDs). 0 = off."},
+        {"sag", "DURCHHANG", "sag", "DURCHHANG (sag): the power section's supply gives way when you dig in, as a real one does: it droops in milliseconds and comes back within about 70 ms as you ease off. Earlier breakup and a longer tail at high SUMME, about 2.5 dB less level at 10; never swells back."},
         {"master", "SUMME", "master", "SUMME (master): level into the power stage. 6.5 = the studio clean tone; higher = more power-amp crunch and compression."},
     };
     int i = 0;

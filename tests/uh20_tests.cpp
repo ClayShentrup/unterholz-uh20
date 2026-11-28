@@ -88,8 +88,9 @@ static Params all10(double drive) { return P({{"drive", drive}, {"volume", 10}, 
 static Params all0(double drive) { return P({{"drive", drive}, {"volume", 0}, {"treble", 0}, {"middle", 0}, {"bass", 0}, {"presence", 0}, {"clip", 0}, {"sag", 0}, {"master", 0}}); }
 
 // ---------------------------------------------------------------- golden input/output pairs
-// frozen = recorded by v0.2.0 (before Drive existed) or, the *_sag0 pair, by v0.3.0, and never rewritten: at Drive 0 and Sag 0 the
-// engine must still match them exactly. rhythm_clip and rhythm_pushed (Sag 5 and 8) were frozen until v0.3.1 redesigned Sag.
+// frozen = recorded by v0.2.0 (before Drive existed) or, the *_sag0 pair, by v0.3.0, and never rewritten: at Drive 0, Sag 0 and Clip 0
+// the engine must still match them exactly. rhythm_clip and rhythm_pushed (Sag 5 and 8) were frozen until v0.3.1 redesigned Sag, and
+// rhythm_clip_sag0 (Clip 6) until v0.5 redesigned Clip; v0.5 rewrote all three on purpose, and drive_lead (Clip 5, Sag 5).
 // v0.4.1 recalibrated the output (Engine::VFS, a fixed gain after the circuit): the frozen files keep the level they were recorded at,
 // 0 dBFS = 0.5 V at the REC jack and 2 V at the AMP jack, so they are compared with that gain change applied and nothing else.
 static double frozenGain(const Params& p) { return (p.output == 1 ? 2.0 : 0.5) / Engine::VFS; }
@@ -104,7 +105,7 @@ int main(int argc, char** argv) {
         {"rhythm_clean", Params{}, 0.3, true},
         {"rhythm_clip", P({{"clip", 6}, {"sag", 5}}), 0.3, false},
         {"rhythm_pushed", P({{"volume", 9}, {"master", 9}, {"sag", 8}}), 0.3, false},
-        {"rhythm_clip_sag0", P({{"clip", 6}}), 0.3, true},
+        {"rhythm_clip_sag0", P({{"clip", 6}}), 0.3, false},
         {"rhythm_pushed_sag0", P({{"volume", 9}, {"master", 9}}), 0.3, true},
         {"rhythm_bright_shift_amp", P({{"bright", 1}, {"shift", 1}, {"output", 1}}), 0.3, true},
         {"drive_edge", P({{"drive", 2}}), 0.3, false},
@@ -156,7 +157,7 @@ int main(int argc, char** argv) {
     std::printf("exact solvers\n");
     {
         const double VT = 0.02585, ISLED = 0.01 / std::exp(1.8 / (2.0 * VT)); double worst = 0;
-        for (double rt : {59700.0 + 220, 59700.0 + 100e3, 59700.0 + 470e3}) for (double vo = -60; vo <= 60; vo += 0.0013) {
+        for (double rt : {4700.0, 59700.0 + 220, 59700.0 + 100e3, 59700.0 + 470e3}) for (double vo = -60; vo <= 60; vo += 0.0013) {
             const double nvt = (vo >= 0 ? 2.0 : 4.0) * VT, av = std::abs(vo), k = rt * ISLED;
             const double x = std::min(av + k - nvt * jk::lambertW(std::log(k / nvt) + (av + k) / nvt), av);
             worst = std::max(worst, std::abs(av - x - k * std::expm1(x / nvt)));
@@ -195,7 +196,7 @@ int main(int argc, char** argv) {
         }
         {
             jk::DiodeStringSolver d; const double VT = jk::VT, IS1 = 0.01 / std::exp(1.8 / (2 * VT)), IS2 = 0.01 / std::exp(3.6 / (4 * VT));
-            for (double rt : {6800.0 + 220, 6800.0 + 47e3}) for (int i = 0; i < 100000; ++i) {
+            for (double rt : {4700.0, 6800.0 + 220, 6800.0 + 47e3}) for (int i = 0; i < 100000; ++i) {
                 const double voc = 20 * std::sin(2 * kPi * 400 * i / fs) * (0.5 + rnd());
                 const double a = d.solve(voc, rt, IS1, 2 * VT, IS2, 4 * VT), b = jk::diodeString(voc, rt, IS1, 2 * VT, IS2, 4 * VT);
                 wLed = std::max(wLed, std::abs(a - b) * rt);
@@ -216,8 +217,8 @@ int main(int argc, char** argv) {
         char nm[80]; std::snprintf(nm, sizeof nm, "loop settles: presence %.0f, master %.0f", pres, mas);
         check(v < 1e-3, nm, "%.2g V (limit %.0g)", v, 1e-3);
     }
-    {   // Sag compresses: a hard note at Master 10 settles lower at Sag 10 than at Sag 0, a soft one barely changes, and after the hard
-        // playing stops the amp swells back
+    {   // Sag (v0.5, a source impedance on the pair's rails): a hard note at Master 10 browns out by a dB or few at Sag 10, a very soft
+        // one barely changes, and once the hard playing stops the supply has recovered
         auto run = [&](double sag, double amp) {
             Engine e; e.setParams(P({{"volume", 8}, {"master", 10}, {"sag", sag}, {"output", 1}})); e.prepare(FS);
             std::vector<double> y; for (int i = 0; i < (int)(2.5 * FS); ++i) y.push_back(e.tick((i < 1.5 * FS ? amp : 0.003) * std::sin(2 * kPi * 110 * i / FS)));
@@ -227,9 +228,35 @@ int main(int argc, char** argv) {
         const size_t a = (size_t)(1.0 * FS), b = (size_t)(1.5 * FS), c = (size_t)(2.2 * FS), d = (size_t)(2.5 * FS);
         const double hard = 20 * std::log10(rms(h10, a, b) / rms(h0, a, b)), soft = 20 * std::log10(rms(s10, a, b) / rms(s0, a, b));
         const double back = 20 * std::log10(rms(h10, c, d) / rms(h0, c, d));
-        check(hard < -2.0, "Sag 10 squashes a hard note at Master 10", "%.2f dB vs Sag 0 (limit %.0f)", hard, -2.0);
-        check(std::abs(soft) < 0.3, "Sag 10 leaves soft playing alone", "%.2f dB vs Sag 0 (limit %.1f)", std::abs(soft), 0.3);
-        check(std::abs(back) < 0.5, "Sag 10 swells back 0.7 s after the hard playing stops", "%.2f dB vs Sag 0 (limit %.1f)", std::abs(back), 0.5);
+        check(hard < -1.0 && hard > -3.5, "Sag 10 browns out a hard note at Master 10 by 1 to 3.5 dB", "%.2f dB vs Sag 0", hard, -1.0);
+        check(std::abs(soft) < 0.3, "Sag 10 leaves very soft playing alone", "%.2f dB vs Sag 0 (limit %.1f)", std::abs(soft), 0.3);
+        check(std::abs(back) < 0.5, "Sag 10: the supply has recovered 0.7 s after the hard playing stops", "%.2f dB vs Sag 0 (limit %.1f)", std::abs(back), 0.5);
+    }
+    {   // the reservoir model: the droop follows a hard attack within a few milliseconds and recovers in tens of milliseconds once the
+        // load goes; the pair's resting output does not move with it (its drain rail falls by Rd / 2 Rt of its tail rail's rise)
+        Engine e; e.setParams(P({{"volume", 8}, {"master", 10}, {"sag", 10}, {"output", 1}})); e.prepare(FS);
+        const int n = (int)(1.2 * FS); std::vector<double> d(n); double peak = 0;
+        for (int i = 0; i < n; ++i) { e.tick((i < 0.6 * FS ? 0.3 : 0.0) * std::sin(2 * kPi * 110 * i / FS)); d[i] = e.dsag; peak = std::max(peak, e.dsag); }
+        int t90 = 0; while (t90 < n && d[t90] < 0.9 * d[(int)(0.5 * FS)]) ++t90;
+        const double ms90 = 1e3 * t90 / FS;
+        check(ms90 < 20, "Sag droop: 90% of its settled value within 20 ms of a hard note", "%.1f ms (limit %.0f)", ms90, 20);
+        // the recovery on its own (the amp's output after a hard stop has a slow settling swing of its own, at Sag 0 too, which the
+        // supply rightly follows): a 5 V droop with the amp silent comes back with Rr C
+        Engine g; g.setParams(P({{"sag", 10}, {"output", 1}})); g.prepare(FS); g.dsag = 5; int k = 0;
+        while (k < (int)FS && g.dsag > 5 * std::exp(-1.0)) { g.tick(0); ++k; }
+        const double tau = 1e3 * k / FS;
+        check(tau > 30 && tau < 150, "Sag recovery: the droop's time constant with the amp silent is 30-150 ms", "%.1f ms", tau, 150);
+        Engine f; f.setParams(P({{"volume", 8}, {"master", 10}, {"sag", 10}, {"output", 1}})); f.prepare(FS);
+        f.ltp.Vn = -Engine::LTP_V + 4; f.ltp.Vp = Engine::LTP_V - f.sp.kP * 4; const double d0 = f.ltp.d20; f.ltp.settle();
+        check(std::abs(f.ltp.d2 - d0) < 0.15, "Sag: the pair's resting output stays put with its rails 4 V down", "%.3f V moved (limit %.2f)", std::abs(f.ltp.d2 - d0), 0.15);
+    }
+    {   // Clip works at every gain: Clip 10 adds distortion to a soft note over Clip 0, from clean to Drive 10
+        for (auto& [nm, base] : std::vector<std::pair<const char*, Params>>{{"clean", Params{}}, {"volume 8", P({{"volume", 8}})}, {"drive 5", P({{"drive", 5}})}, {"drive 10", P({{"drive", 10}})}}) {
+            auto thd = [&](double clip) { Params p = base; p.clip = clip; p.output = 1; const Out o = render(p, sine(196, -30.5, 1.6));
+                return inharmonicDb(o.L, (size_t)(0.6 * FS), 196.0, true); };
+            const double a = thd(0), b = thd(10);
+            check(b > a + 3, (std::string("Clip 10 adds distortion at ") + nm).c_str(), "%+.1f dB over Clip 0 (limit +3)", b - a, 3);
+        }
     }
     std::printf("behaviour\n");
     for (int ch = 0; ch < 2; ++ch) for (int which = 0; which < 6; ++which) {

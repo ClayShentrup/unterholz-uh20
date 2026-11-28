@@ -52,3 +52,21 @@ v0.3.1 (2026-11-27), the revised Drive stage and the Sag transconductor (`hardwa
 Levels agree within 0.03 dB at every node. In the blocking test the Drive stage's mean is 9.05 V in ngspice and 9.06 V in the plug-in
 just after the strum, 8.25 V in both at the end; the v0.3.0 stage, run the same way in ngspice, is cut off (drain at 18 V) from 0.10 to
 0.15 s.
+
+v0.5 (2026-11-28, branch `ranges`), the Clip drive stage at Q3's gate and the Sag source impedance on the pair's rails
+(`hardware/DESIGN.md`, v0.5); `compare.py AMP CLIP DRIVE [BURST TSTART [SAG]]`:
+
+| AMP V, Clip, Drive (Sag) | first or Drive stage | Q3 drain | speaker |
+|---|---|---|---|
+| 0.1, 5, 0 | -58.4 dB | -49.4 dB | -49.1 dB |
+| 0.1, 10, 0 | -58.4 dB | -50.9 dB | -57.4 dB |
+| 0.3, 10, 0 | -58.5 dB | -55.2 dB | -53.4 dB |
+| 0.1, 5, 8 | -46.6 dB | -46.5 dB | -43.4 dB |
+| 0.1, 10, 3 | -60.8 dB | -55.1 dB | -60.1 dB |
+| 0.3, 0, 0, Sag 10, `BURST 1 TSTART 0.1` | -58.5 dB | -49.9 dB | -50.6 dB |
+| 0.1, 0, 8, Sag 10, `BURST 1 TSTART 0.1` | -46.6 dB | -44.4 dB | -43.1 dB |
+| 0.1, 0, 8, Sag 10, `BURST 3 TSTART 0.1` | -46.6 dB | -44.4 dB | -43.1 dB |
+| 0.1, 10, 3, Sag 5, `BURST 1 TSTART 0.1` | -60.8 dB | -55.1 dB | -60.0 dB |
+
+Levels agree within 0.03 dB at every node. At 0.1 V, Drive 8, Sag 10 takes 2.29 dB off the speaker in both (24.27 -> 21.98 dBV).
+The v0.3.1-v0.4.1 Sag transconductor stays in the netlist as `sag1=S`.

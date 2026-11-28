@@ -1,10 +1,12 @@
 // Unterholz UH-20: the circuit of the box, simulated from its parts. One amp, one voice, into a class AB power section.
-//   PREAMP: J201 input stage (Clip: LEDs at the stack input and a gang that opens up the stage's source); DRIVE: a cascaded J201
-//           stage switched in ahead of the stack (0 = out); Mark III tone stack, Volume (bright cap), two J201 gain stages.
+//   PREAMP: J201 input stage; DRIVE: a cascaded J201 stage switched in ahead of the stack (0 = out); Mark III tone stack, Volume
+//           (bright cap), two J201 gain stages; CLIP (v0.5): an op-amp drive stage into asymmetric red LEDs, with level makeup, at
+//           the last stage's gate (0 = out).
 //   POWER:  Master into a J201 long-tailed pair, then an LM3886 (class AB) with global feedback to the pair's second gate,
-//           Presence in that feedback network, the speaker load, rails from an unregulated supply, and Sag: a transconductor that
-//           takes tail current from the pair as the speaker current rises, so the power section's ceiling comes down under hard
-//           playing. REC: an active cab simulator on the speaker output (1/20 divider); AMP: the same divider without it.
+//           Presence in that feedback network, the speaker load, rails from an unregulated supply, and Sag (v0.5): the pair's rails
+//           given a source impedance, so they droop within milliseconds when the playing loads the amp and come back in tens of
+//           milliseconds as it eases. REC: an active cab simulator on the speaker output (1/20 divider); AMP: the same divider
+//           without it.
 // Every J201 is the vendor model (hardware/spice/j201.lib) solved per sample with its real loading (source/dsp/JfetKit.h).
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
@@ -93,12 +95,12 @@ public:
     }
     void reset() {
         aaup.reset(); aadn.reset();
-        for (auto* b : {&chp, &cp1, &cp2, &clp1, &clp2}) b->reset();
+        for (auto* b : {&chp, &cp1, &cp2, &clp1, &clp2, &cdrv, &cmk}) b->reset();
         // DC operating point of every stage, then each network charged to it
         q1.settle(); qd.settle(); q2.settle(); q3.settle(); ltp.settle();
         rN1.initDC(don ? qd.vd0 : q1.vd0); rN2.initDC(q2.vd0); rN3.initDC(q3.vd0); dN.initDC(q1.vd0); dL.initDC(qd.vd0);
         cpl.initDC(ltp.d20); fb.initDC(0);
-        vout = 0; vposR = vnegR = railRest(); ph = 0; psin = 0; pcos = 1; xf = 0; isense = 0; vctl = 0; ltp.iinj = 0;
+        vout = 0; vposR = vnegR = railRest(); ph = 0; psin = 0; pcos = 1; xf = 0; isense = 0; dsag = 0; ltp.iinj = 0; ltp.Vp = LTP_V; ltp.Vn = -LTP_V;
     }
     void setParams(const Params& np) { if (!(np == p)) update(np, false); }
     void process(float* buf, int n) { for (int i = 0; i < n; ++i) buf[i] = (float)tick(buf[i]); }
@@ -169,8 +171,15 @@ public:
     jk::Network<2> fb;    // speaker -> 100k -> LTP gate 2 (4.7k; Presence: 0.1u + 5k)
     Biquad chp, cp1, cp2, clp1, clp2;
     double a1 = 0, a2 = 0, csc = 4.12 / 14.12, gout = 1;
-    bool jon = false, don = false, built = false; int xf = 0, XF = 32768;   // Drive switch fade: ~85 ms
-    double rj = 1e9, rsup = 0.3, vout = 0, vposR = 30, vnegR = 30, ph = 0;
+    bool con = false, don = false, built = false; int xf = 0, XF = 32768;   // Drive switch fade: ~85 ms
+    double rsup = 0.3, vout = 0, vposR = 30, vnegR = 30, ph = 0;
+    // CLIP parts (v0.5): drive stage (OPA2134 on the +/-15 V rails): Rg + Cg to ground, Rf0 + the 100k audio Clip pot with Cf across
+    // it; Rs into the LEDs (two red LEDs in series on the positive swing, one on the negative); makeup divider Rb1 / Rb2 with Cl
+    // across Rb2; Rout from the last buffer to Q3's gate (about G3's own source resistance, 100k || 6.8k); Vsat: the op-amp's output
+    // swing on +/-15 V. The makeup puts the LEDs' knees at +0.6 / -0.3 V on Q3's gate, just inside the window where Q3 conducts
+    // without clipping itself (cut-off at -0.31 V, its gate conducting from about +0.7 V), so the LEDs shape the clipping at every gain.
+    struct ClipParts { double Rg = 1.5e3, Cg = 33e-6, Rf0 = 7.5e3, Rpot = 100e3, Cf = 2.2e-9, Rs = 4.7e3, Rb1 = 10e3, Rb2 = 2e3, Cl = 4.7e-9, Rout = 6.2e3, Vsat = 13.5; } cp;
+    Biquad cdrv, cmk;
     // LEDs: a red LED one way, two in series the other (1.8 V at 10 mA each)
     static constexpr double NVT1 = 2.0 * jk::VT, NVT2 = 4.0 * jk::VT;
     const double ISLED = 0.01 / std::exp(1.8 / NVT1), ISLED2 = 0.01 / std::exp(3.6 / NVT2);
@@ -178,13 +187,16 @@ public:
     static constexpr double VPK = 31.1 - 0.9, IQ = 0.05, DROP = 3.0;
     double CRES = 4700e-6;
     double railRest() const { return VPK - IQ * rsup * 3; }
-    // SAG: the speaker current (0.1 ohm in the speaker's return, precision full-wave rectifier, 1 V/A), smoothed 2 ms, scaled by the
-    // Sag pot and a gain of 4.8, limited at 5 V (the control amp's 5 V rail), smoothed again (100k / 0.68 uF, 68 ms), drives a 30k
-    // V-to-I whose PNP mirror sources that current into the long-tailed pair's tail: the pair carries less, so the power section's
-    // ceiling (the pair's swing, tail current x drain resistor) comes down under hard playing and recovers as it eases
-    static constexpr double SAG_K = 4.8, SAG_VMAX = 5.0, SAG_TS = 2e-3, SAG_TC = 100e3 * 0.68e-6, SAG_RVI = 30e3;
-    double ksag = 0, isense = 0, vctl = 0;
-    double psin = 0, pcos = 1, rsin = 0, rcos = 1, grsup = 1, kres = 0, ksense = 0, kctl = 0;   // the default build's phasor and reciprocals
+    // SAG (v0.5): the power section's supply given a source impedance. The speaker current (0.1 ohm in the speaker's return, precision
+    // full-wave rectifier, 1 V/A, 2k / 1u: 2 ms) times the Sag pot's R_eff (0 to Reff ohms) is the droop that much source resistance
+    // would put on the supply; a reservoir model follows it: an ideal diode (op-amp) charges C through Ra when the droop must grow (the
+    // reservoir giving way under the load, a few ms) and Rr brings it back (the recharge, tens of ms). The pair's +/-15 V regulators
+    // take kL of that droop off their reference: the pair's rails, and with them its tail current and swing (the power section's
+    // ceiling), come down while the playing loads the amp and come back as it eases. Sag 0: the pot's switch grounds the droop.
+    static constexpr double SAG_TS = 2e-3, LTP_V = 15.0;
+    struct SagParts { double Reff = 5.0, Rpot = 100e3, Rlaw = 47e3, Ra = 3.3e3, Rr = 68e3, C = 1e-6, kL = 0.5, kP = 22e3 / (2 * 30e3), Dmax = 12.0; } sp;
+    double ksag = 0, isense = 0, dsag = 0; bool son = false;
+    double psin = 0, pcos = 1, rsin = 0, rcos = 1, grsup = 1, kres = 0, ksense = 0, kat = 0, krt = 0;   // the default build's phasor and reciprocals
 
     // rail-to-rail op-amp follower on the 18 V preamp supply (e.g. OPA2197): unity gain, limited at its rails
     static double buf(double v) { return std::clamp(v, 0.02, VPRE - 0.02); }
@@ -209,15 +221,20 @@ public:
             } else b1 = bs;
         }
         UH20_LAP(3);
-        double il = 0;
-        if (jon) { if constexpr (kRef) il = jk::diodeString(rN1.injV(b1), rj + rN1.Zi, ISLED, NVT1, ISLED2, NVT2); else il = led.solve(rN1.injV(b1), rj + rN1.Zi, ISLED, NVT1, ISLED2, NVT2); }
-        UH20_LAP(4);
-        const double w = rN1.process(b1, -il);
+        const double w = rN1.process(b1, 0.0);
         UH20_LAP(5);
         const double d2 = stage(q2, gate(w, rN1.rOut, q2.vs, gc2), rN2.portG(), rN2.portJ());
         UH20_LAP(6);
-        const double g3 = rN2.process(d2);
-        const double d3 = stage(q3, gate(g3, rN2.rOut, q3.vs, gc3), 0, 0);
+        double g3 = rN2.process(d2), r3 = rN2.rOut;
+        if (con) {   // CLIP: node G3 -> drive stage (gain 6 to 73.7, clamped at its rails) -> Rs -> the LEDs -> buffer -> the makeup
+                     // divider (1/6, Cl across its lower leg) -> buffer -> Rout -> Q3's gate, in place of G3's own connection
+            const double v = std::clamp(cdrv.process(g3), -cp.Vsat, cp.Vsat);
+            // the LEDs: two in series conduct on the positive swing, one on the negative
+            double il; if constexpr (kRef) il = jk::diodeString(v, cp.Rs, ISLED2, NVT2, ISLED, NVT1); else il = led.solve(v, cp.Rs, ISLED2, NVT2, ISLED, NVT1);
+            g3 = cmk.process(v - il * cp.Rs); r3 = cp.Rout;
+        }
+        UH20_LAP(4);
+        const double d3 = stage(q3, gate(g3, r3, q3.vs, gc3), 0, 0);
         UH20_LAP(7);
         const double g1raw = rN3.process(buf(d3)), g1rout = rN3.rOut;
         UH20_LAP(8);
@@ -246,16 +263,22 @@ public:
             vnegR += ((vsec > vnegR ? (vsec - vnegR) / rsup : 0) - in) / (CRES * FSI);
             // Sag: the speaker current, full-wave rectified and smoothed, sets the current the transconductor pulls from the regulator's
             // adjust node (limited); the rail falls by that current times R2, through R2 || Cadj
-            isense += (std::abs(vout) / RL - isense) / (SAG_TS * FSI);
-            vctl += (std::min(ksag * isense, SAG_VMAX) - vctl) / (SAG_TC * FSI);
-            ltp.iinj = vctl / SAG_RVI;
+            if (son) {
+                isense += (std::abs(vout) / RL - isense) / (SAG_TS * FSI);
+                const double tg = std::min(ksag * isense, sp.Dmax);
+                dsag += (tg - dsag) * (1 / (sp.Rr * sp.C) + (tg > dsag ? 1 / (sp.Ra * sp.C) : 0)) / FSI;
+                ltp.Vn = -LTP_V + sp.kL * dsag; ltp.Vp = LTP_V - sp.kP * sp.kL * dsag;
+            }
         } else {   // the same with the divisions as precomputed reciprocals
             const double il = vout * (1 / RL), ip = (vout > 0 ? il : 0) + IQ, in = (vout < 0 ? -il : 0) + IQ;
             vposR += ((vsec > vposR ? (vsec - vposR) * grsup : 0) - ip) * kres;
             vnegR += ((vsec > vnegR ? (vsec - vnegR) * grsup : 0) - in) * kres;
-            isense += (std::abs(il) - isense) * ksense;
-            vctl += (std::min(ksag * isense, SAG_VMAX) - vctl) * kctl;
-            ltp.iinj = vctl * (1 / SAG_RVI);
+            if (son) {
+                isense += (std::abs(il) - isense) * ksense;
+                const double tg = std::min(ksag * isense, sp.Dmax);
+                dsag += (tg - dsag) * (tg > dsag ? kat : krt);
+                ltp.Vn = -LTP_V + sp.kL * dsag; ltp.Vp = LTP_V - sp.kP * sp.kL * dsag;
+            }
         }
         UH20_LAP(10);
         // outputs: REC = the speaker voltage through the 1/20 divider into the cab simulator; AMP = the same, uncabbed
@@ -271,12 +294,9 @@ public:
     void update(const Params& np, bool force) {
         const bool first = !built; p = np; built = true;
         const double fs = FSI;
-        // ---- rhythm Q1: J201, Rd 68k; source 3.3k (|| Clip gang A: 100k rev-log + 10u) then 1.5k || 0.68u (Shift: + 22u)
-        jon = p.clip >= 0.05;
-        rj = 22 + 47e3 * taperA(1 - p.clip / 10);        // Clip gang B: 47k reverse-log (the 470k original / 10)
-        const double rg = 220 + 100e3 * taperA(1 - p.clip / 10);
+        // ---- rhythm Q1: J201, Rd 68k; source 3.3k then 1.5k || 0.68u (Shift: + 22u)
         q1.Vdd = VPRE; q1.Rd = 68e3; q1.src.clear();
-        q1.src.R(0, 1, 3300); if (jon) { q1.src.R(0, 2, rg); q1.src.C(2, 1, 10e-6); } else q1.src.R(0, 2, 1e9);
+        q1.src.R(0, 1, 3300); q1.src.R(0, 2, 1e9);
         q1.src.R(1, -1, 1500); q1.src.C(1, -1, 0.68e-6 + (p.shift ? 22e-6 : 0)); q1.build(fs);
         // Q1 drain -> 4.7k -> A; Mark III stack from A (250p, 250k treble, 100k slope, 0.1u, 0.047u, 250k bass, 25k mid); w -> Volume
         {
@@ -286,7 +306,7 @@ public:
             // 6.8k (Q1's 68k drain resistance / 10), so its transfer is unchanged
             auto& n = rN1; n.clear(); n.rs = 6800; n.inj = 9;
             n.R(0, 1, 470);                           // 1 = A (stack input)
-            if (jon) n.C(1, 9, 4.7e-6); n.R(9, -1, 100e3);   // 9 = the LED string's coupling node (4.7u in, 100k bleeder); Clip 0 switches the branch out
+            n.R(9, -1, 100e3);                        // 9: v0.4's Clip LED branch hung here (Clip 0 switched it out); unconnected now
             n.C(1, 2, 2.5e-9);                        // 2 = treble top
             n.R(2, 3, 25e3 * (1 - t)); n.R(3, 4, 25e3 * t);     // 3 = treble wiper (w), 4 = treble bottom
             n.R(1, 5, 10e3);                          // 5 = x (slope)
@@ -298,6 +318,18 @@ public:
         q2.Vdd = VPRE; q2.Rd = 47e3; q2.src.clear(); q2.src.R(0, -1, 2200); q2.src.C(0, -1, 22e-6); q2.build(fs);
         { auto& n = rN2; n.clear(); n.rs = 1; n.C(0, 1, 22e-9); n.R(1, 2, 100e3); n.R(2, -1, 6800); n.out = 2; n.build(fs); }
         q3.Vdd = VPRE; q3.Rd = 47e3; q3.src.clear(); q3.src.R(0, -1, 2200); q3.src.C(0, -1, 22e-6); q3.build(fs);
+        // ---- CLIP (v0.5): at 0 a switch on the pot joins G3 to Q3's gate (as v0.4.1 at Clip 0); turned up, the drive stage takes over.
+        // Drive stage: non-inverting, Zf = (Rf0 + the 100k audio pot) || Cf over Zg = Rg + 1/(s Cg): gain 1 + Zf/Zg, 6 (pot at 0) to
+        // 73.7 (at 10) in the lows and mids, falling toward 1 above about 670 Hz at full Clip. Makeup: Rb2 / (Rb1 + Rb2) = 1/6 with Cl
+        // across Rb2 (20 kHz), so Clip just past 0 is unity and 10 is x12.3 (+22 dB) into the LEDs' knees.
+        con = p.clip >= 0.05;
+        {
+            const double rf = cp.Rf0 + cp.Rpot * taperA(clampd(p.clip / 10, 0, 1)), K = 2 * fs;
+            const double a = rf * cp.Cf, b = cp.Rg * cp.Cg, c = rf * cp.Cg;
+            cdrv.secondOrder(1, a + b + c, a * b, 1, a + b, a * b, K);
+            const double rp = cp.Rb1 * cp.Rb2 / (cp.Rb1 + cp.Rb2), k = cp.Rb2 / (cp.Rb1 + cp.Rb2);
+            cmk.firstOrder(k, 0, 1, rp * cp.Cl, K);
+        }
         const double ma = clampd(taperA(p.master / 10), 0.0005, 0.9995);
         { auto& n = rN3; n.clear(); n.rs = 4700; n.C(0, 1, 1e-6); n.R(1, 2, 4700); n.R(2, -1, 1e9);   // Q3 follower, 47k / 10
           n.R(2, 3, 100e3 * (1 - ma)); n.R(3, -1, 100e3 * ma); n.C(3, 4, 1e-6); n.R(4, -1, 100e3); n.out = 4; n.build(fs); }
@@ -324,10 +356,16 @@ public:
         // ---- power: long-tailed pair (J201 x2, 22k drains, 30k tail, +/-15 V), coupling into the LM3886, feedback with Presence
         { auto& n = cpl; n.clear(); n.rs = 1; n.C(0, -1, CCOMP); n.C(0, 1, 1e-6); n.R(1, -1, 47e3); n.out = 1; n.build(fs); }   // CCOMP: dominant-pole compensation at the pair's output
         { auto& n = fb; n.clear(); n.rs = 100e3; n.R(0, -1, 4700); n.C(0, 1, 0.1e-6); n.R(1, -1, 5000 * (1 - clampd(p.presence / 10, 0, 1)) + 47); n.out = 0; n.build(fs); }
-        rsup = 0.3; grsup = 1 / rsup; kres = 1 / (CRES * fs); ksense = 1 / (SAG_TS * fs); kctl = 1 / (SAG_TC * fs);
+        rsup = 0.3; grsup = 1 / rsup; kres = 1 / (CRES * fs); ksense = 1 / (SAG_TS * fs);
+        krt = 1 / (sp.Rr * sp.C * fs); kat = krt + 1 / (sp.Ra * sp.C * fs);
         rsin = std::sin(2 * kPi * 60.0 / fs); rcos = std::cos(2 * kPi * 60.0 / fs);
         // rsup: the secondary's winding resistance (v0.3's Sag rheostat in the supply is gone: Sag acts on the pair, above)
-        ksag = SAG_K * clampd(p.sag / 10, 0, 1);
+        son = p.sag >= 0.05;
+        {   // the Sag pot: 100k linear with Rlaw from its wiper to its top (a reverse-log law: about two thirds of the droop at 5)
+            const double x = clampd(p.sag / 10, 0, 1), up = sp.Rpot * (1 - x), lo = sp.Rpot * x, upl = up * sp.Rlaw / (up + sp.Rlaw);
+            ksag = sp.Reff * (lo / (lo + upl));
+        }
+        if (!son) { isense = 0; dsag = 0; ltp.Vp = LTP_V; ltp.Vn = -LTP_V; }
         // cab simulator: Sallen-Key high-pass, two MFB band-passes summed in, two Sallen-Key low-passes (active filters on E96 values),
         // fitted through this circuit at Volume 5, Treble 3, Middle 7, Bass 5, Presence 5, Master 6.5 to the measured studio clean
         // tone: 1.39 dB rms, 60 Hz - 12.5 kHz
@@ -336,7 +374,7 @@ public:
         cp2.bp2(2791.552, 2.7093, fs); a2 = std::pow(10.0, 9.8481 / 20) - 1;
         clp1.lp2(4855.70, 1.1474, fs); clp2.lp2(4855.70, 1.1474, fs);
         gout = std::pow(10.0, p.trimDb / 20) / VFS;   // REC and AMP read with the same calibration (v0.4.0: 0.5 V and 2 V)
-        gc1.vOff = jk::gateOff(1e3); gcD.vOff = jk::gateOff(dN.Zi); gc2.vOff = jk::gateOff(rN1.rOut); gc3.vOff = jk::gateOff(rN2.rOut); gcL.vOff = jk::gateOff(rN3.rOut);
+        gc1.vOff = jk::gateOff(1e3); gcD.vOff = jk::gateOff(dN.Zi); gc2.vOff = jk::gateOff(rN1.rOut); gc3.vOff = jk::gateOff(con ? cp.Rout : rN2.rOut); gcL.vOff = jk::gateOff(rN3.rOut);
         if (!first && force) {}
         (void)force;
     }

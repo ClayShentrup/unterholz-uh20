@@ -25,8 +25,8 @@ int main(int argc, char** argv) {
     uh20prof::last = uh20prof::now();
     for (size_t i = 0; i < x.size(); i += 128) eng.process(x.data() + i, (int)std::min<size_t>(128, x.size() - i));
     uint64_t fr; asm volatile("mrs %0, cntfrq_el0" : "=r"(fr));
-    const char* names[14] = {"(block loop)", "up filter", "Q1 gate + stage", "Drive stage", "Clip LEDs", "stack network", "Q2 gate + stage",
-                             "Q2->Q3 network, Q3 gate + stage", "Master network", "LTP gate + pair", "LM3886, rails, Sag, feedback", "cab (REC)", "(return)", "down filter"};
+    const char* names[14] = {"(block loop)", "up filter", "Q1 gate + stage", "Drive stage", "Q2->Q3 network, Clip stage", "stack network", "Q2 gate + stage",
+                             "Q3 gate + stage", "Master network", "LTP gate + pair", "LM3886, rails, Sag, feedback", "cab (REC)", "(return)", "down filter"};
     double tot = 0, ns[14]; for (int k = 0; k < 14; ++k) { ns[k] = std::max(0.0, (uh20prof::acc[k] - lapCost * uh20prof::cnt[k]) * 1e9 / fr); tot += ns[k]; }
     const double audio = x.size() / 48000.0;
     std::printf("total %.1f%% of a core (profiled; reads high)\n", 100 * tot * 1e-9 / audio);
