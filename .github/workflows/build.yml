@@ -32,6 +32,24 @@ jobs:
         run: |
           cmake --build build --config Release --target uh20_tests uh20_tests_reference
           ctest --test-dir build -C Release --output-on-failure
+      - name: pluginval (strictness 10, every host rate 44.1-192 kHz, block sizes 32-1024; state save and restore)
+        if: runner.os == 'macOS'
+        run: |
+          curl -sL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_macOS.zip
+          unzip -q pluginval.zip
+          pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --sample-rates 44100,48000,88200,96000,176400,192000 --block-sizes 32,64,128,256,512,1024 --validate-in-process --validate "build/UnterholzUH20_artefacts/Release/VST3/Unterholz UH-20.vst3"
+      - name: pluginval (Windows, strictness 10)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip -OutFile pluginval.zip
+          Expand-Archive pluginval.zip -DestinationPath pv
+          # pluginval.exe is a GUI-subsystem program: PowerShell starts it and goes on without waiting (an empty $LASTEXITCODE, and
+          # pluginval killed mid-run). Wait for it.
+          $p = Start-Process -FilePath ./pv/pluginval.exe -NoNewWindow -Wait -PassThru -ArgumentList '--strictness-level 10 --sample-rates 44100,48000,96000,192000 --block-sizes 64,256,1024 --timeout-ms 600000 --output-dir pvlogs --validate "build/UnterholzUH20_artefacts/Release/VST3/Unterholz UH-20.vst3"'
+          Get-ChildItem pvlogs -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName -Tail 40 }
+          Write-Host "pluginval exit code $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { exit 1 }
       - name: Sanity suite (blocking, touch, aliasing, stability, knobs, sample rates)
         if: runner.os == 'macOS'
         run: |
