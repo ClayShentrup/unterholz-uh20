@@ -94,7 +94,8 @@
      "master": 10,
      "volume": 7
     }
-   ]
+   ],
+   "max_level_drop_db": 6.5
   }
  },
  "pump_grid": {

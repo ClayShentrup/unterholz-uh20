@@ -33,10 +33,10 @@ Measured on v0.4.1 with a 196 Hz sine at medium picking (0.1 of full scale), the
   output fell 3.2 dB at Clip 10, and on the DI the crest factor rose from 2.3 to 4.9 dB (the LEDs at the stack input starved the stages
   after them, so the amp got weaker). At Drive 10, Volume 10, Master 10 it did nothing (-6.1 -> -6.2 dB).
 - **Sag** was a transconductor stealing tail current from the pair, smoothed 68 ms both ways: no fast droop, no supply. It turned the
-  level down (puzzle DI: -0.8 LU clean, -2.8 to -3.4 LU at hot settings; the guitar-DI loud level -3.1 dB at Master 10, Volume 6-7, over
-  the sanity suite's 3 dB) and its tail-current step moved the pair's resting output, a sub-audio thump each time the droop recovered.
-  It did not pump while notes were held (0.2-0.4 dB) and it did add breakup where the power section works (soft-picking distortion
-  +5.9 / +8.6 dB at Master 10, Volume 7 / 6; hard-picking +3.9 dB at Master 8), but at the cost of more than 3 dB of level.
+  level down with a 68 ms lag (puzzle DI: -0.8 LU clean, -2.8 to -3.4 LU at hot settings) and its tail-current step moved the pair's
+  resting output, a sub-audio thump each time the droop recovered. It did not pump while notes were held (0.2-0.4 dB) and it did add
+  breakup where the power section works (soft-picking distortion +5.9 / +8.6 dB at Master 10, Volume 7 / 6; hard-picking +3.9 dB at
+  Master 8).
 
 ### Clip, v0.5: a drive stage into the LEDs, at Q3's gate
 
@@ -68,24 +68,27 @@ hear earlier breakup, sponge and a longer tail with a dB or two less level, neve
 rails (v0.3.1), so the supply that sets the power section's ceiling is the long-tailed pair's: Sag gives those rails a source impedance.
 
 - **Circuit.** The speaker current (0.1 ohm in the speaker's return, precision full-wave rectifier, 1 V/A, 2k / 1 uF: 2 ms) -> the Sag
-  pot (100k linear with 47k from its wiper to its top: a reverse-log law, 67% of the droop at 5) -> a gain of 5 (5 ohms of source
-  resistance at 10: the droop it would put on the supply, limited at 12 V) -> a reservoir model: an op-amp ideal diode charges 1 uF
-  through 3.3k when the droop must grow (3.1 ms: the reservoir giving way under the load) and 68k brings it back (68 ms: the recharge)
-  -> the pair's +/-15 V regulators take it off their references: the tail rail rises by half the droop and the drain rail falls by
-  Rd / 2 Rt = 0.367 of that. That ratio keeps the pair's resting output (drain 2, which drives the LM3886 through 1 uF) where it is, so
-  the droop cannot thump the power amp: with the rails 4 V in, the resting output moves 22 mV. At Sag 0 the pot's switch grounds the
-  droop and the rails are the plain +/-15 V.
-- **Measured** (sanity suite, Sag 0 / 5 / 10). Where the power section works, Master 10 with Volume 6 and 7: soft-picking distortion
-  -33.7 / -31.1 / -29.5 and -19.0 / -15.4 / -14.3 dB; the guitar DI's steady level -1.7 / -2.4 and -1.7 / -2.5 dB; the held chord's
-  tail -0.29 -> -0.18 and -0.16 -> -0.09 dB/s (longer). At Master 8: hard-picking distortion -15.4 / -13.1 / -12.4 dB (17 / 22 / 24%).
-  On a clean setting (the defaults) it is mostly level: -1.4 dB at 10, distortion unchanged. Puzzle-remains DI loudness at Sag 10:
-  -0.5 LU clean, -2.4 LU at Volume 8 / Master 10, -2.6 LU at Drive 8 / Master 9, -2.7 LU with everything at 10. The droop reaches 90%
-  of its settled value 7.3 ms into a hard note and recovers with 68 ms. Pumping (100 ms loudness rising after 150 ms on a held chord
-  and a held note, speaker signal): at most 0.39 dB at Sag 5 and 10 over Master 3/6.5/8/10 x Drive 0/5/10 (limit 1 dB; the same grid at
-  Sag 0: 0.48).
-- Against v0.4.1's Sag: less brown-out (2.4-2.7 dB instead of 2.8-3.4 at hot settings), a fast droop, no thump; somewhat less extra
-  distortion at the same settings (soft picking +4.2 / +4.6 dB at 10 instead of +8.6 / +5.9), because v0.4.1's ceiling came down
-  further and one-sidedly, with its resting output moving.
+  pot (100k linear) -> a gain of 16 (16 ohms of source resistance at 10: the droop it would put on the supply, limited at 16 V by the
+  servo's range) -> a reservoir model: an op-amp ideal diode charges 1 uF through 3.3k when the droop must grow (3.1 ms: the reservoir
+  giving way under the load) and 68k brings it back (68 ms: the recharge) -> the pair's +/-15 V regulators take it off their
+  references: the tail rail rises by half the droop and the drain rail falls by Rd / 2 Rt = 0.367 of that. That ratio keeps the pair's
+  resting output (drain 2, which drives the LM3886 through 1 uF) where it is, so the droop cannot thump the power amp: with the rails
+  4 V in, the resting output moves 22 mV (rail droop at full scale: tail rail -15 -> -7 V, drain rail 15 -> 12.1 V). At Sag 0 the pot's
+  switch grounds the droop and the rails are the plain +/-15 V.
+- **Target** (2026-11-28, after Hanwell's finding that a supply cannot give much more breakup without the level following it): Sag 5
+  about v0.4.1's Sag 10 breakup, Sag 10 well past it with more hard-picking grit and a longer tail, a level drop up to about 6.5 dB,
+  no pumping. (A first cut at 5 ohms kept the level drop near 2.5 dB but gave less breakup than v0.4.1.)
+- **Measured** (sanity suite, Sag 0 / 5 / 10; v0.4.1's Sag 5 / 10 in brackets). Where the power section works, Master 10 with
+  Volume 6 and 7, soft-picking distortion: -33.7 / -25.9 / -17.3 dB (-30.1 / -25.1) and -19.0 / -12.9 / -10.9 dB (-14.6 / -13.1);
+  the guitar DI's steady level -3.6 / -6.0 and -3.7 / -6.1 dB (-2.1 / -3.1, -2.2 / -3.1); the held chord's tail -0.29 -> -0.13 and
+  -0.16 -> -0.06 dB/s (longer). Hard picking at Master 8: -15.4 / -11.4 / -10.0 dB, 17 / 27 / 32% (-12.6 / -11.5, 23 / 27%), tail
+  -1.80 -> -0.66 dB/s (v0.4.1 -1.05). On the defaults (clean): hard picking -22.3 -> -16.0 dB at 10, soft picking unchanged, steady
+  level -4.1 dB. Puzzle-remains DI loudness at Sag 10: -1.9 LU clean, -6.0 LU at Volume 8 / Master 10, -6.3 LU at Drive 8 / Master 9
+  and with everything at 10. The droop reaches 90% of its settled value 7.9 ms into a hard note and recovers with 68 ms. Pumping
+  (100 ms loudness rising after 150 ms on a held chord and a held note, speaker signal): at most 0.37 dB at Sag 5 and 10 over Master
+  3/6.5/8/10 x Drive 0/5/10 (limit 1 dB; the same grid at Sag 0: 0.48).
+- Against v0.4.1's Sag: a fast droop, no thump, Sag 5 where its Sag 10 was, and Sag 10 well beyond it, at more level cost (6 dB
+  instead of 3).
 
 ### Verified against ngspice
 
@@ -99,16 +102,16 @@ panel; levels within 0.03 dB at every node:
 | 0.3, 10, 0 | -58.5 dB | -55.2 dB | -53.4 dB |
 | 0.1, 5, 8 | -46.6 dB | -46.5 dB | -43.4 dB |
 | 0.1, 10, 3 | -60.8 dB | -55.1 dB | -60.1 dB |
-| 0.3, 0, 0, Sag 10, from 0.1 s | -58.5 dB | -49.9 dB | -50.6 dB |
-| 0.1, 0, 8, Sag 10, from 0.1 s | -46.6 dB | -44.4 dB | -43.1 dB |
-| 0.1, 0, 8, Sag 10, first 0.1 s at 3x | -46.6 dB | -44.4 dB | -43.1 dB |
-| 0.1, 10, 3, Sag 5, from 0.1 s | -60.8 dB | -55.1 dB | -60.0 dB |
+| 0.3, 0, 0, Sag 10, from 0.1 s | -58.5 dB | -49.9 dB | -54.2 dB |
+| 0.1, 0, 8, Sag 10, from 0.1 s | -46.6 dB | -44.4 dB | -42.0 dB |
+| 0.1, 0, 8, Sag 10, first 0.1 s at 3x | -46.6 dB | -44.4 dB | -42.0 dB |
+| 0.1, 10, 3, Sag 5, from 0.1 s | -60.8 dB | -55.1 dB | -59.6 dB |
 
-At 0.1 V, Drive 8, Sag 10 takes 2.29 dB off the speaker in ngspice and in the plug-in (24.27 -> 21.98 dBV).
+At 0.1 V, Drive 8, Sag 10 takes 5.91 dB off the speaker in ngspice and in the plug-in (24.28 -> 18.37 dBV).
 
 ### Pots
 
-Clip: 100k audio. Sag: 100k linear (the 47k law resistor and the reservoir model carry microamps). Every pot is still 100k or less.
+Clip: 100k audio. Sag: 100k linear (a divider on the sense signal; it carries microamps). Every pot is still 100k or less.
 
 ## v0.4.1: the output, calibrated (2026-11-28)
 
@@ -391,7 +394,7 @@ original scaled by 1/10 in resistance and 10 in capacitance, driven by a DC-coup
 | Sag (v0.3) | 0-2.7 ohm power rheostat per rail, carrying the supply current | 100k linear, dual gang, setting an active rheostat per rail (above); it carries under a microamp and floats on the controller's isolated +/-12 V |
 | Sag (v0.3.1) | | 100k linear, a divider on the rectified speaker-current signal (v0.3.1 section); the active rheostat is not built |
 | Clip (v0.5) | 47k reverse-log + 100k gang (v0.2-v0.4.1) | 100k audio, in the drive stage's feedback |
-| Sag (v0.5) | | 100k linear with a 47k law resistor, a divider on the rectified speaker-current signal |
+| Sag (v0.5) | | 100k linear, a divider on the rectified speaker-current signal |
 | v0.2 lead Drive (removed) | 1M | 100k |
 | v0.2 lead stack + Master (removed) | 220k / 1M / 22k, 1M | 22k / 100k / 2.2k, 100k |
 

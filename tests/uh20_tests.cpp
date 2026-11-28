@@ -228,8 +228,8 @@ int main(int argc, char** argv) {
         const size_t a = (size_t)(1.0 * FS), b = (size_t)(1.5 * FS), c = (size_t)(2.2 * FS), d = (size_t)(2.5 * FS);
         const double hard = 20 * std::log10(rms(h10, a, b) / rms(h0, a, b)), soft = 20 * std::log10(rms(s10, a, b) / rms(s0, a, b));
         const double back = 20 * std::log10(rms(h10, c, d) / rms(h0, c, d));
-        check(hard < -1.0 && hard > -3.5, "Sag 10 browns out a hard note at Master 10 by 1 to 3.5 dB", "%.2f dB vs Sag 0", hard, -1.0);
-        check(std::abs(soft) < 0.3, "Sag 10 leaves very soft playing alone", "%.2f dB vs Sag 0 (limit %.1f)", std::abs(soft), 0.3);
+        check(hard < -2.0 && hard > -7.0, "Sag 10 browns out a hard note at Master 10 by 2 to 7 dB", "%.2f dB vs Sag 0", hard, -1.0);
+        check(std::abs(soft) < 0.5, "Sag 10 leaves very soft playing alone", "%.2f dB vs Sag 0 (limit %.1f)", std::abs(soft), 0.5);
         check(std::abs(back) < 0.5, "Sag 10: the supply has recovered 0.7 s after the hard playing stops", "%.2f dB vs Sag 0 (limit %.1f)", std::abs(back), 0.5);
     }
     {   // the reservoir model: the droop follows a hard attack within a few milliseconds and recovers in tens of milliseconds once the

@@ -189,12 +189,12 @@ public:
     double railRest() const { return VPK - IQ * rsup * 3; }
     // SAG (v0.5): the power section's supply given a source impedance. The speaker current (0.1 ohm in the speaker's return, precision
     // full-wave rectifier, 1 V/A, 2k / 1u: 2 ms) times the Sag pot's R_eff (0 to Reff ohms) is the droop that much source resistance
-    // would put on the supply; a reservoir model follows it: an ideal diode (op-amp) charges C through Ra when the droop must grow (the
+    // would put on the supply, limited at Dmax by the servo's range; a reservoir model follows it: an ideal diode (op-amp) charges C through Ra when the droop must grow (the
     // reservoir giving way under the load, a few ms) and Rr brings it back (the recharge, tens of ms). The pair's +/-15 V regulators
     // take kL of that droop off their reference: the pair's rails, and with them its tail current and swing (the power section's
     // ceiling), come down while the playing loads the amp and come back as it eases. Sag 0: the pot's switch grounds the droop.
     static constexpr double SAG_TS = 2e-3, LTP_V = 15.0;
-    struct SagParts { double Reff = 5.0, Rpot = 100e3, Rlaw = 47e3, Ra = 3.3e3, Rr = 68e3, C = 1e-6, kL = 0.5, kP = 22e3 / (2 * 30e3), Dmax = 12.0; } sp;
+    struct SagParts { double Reff = 16.0, Ra = 3.3e3, Rr = 68e3, C = 1e-6, kL = 0.5, kP = 22e3 / (2 * 30e3), Dmax = 16.0; } sp;
     double ksag = 0, isense = 0, dsag = 0; bool son = false;
     double psin = 0, pcos = 1, rsin = 0, rcos = 1, grsup = 1, kres = 0, ksense = 0, kat = 0, krt = 0;   // the default build's phasor and reciprocals
 
@@ -360,11 +360,7 @@ public:
         krt = 1 / (sp.Rr * sp.C * fs); kat = krt + 1 / (sp.Ra * sp.C * fs);
         rsin = std::sin(2 * kPi * 60.0 / fs); rcos = std::cos(2 * kPi * 60.0 / fs);
         // rsup: the secondary's winding resistance (v0.3's Sag rheostat in the supply is gone: Sag acts on the pair, above)
-        son = p.sag >= 0.05;
-        {   // the Sag pot: 100k linear with Rlaw from its wiper to its top (a reverse-log law: about two thirds of the droop at 5)
-            const double x = clampd(p.sag / 10, 0, 1), up = sp.Rpot * (1 - x), lo = sp.Rpot * x, upl = up * sp.Rlaw / (up + sp.Rlaw);
-            ksag = sp.Reff * (lo / (lo + upl));
-        }
+        son = p.sag >= 0.05; ksag = sp.Reff * clampd(p.sag / 10, 0, 1);   // the Sag pot: 100k linear
         if (!son) { isense = 0; dsag = 0; ltp.Vp = LTP_V; ltp.Vn = -LTP_V; }
         // cab simulator: Sallen-Key high-pass, two MFB band-passes summed in, two Sallen-Key low-passes (active filters on E96 values),
         // fitted through this circuit at Volume 5, Treble 3, Middle 7, Bass 5, Presence 5, Master 6.5 to the measured studio clean

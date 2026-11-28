@@ -38,11 +38,10 @@ BINJ 0 tail I=V(vc)/30k
 """
         x = min(max(kn.get("sag", 0) / 10, 0), 1)
         if kn.get("sag", 0) >= 0.05:
-            S = SAG; up = S["rpot"] * (1 - x); lo = S["rpot"] * x; upl = up * S["rlaw"] / (up + S["rlaw"]) if up > 0 else 0.0
-            frac = lo / (lo + upl)
+            S = SAG; frac = x
             t += f"""* SAG (v0.5): the pair's rails given a source impedance. Speaker current (0.1 ohm sense in the speaker's return, precision
-*   full-wave rectifier, 1 V/A) -> 2k / 1u (2 ms) -> Sag pot (100k linear, {S['rlaw']:.3g} from wiper to top: fraction {frac:.5f})
-*   -> x{S['reff']:g} (V per A: the droop {S['reff']:g} ohm of source resistance would give) -> reservoir model: an ideal diode (op-amp)
+*   full-wave rectifier, 1 V/A) -> 2k / 1u (2 ms) -> Sag pot (100k linear, fraction {frac:.5f})
+*   -> x{S['reff']:g} (V per A: the droop {S['reff']:g} ohm of source resistance would give, limited at {S['dmax']:g} V) -> reservoir model: an ideal diode (op-amp)
 *   charges {S['c']:.3g} through {S['ra']:.3g} when the droop must grow, {S['rr']:.3g} returns it -> the pair's regulators: the tail rail rises by
 *   {S['kl']:g} x the droop, the drain rail falls by {S['kp']:.4f} x that (Rd / 2 Rt: the pair's output stays at its resting voltage)
 BSNS sn 0 V=abs(V(out))/8
@@ -64,7 +63,7 @@ RPR pn 0 {5000*(1-pres)+47:.6g}
 # DRIVE stage parts (v0.3.1): kn may override them (dcc, drtop, drbot, drstop, drs, dcs, dcd) to try alternatives
 DRIVE = dict(dcc=47e-9, drtop=100e3, drbot=3.3e3, drstop=47e3, drs=1.5e3, dcs=0.68e-6, dcd=470e-12)
 # SAG parts (v0.5), as SagParts in the engine
-SAG = dict(reff=5.0, rpot=100e3, rlaw=47e3, ra=3.3e3, rr=68e3, c=1e-6, kl=0.5, kp=22e3 / (2 * 30e3), dmax=12.0)
+SAG = dict(reff=16.0, ra=3.3e3, rr=68e3, c=1e-6, kl=0.5, kp=22e3 / (2 * 30e3), dmax=16.0)
 # CLIP parts (v0.5), as ClipParts in the engine
 CLIP = dict(rg=1.5e3, cg=33e-6, rf0=7.5e3, rpot=100e3, cf=2.2e-9, rs=4.7e3, rb1=10e3, rb2=2e3, cl=4.7e-9, rout=6.2e3, vsat=13.5)
 def clip_stage(jub):

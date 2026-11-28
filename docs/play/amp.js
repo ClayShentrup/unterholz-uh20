@@ -38,7 +38,7 @@ export const amp = {
     { key: 'clip', cli: 'clip', label: 'CLIP', sub: 'LED clip', accent: true, min: 0, max: 10, step: 0.1, def: 0, fmt: one,
       help: "CLIP: more drive into asymmetric red LEDs before the last gain stage, with the level held: subtle at the bottom, more squash, sustain and LED edge toward 10, at every LAUT and ANTRIEB setting. The diode-clipping idea of Marshall's JCM800 2205/2210 (1982) and Silver Jubilee 2555 (1987, LEDs). 0 = off." },
     { key: 'sag', cli: 'sag', label: 'DURCHHANG', sub: 'sag', accent: true, min: 0, max: 10, step: 0.1, def: 0, fmt: one,
-      help: "DURCHHANG (sag): the power section's supply gives way when you dig in, as a real one does: it droops in milliseconds and comes back within about 70 ms as you ease off. Earlier breakup and a longer tail at high SUMME, about 2.5 dB less level at 10; never swells back." },
+      help: "DURCHHANG (sag): the power section's supply gives way when you dig in, as a real one does: it droops in milliseconds and comes back within about 70 ms as you ease off. Earlier breakup, more grit and a longer tail at high SUMME; 10 is a brown-out of about 6 dB; never swells back." },
     { key: 'master', cli: 'master', label: 'SUMME', sub: 'master', min: 0, max: 10, step: 0.1, def: 6.5, fmt: one,
       help: 'SUMME (master): level into the power stage. 6.5 = the studio clean tone; higher = more power-amp crunch and compression.' },
     { key: 'bright', cli: 'bright', label: 'HELL', sub: 'bright', kind: 'toggle', min: 0, max: 1, step: 1, def: 0,

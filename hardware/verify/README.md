@@ -63,10 +63,10 @@ v0.5 (2026-11-28, branch `ranges`), the Clip drive stage at Q3's gate and the Sa
 | 0.3, 10, 0 | -58.5 dB | -55.2 dB | -53.4 dB |
 | 0.1, 5, 8 | -46.6 dB | -46.5 dB | -43.4 dB |
 | 0.1, 10, 3 | -60.8 dB | -55.1 dB | -60.1 dB |
-| 0.3, 0, 0, Sag 10, `BURST 1 TSTART 0.1` | -58.5 dB | -49.9 dB | -50.6 dB |
-| 0.1, 0, 8, Sag 10, `BURST 1 TSTART 0.1` | -46.6 dB | -44.4 dB | -43.1 dB |
-| 0.1, 0, 8, Sag 10, `BURST 3 TSTART 0.1` | -46.6 dB | -44.4 dB | -43.1 dB |
-| 0.1, 10, 3, Sag 5, `BURST 1 TSTART 0.1` | -60.8 dB | -55.1 dB | -60.0 dB |
+| 0.3, 0, 0, Sag 10, `BURST 1 TSTART 0.1` | -58.5 dB | -49.9 dB | -54.2 dB |
+| 0.1, 0, 8, Sag 10, `BURST 1 TSTART 0.1` | -46.6 dB | -44.4 dB | -42.0 dB |
+| 0.1, 0, 8, Sag 10, `BURST 3 TSTART 0.1` | -46.6 dB | -44.4 dB | -42.0 dB |
+| 0.1, 10, 3, Sag 5, `BURST 1 TSTART 0.1` | -60.8 dB | -55.1 dB | -59.6 dB |
 
-Levels agree within 0.03 dB at every node. At 0.1 V, Drive 8, Sag 10 takes 2.29 dB off the speaker in both (24.27 -> 21.98 dBV).
+Levels agree within 0.03 dB at every node. At 0.1 V, Drive 8, Sag 10 takes 5.91 dB off the speaker in both (24.28 -> 18.37 dBV).
 The v0.3.1-v0.4.1 Sag transconductor stays in the netlist as `sag1=S`.
