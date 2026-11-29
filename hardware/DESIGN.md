@@ -50,12 +50,15 @@ distortion" with a perceptual model (Rnonlin, Tan, Moore, Zacharov & Mattila 200
 ### Drive
 
 - **Inverting feed and a blend.** A unity inverting buffer about the follower's rest feeds the Drive pot, and the pot's second gang
-  (100k linear) pans from Q1's follower to the Drive stage over the first 30% of the travel (smoothstep). Switched in at once, the
+  pans from Q1's follower to the Drive stage over the first 30% of the travel (a 100k digital pot the head's MCU sets from the Drive pot, linearly). Switched in at once, the
   Drive stage's own voicing moved the spectrum 4-6 dB in the knob's first unit ("less than off" in the review); now 0.3 dB at 0.5,
   1.2 at 1. The inverter keeps every harmonic's sign against the stages after it (with the inversion after the stage instead, its
   second harmonic cancelled Q2's: 14-19 dB less low-level distortion).
 - **Quieter top.** 220k above the pot and 9.1k below (was 100k / 5.6k: the same minimum divider), 680 pF across the drain (was
-  470 pF): hiss between notes at Drive 10 + Volume 10 -21.6 dB re the playing (was -16.9; the suite's limit at a hot setting -20).
+  470 pF): hiss between notes at Drive 10 + Volume 10 -21.6 dB re the playing on the suite's synthetic DI, whose pickup noise is
+  -78 dBFS (was -16.9; the suite's limit at a hot setting -20). A real DI's gaps (the puzzle lead's sit at -65 dBFS) still come out
+  only 2-3 dB under the playing with Volume, Drive and Master at 10, as in v0.4.1: at that much gain the room noise is part of the
+  sound, as on any high-gain amp.
 
 ### Tone stack tapers (from the stock stack in ngspice)
 
@@ -75,7 +78,7 @@ guitar DI it moves the spectrum's shape 2.0-2.6 dB. Off, the switch shorts the n
 
 ### Sag
 
-The pot now scales a soft-limited droop: x^0.6 × 17 V × tanh(50 Ω × i / 17 V) (was min(20 Ω × x² × i, 9 V)): the droop limit cut
+The pot now scales a soft-limited droop: x^0.75 × 17 V × tanh(50 Ω × i / 17 V) (was min(20 Ω × x² × i, 9 V)): the droop limit cut
 Sag's top quarter to nothing (0.0 dB of any effect from 7.5 to 10) and the square law its first. The reservoir: 33k charge, 100k
 recovery, 1 µF (90% of the droop in 56 ms; at 10 ms the droop fell mostly inside the pick's first 30 ms and Sag's level-matched effect
 went under the suite's floor in every quarter). Brown-out at Sag 10: -6.3 dB at Master 10, -3.7 dB at Master 6.5 (Clay accepted about

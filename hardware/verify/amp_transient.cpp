@@ -9,7 +9,7 @@
 using namespace uh20;
 int main(int argc, char** argv) {
     if (argc < 4) { std::fprintf(stderr, "usage: amp_transient AMP CLIP DRIVE\n"); return 1; }
-    Params p; p.output = 1; p.master = 6.5; p.clip = std::atof(argv[2]); p.drive = std::atof(argv[3]);   // the netlist's panel (rhythm.py)
+    Params p; p.output = 1; p.master = 6.5; p.treble = 3; p.middle = 7; p.bass = 5; p.clip = std::atof(argv[2]); p.drive = std::atof(argv[3]);   // the netlist's panel (rhythm.py)
     const double AMP = std::atof(argv[1]), BURST = argc > 4 ? std::atof(argv[4]) : 1, T0 = argc > 5 ? std::atof(argv[5]) : 0.3;
     p.sag = argc > 6 ? std::atof(argv[6]) : 0;
     p.presence = argc > 7 ? std::atof(argv[7]) : 5;

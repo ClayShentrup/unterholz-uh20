@@ -16,9 +16,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout UH20Processor::createLayout(
     };
     knob("volume", "Volume", 5.f);
     knob("drivestage", "Drive", 0.f);   // new ID in v0.3: the v0.2 lead channel's "drive" must not switch the stage in on old sessions
-    knob("treble", "Treble", 3.f);
-    knob("middle", "Middle", 7.f);
-    knob("bass", "Bass", 5.f);
+    knob("treble", "Treble", 5.1f);
+    knob("middle", "Middle", 8.6f);
+    knob("bass", "Bass", 5.1f);
     knob("presence", "Presence", 5.f);
     knob("jubilee", "Clip", 0.f);   // ID kept from v0.1 ("jubilee") so saved sessions load
     knob("sag", "Sag", 0.f);

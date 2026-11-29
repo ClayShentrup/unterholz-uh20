@@ -9,9 +9,9 @@ sys.path.insert(0, H)
 import supply
 def taperA(x): return 0.2 * x if x <= 0.5 else 0.1 + 1.8 * (x - 0.5)
 def audioLaw(x): return (81.0 ** x - 1) / 80   # the smooth audio law (v0.5)
-def levelLaw(x): return 10 ** (-2 * (1 - x)) if x >= 0.1 else 10 ** -1.8 * x / 0.1   # LAUT, SUMME, ANTRIEB (v0.5)
-def bassLaw(x): return 0.3 * (16.0 ** x - 1) / 15   # a 7.5k A pot (20% at half), as a fraction of the stack's 25k (v0.5 round 4)
-def middleLaw(x): return 2.0 * (14.3 ** x - 1) / 13.3   # a 5k audio pot, as a fraction of the stack's 2.5k (v0.5 round 4)
+def levelLaw(x): return 10 ** (-2 * (1 - x)) if x >= 0.02 else 10 ** -1.96 * x / 0.02   # LAUT, SUMME, ANTRIEB (v0.5)
+def bassLaw(x): return 0.6 * (28.0 ** x - 1) / 27   # a 15k audio pot, as a fraction of the stack's 25k (v0.5 round 5)
+def middleLaw(x): return (9.0 ** x - 1) / 8.0   # the stock 2.5k mid pot on an audio taper (v0.5 round 5)
 def presenceR(p10):
     """Presence gang A (v0.5): 47 ohm + 2k ((10 - q) / 5)^0.6 from 5 up, 2.047k to 10.047k below (as the engine's presenceR)"""
     q = min(max(10 * p10, 0), 10); return 47 + 2000 * ((10 - q) / 5) ** 0.6 if q >= 5 else 2047 + 8000 * (5 - q) / 5
@@ -43,12 +43,12 @@ RPIN pin 0 47k
 """
     kind = kn.get("supply", "ideal")
     if kind == "ideal":
-        t += f"BOUT out 0 V=max(min({1+22/5.6}*V(pin),{rail}),-{rail})\nRLOAD out 0 8\n"
+        t += f"BOUT out 0 V=max(min({1+22/5.6}*V(pin),{rail}),-{rail})\n* the speaker (round 5): Re 6.4, Le 0.6m, motional 85 Hz resonance (Res 53, Lces 19.9m, Cmes 176u); VSPK senses its current\nVSPK out sp1 0\nRSPK sp1 sp2 6.4\nLSPK sp2 sp3 0.6m\nRESP sp3 0 53\nLCES sp3 0 19.9m\nCMES sp3 0 176u\n"
         g = min(max(kn.get("sag1", 0) / 10, 0), 1)
         if g > 0: t += f"""* SAG (v0.3.1 to v0.4.1, sag1=S): speaker current (0.1 ohm sense in the speaker's return, precision full-wave rectifier, 1 V/A) -> 2k / 1u (2 ms)
 *   -> Sag pot (100k lin, fraction {g:g}) -> x4.8 on a 5 V rail (limits at 5 V) -> 100k / 0.68u (68 ms) -> buffer
 *   -> 30k V-to-I -> PNP mirror sourcing that current into the pair's tail
-BSNS sn 0 V=abs(V(out))/8
+BSNS sn 0 V=abs(I(VSPK))
 RSF sn sf 2k
 CSF sf 0 1u
 BSG sg 0 V=min(4.8*{g:g}*V(sf),5)
@@ -64,7 +64,7 @@ BINJ 0 tail I=V(vc)/30k
 *   a soft limiter, {S['dmax']:g} V tanh({S['reff']:g} ohm x i / {S['dmax']:g} V), after which the pot scales it -> reservoir model: an ideal diode (op-amp)
 *   charges {S['c']:.3g} through {S['ra']:.3g} when the droop must grow, {S['rr']:.3g} returns it -> the pair's regulators: the tail rail rises by
 *   {S['kl']:g} x the droop, the drain rail falls by {S['kp']:.4f} x that (Rd / 2 Rt: the pair's output stays at its resting voltage)
-BSNS sn 0 V=abs(V(out))/8
+BSNS sn 0 V=abs(I(VSPK))
 RSF sn sf 2k
 CSF sf 0 1u
 BTG tg 0 V={frac * S['dmax']:.9g}*tanh({S['reff'] / S['dmax']:.9g}*V(sf))
@@ -83,10 +83,10 @@ RPR pn 0 {presenceR(pres):.9g}
 # DRIVE stage parts (v0.3.1): kn may override them (dcc, drtop, drbot, drstop, drs, dcs, dcd) to try alternatives
 DRIVE = dict(dcc=47e-9, drtop=220e3, drbot=9.1e3, drstop=47e3, drs=1.5e3, dcs=0.68e-6, dcd=680e-12)
 # SAG parts (v0.5), as SagParts in the engine
-SAG = dict(law=0.6, reff=50.0, ra=33e3, rr=100e3, c=1e-6, kl=0.5, kp=22e3 / (2 * 30e3), dmax=17.0)
-# CLIP parts (v0.5, the character Clip), as ClipParts in the engine; the MCU's two digital pots follow the engine's law, from its
-# ONSET table (source/dsp/UH20Onset.inc)
-CLIP = dict(r1=1.0e3, cf=22e-12, rs=4.7e3, vsat=13.5, vk=1.45, kappa=2.0, gmax=101)
+SAG = dict(law=0.75, reff=50.0, ra=33e3, rr=100e3, c=1e-6, kl=0.5, kp=22e3 / (2 * 30e3), dmax=17.0)
+# CLIP parts (v0.5, the character Clip), as ClipParts and clipGain in the engine: the MCU's law from its ONSET table
+# (source/dsp/UH20Onset.inc), the two PGA2311 channels as gain blocks (the plug-in, like this netlist, moves the gain continuously)
+CLIP = dict(rs=4.7e3, vsat=13.5, vk=1.45, g0=0.2, gmax=101, cpow=0.4, k_lo=3.5, k_hi=1.2, km_lo=3.0, km_hi=9.5, onset_clean=0.7)
 def onset_table():
     import re
     src = open(os.path.join(H, "../../source/dsp/UH20Onset.inc")).read()
@@ -99,44 +99,34 @@ def onset_at(drive, volume, master):
         w = (f[0] if a else 1 - f[0]) * (f[1] if b else 1 - f[1]) * (f[2] if d else 1 - f[2])
         if w > 0: l += w * math.log(max(t[i[0] + a][i[1] + b][i[2] + d], 1e-3))
     return math.exp(l)
+def kappa_at(master):
+    c = CLIP; t = min(max((min(max(master, 0), 10) - c["km_lo"]) / (c["km_hi"] - c["km_lo"]), 0), 1)
+    return math.exp(math.log(c["k_lo"]) + (math.log(c["k_hi"]) - math.log(c["k_lo"])) * t)
 def clip_gain(clip, drive, volume, master):
-    c = CLIP; x = min(max(clip / 10, 0), 1); g10 = c["vk"] / (c["kappa"] * onset_at(drive, volume, master))
-    return min(max(max(g10, 1.0) ** x, 1.0), c["gmax"])
+    c = CLIP; on = onset_at(drive, volume, master); x = min(max(clip / 10, 0), 1) ** c["cpow"]
+    g10 = c["vk"] / (kappa_at(master) * max(1.0, on / c["onset_clean"]) * on)
+    return min(max(c["g0"] ** (1 - x) * max(g10, c["g0"]) ** x, c["g0"]), c["gmax"])
 def clip_stage(jub, kn):
-    """CLIP at Q1's follower (node b1 -> b1c): 10u into the drive stage (OPA2134, G = 1 + A / R1, Cf across A), Rs, the LEDs (two
-    in series +, one -), buffer, digital pot B over R1 back to the follower's resting voltage (a buffered reference), buffer"""
-    c = CLIP; G = clip_gain(jub, kn.get("drive", 0), kn["volume"], kn["master"]); ra = max((G - 1) * c["r1"], 1e-3)
-    return f"""* CLIP (v0.5, character): b1 -> 10u -> drive stage, gain G = {G:.5f} (digital pot A = {ra:.6g}) -> Rs {c['rs']:.3g} -> LEDs
-*   (two red in series on the positive swing, one on the negative) -> buffer -> pot B ({ra:.6g}) over R1 {c['r1']:.3g} to the rest reference -> b1c
+    """CLIP at Q1's follower (node b1 -> b1c): 10u into the drive (PGA2311 channel 1 with its x1/4 and x4: a gain block G), Rs, the
+    LEDs (two in series +, one -), buffer, channel 2 at 1/G, a buffer referenced to the follower's resting voltage"""
+    c = CLIP; G = clip_gain(jub, kn.get("drive", 0), kn["volume"], kn["master"])
+    return f"""* CLIP (v0.5, character): b1 -> 10u -> drive G = {G:.6f} (op-amp output, saturating smoothly within 0.5 V of +/-{c['vsat']:g} V, as the engine's softRail) -> Rs {c['rs']:.3g} -> LEDs
+*   (two red in series on the positive swing, one on the negative) -> buffer -> 1/G -> buffer at the follower's rest -> b1c
 CCIN b1 cip 10u
 RCIB cip 0 100k
-ECL oa 0 cip cin 1e5
-BCL co 0 V=max(min(V(oa),{c['vsat']:g}),-{c['vsat']:g})
-RCF co cin {ra:.6g}
-CCF co cin {c['cf']:.6g}
-RCG cin 0 {c['r1']:.6g}
+BCL co 0 V=({G:.9g}*V(cip) > {c['vsat'] - 0.5:g}) ? {c['vsat']:g} - 0.5*exp(-({G:.9g}*V(cip) - {c['vsat'] - 0.5:g})/0.5) : (({G:.9g}*V(cip) < -{c['vsat'] - 0.5:g}) ? -{c['vsat']:g} + 0.5*exp(({G:.9g}*V(cip) + {c['vsat'] - 0.5:g})/0.5) : {G:.9g}*V(cip))
 RCS co cl {c['rs']:.6g}
 DC1 cl cl2 LED
 DC2 cl2 0 LED
 DC3 0 cl LED
-BCB cb 0 V=V(cl)
-RCI cb ci {ra:.6g}
-CCI cb ci {c['cf']:.6g}
-RCJ ci 0 {c['r1']:.6g}
-BREF b1c 0 V=V(ci)+V(vref)
+BREF b1c 0 V=V(cl)/{G:.9g}+V(vref)
 * the rest reference: the follower's resting voltage, low-passed far below audio (a buffered RC from the follower)
 RREF b1 vrf 1Meg
 CREF vrf 0 10u
 BVR vref 0 V=V(vrf)"""
-def presence_cut(pres):
-    """Presence's lower half (v0.5): gang B (100k, audio law) is the pair's 100k gate resistor, 4.7 nF from the gate to its wiper"""
-    tc = min(max((5 - 10 * pres) / 5, 0), 1)
-    if tc <= 0: return "RL1 lg1 0 100k"
-    lo = min(max(audioLaw(1 - tc), 0.0005), 0.9995)
-    return f"* PRESENCE below 5: gang B wiper at {lo:.4f} of its track from ground\nRL1A lg1 pw {100e3*(1-lo):.6g}\nRL1B pw 0 {100e3*lo:.6g}\nCPW lg1 pw 4.7n"
 def drive_stage(dv, kn):
     d = {k: kn.get(k, v) for k, v in DRIVE.items()}
-    tb = min(max(kn.get("drive", 0) / 10 / 0.3, 0), 1); dw = tb * tb * (3 - 2 * tb)
+    dw = min(max(kn.get("drive", 0) / 10 / 0.3, 0), 1)   # the blend gang: a linear pot used as a pan over the first 30%
     return f"""* DRIVE: Q1 follower -> 1k -> {d['dcc']:.3g} -> {d['drtop']:.3g} -> 100k log pot ({d['drbot']:.3g} below) -> {d['drstop']:.3g} gate stopper
 *   -> cascaded J201 (68k || {d['dcd']:.3g}, {d['drs']:.3g} || {d['dcs']:.3g}) -> its follower
 * the unity inverting buffer about the follower's rest (v0.5 round 4), so the Drive stage's output has the clean path's polarity

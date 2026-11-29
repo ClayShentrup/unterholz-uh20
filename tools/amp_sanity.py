@@ -1217,6 +1217,16 @@ def t_switch_in(amp, R, pool, quick, di):
             if ds > sp.get("max_shape_db", 99): bad.append(f"shape {ds:.1f} dB (max {sp['max_shape_db']})")
             R.check("switch_in", f"{k} 0 -> {sp.get('at', 0.1)} ({cn})", not bad, "; ".join(bad) if bad else f"level {dl:+.1f} LU, THD {dt:+.1f} dB, shape {ds:.1f} dB")
 
+def quarter_floor(amp, k, cn):
+    """(2026-11-28, UH-20) the quarters check's floors for knob k at the context named cn: LIMITS quarter_shape_db, quarter_thd_db and
+    quarter_attack_db, unless the spec's quarter_floors sets per-amp floors measured from the amp's own reference circuit, as
+    {knob: {context name: {"shape_db": x, "thd_db": y, "attack_db": z}}} (any of the three; the others stay at the suite's). The
+    principle (Clay, through the coordinator): when a check fights the reference circuit, the per-amp limit comes from the reference
+    (e.g. a stock tone stack ahead of the same saturating stages, at a lead setting, where every stack fades) with a margin, and the
+    feel from the tapers. Say in the spec how each was measured. Only ever lower than the suite's where the reference measures lower."""
+    f = amp.s.get("quarter_floors", {}).get(k, {}).get(cn, {})
+    return (float(f.get("shape_db", LIMITS["quarter_shape_db"])), float(f.get("thd_db", LIMITS["quarter_thd_db"])), float(f.get("attack_db", LIMITS["quarter_attack_db"])))
+
 def t_quarters(amp, R, pool, quick, di):
     """(UH-20 review 4, Hanwell 4) every knob does something in every quarter of its travel at every context: each quarter must
     move the level-matched spectral shape by quarter_shape_db, or medium-picking THD by quarter_thd_db, or a held chord's attack
@@ -1244,7 +1254,9 @@ def t_quarters(amp, R, pool, quick, di):
                 s = float(np.max(np.abs(r[i + 1][0] - r[i][0]))); t = abs(r[i + 1][1] - r[i][1]); at = max(abs(r[i + 1][2][0] - r[i][2][0]), abs(r[i + 1][2][1] - r[i][2][1]))
                 lu = abs(r[i + 1][3] - r[i][3]) if lvk else 0.0   # a level or gain knob's own job is loudness: a level change counts
                 desc.append(f"{s:.1f}/{t:.1f}/{at:.1f}" + (f"/{lu:.1f} LU" if lvk else ""))
-                if s < LIMITS["quarter_shape_db"] and t < LIMITS["quarter_thd_db"] and at < LIMITS["quarter_attack_db"] and lu < LIMITS["quarter_level_db"]: bad.append(f"{st[i]:g}-{st[i + 1]:g}")
+                # (2026-11-28, UH-20) per-amp floors from the amp's own reference circuit (spec quarter_floors): see quarter_floor
+                fs_, ft_, fa_ = quarter_floor(amp, k, cn)
+                if s < fs_ and t < ft_ and at < fa_ and lu < LIMITS["quarter_level_db"]: bad.append(f"{st[i]:g}-{st[i + 1]:g}")
             R.check("quarters", f"{k} ({cn})", not bad, ("dead: " + ", ".join(bad) + "; " if bad else "") + "shape/THD/attack-or-decay by quarter (dB): " + ", ".join(desc))
 
 def ss_response(amp, kn, cab):

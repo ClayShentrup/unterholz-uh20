@@ -502,6 +502,7 @@ struct JStage {
 struct LongTailPair {
     double Vp = 15, Vn = -15, Rd = 22e3, Rt = 30e3, vt = 0, i1 = 0, i2 = 0, d2 = 0, d20 = 0, vtPrev = 0, vtPrev2 = 0;
     static constexpr double TOL_T = 1e-7;   // tickFast's last step (V): quadratic convergence leaves the tail voltage within ~1e-13 V
+    long zN = 0, zIt = 0, zFail = 0;   // tickZdf's statistics (calls, iterations, unconverged)
     double iinj = 0;   // current injected into the tail node from outside (the UH-20's Sag transconductor): the pair carries less
     void settle() {
         double x[3] = {-0.2, 2.5e-4, 2.5e-4}; const double sc[3] = {1.0, 1e-4, 1e-4};
@@ -514,14 +515,16 @@ struct LongTailPair {
     // curv: an upper bound on |d2i/dt2| in saturation (2 Beta (1 + lambda (A - t)) / (1 + q lambda B), doubled for the terms
     // left out), or -1 when the side is in triode
     // marg: how far t may move before the side leaves saturation (to cut-off or to triode), to first order
-    static inline double side(double g, double t, double A, double B, double i0, double& didt, double& curv, double& marg) {
+    static inline double side(double g, double t, double A, double B, double i0, double& didt, double& curv, double& marg) { double dg; return side(g, t, A, B, i0, didt, curv, marg, dg); }
+    // the same with didg, its slope against the gate voltage
+    static inline double side(double g, double t, double A, double B, double i0, double& didt, double& curv, double& marg, double& didg) {
         const double vov = g - t - J201::Vto;
-        if (vov <= 0) { didt = 0; curv = -1; marg = 0; return 0; }
+        if (vov <= 0) { didt = 0; curv = -1; marg = 0; didg = 0; return 0; }
         const double q = J201::Beta * vov * vov, c = 1 + J201::Lambda * (A - t), r = 1 / (1 + q * J201::Lambda * B), i = q * c * r, vds = A - B * i - t;
         double gm, gds;
         if (vds >= vov) {
             gm = 2 * J201::Beta * vov * (1 + J201::Lambda * vds); didt = -(gm + q * J201::Lambda) * r;
-            curv = 4 * J201::Beta * c * r; marg = std::min(vov, (vds - vov) / std::max(-B * didt, 1e-30)); return i;
+            curv = 4 * J201::Beta * c * r; marg = std::min(vov, (vds - vov) / std::max(-B * didt, 1e-30)); didg = 2 * J201::Beta * vov * c * r * r; return i;
         }
         curv = -1; marg = 0;
         double lo = 0, hi = std::max((A - t) / B, 0.0), x = std::clamp(i0, lo, hi);
@@ -533,7 +536,7 @@ struct LongTailPair {
             double n = x - f / (-gds * B - 1); if (!(n >= lo && n <= hi)) n = 0.5 * (lo + hi);
             const bool done = std::abs(n - x) < 1e-15; x = n; if (done || hi - lo < 1e-16) break;
         }
-        J201::idd(g - t, A - B * x - t, gm, gds); didt = -(gm + gds) / (gds * B + 1);
+        J201::idd(g - t, A - B * x - t, gm, gds); didt = -(gm + gds) / (gds * B + 1); didg = gm / (gds * B + 1);
         return x;
     }
     // the pair as one equation in the tail voltage (each side solved for it): Newton with the analytic slope from last sample's
@@ -560,6 +563,67 @@ struct LongTailPair {
         }
         JK_COUNT(5); vtPrev2 = vtPrev; vtPrev = vt;
         return tick(g1, g2, G, J);
+    }
+    // (round 5) the pair with its global feedback solved in the same step, delay-free: gate 2 is the feedback network's output for the
+    // speaker voltage this very sample produces, g2 = fbD softRail(K (cD d2 + cS)) + fbS (the coupling network and the feedback network
+    // are linear: their outputs for this sample's input are D x + their states' part), so the tail voltage t and side 2's current i2 are
+    // solved together by a two-dimensional Newton; gate 1 is the gate clamp's for this t (g1of). Returns d2 and leaves the speaker voltage
+    // in vo. (v0.3-v0.5 round 4 took gate 2 from the last sample's speaker voltage: a one-sample loop delay, +0.26 dB at 18 kHz.)
+    template <class G1>
+    inline double tickZdf(G1&& g1of, double G, double J, double fbD, double fbS, double cD, double cS, double K, double lo, double hi, double kr, double& vo) {
+        const double gd = 1 / Rd + G, A2 = (Vp / Rd + J) / gd, B2 = 1 / gd, irt = 1 / Rt;
+        double t = std::clamp(3 * (vt - vtPrev) + vtPrev2, Vn, Vp), x2 = i2;
+        auto rail = [&](double v, double& d) {   // softRail and its slope
+            if (v > hi - kr) { const double e = std::exp(-(v - (hi - kr)) / kr); d = e; return hi - kr * e; }
+            if (v < lo + kr) { const double e = std::exp((v - (lo + kr)) / kr); d = e; return lo + kr * e; }
+            d = 1; return v;
+        };
+        double a = i1, b = i2, g2 = 0, sv = 0; bool conv = false;
+        for (int it = 0; it < 30; ++it) {
+            const double d2v = A2 - B2 * x2, u = K * (cD * d2v + cS); double sl; sv = rail(u, sl);
+            g2 = fbD * sv + fbS; const double dg2di = fbD * sl * K * cD * (-B2);
+            double d1, dt2, c1, c2, m1, m2, dg1, dg2;
+            const double g1 = g1of(t);
+            a = side(g1, t, Vp, Rd, i1, d1, c1, m1, dg1); b = side(g2, t, A2, B2, x2, dt2, c2, m2, dg2);
+            const double F1 = a + x2 - (t - Vn) * irt + iinj, F2 = b - x2;
+            const double J11 = d1 - irt, J12 = 1, J21 = dt2, J22 = dg2 * dg2di - 1, det = J11 * J22 - J12 * J21;
+            double dt = (-F1 * J22 + J12 * F2) / det, di = (-J11 * F2 + J21 * F1) / det;
+            if (!std::isfinite(dt) || !std::isfinite(di)) { dt = 0; di = 0; }
+            const double tn = std::clamp(t + dt, Vn, Vp), xn = std::clamp(x2 + di, 0.0, 4e-3);
+            const bool done = std::abs(tn - t) < 1e-11 && std::abs(xn - x2) < 1e-14;
+            t = tn; x2 = xn; i1 = a;
+            if (done) { zIt += it + 1; conv = true; break; }
+        }
+        ++zN;
+        if (!conv) {   // the safeguarded fallback: side 2's current falls monotonically with i2 through the feedback, and the tail
+                       // equation with t, so a bracketed Newton in i2 inside a bracketed Newton in t always converges
+            ++zFail;
+            auto solveI2 = [&](double tt, double& didt2) {
+                double lo_ = 0, hi_ = 4e-3, x = std::clamp(x2, lo_, hi_);
+                for (int k = 0; k < 80; ++k) {
+                    const double d2v = A2 - B2 * x, u = K * (cD * d2v + cS); double sl; const double sv_ = rail(u, sl);
+                    const double gg = fbD * sv_ + fbS, dgdi = fbD * sl * K * cD * (-B2);
+                    double dt_, c_, m_, dg_; const double bb = side(gg, tt, A2, B2, x, dt_, c_, m_, dg_), h = bb - x, dh = dg_ * dgdi - 1;
+                    if (h > 0) lo_ = x; else hi_ = x;
+                    double xn = x - h / dh; if (!(xn >= lo_ && xn <= hi_)) xn = 0.5 * (lo_ + hi_);
+                    const bool fin = std::abs(xn - x) < 1e-15 || hi_ - lo_ < 1e-15; x = xn; didt2 = dt_ / (1 - dg_ * dgdi);
+                    if (fin) break;
+                }
+                return x;
+            };
+            double tlo = Vn, thi = Vp;
+            for (int k = 0; k < 80; ++k) {
+                double d1, c1, m1, dg1, dti; const double xi = solveI2(t, dti), aa = side(g1of(t), t, Vp, Rd, i1, d1, c1, m1, dg1);
+                const double F = aa + xi - (t - Vn) * irt + iinj, dF = d1 + dti - irt;
+                if (F > 0) tlo = t; else thi = t;
+                double tn = t - F / dF; if (!(tn >= tlo && tn <= thi)) tn = 0.5 * (tlo + thi);
+                const bool fin = std::abs(tn - t) < 1e-11 || thi - tlo < 1e-11; t = tn; x2 = xi; i1 = aa;
+                if (fin) { double dti2; x2 = solveI2(t, dti2); i1 = side(g1of(t), t, Vp, Rd, i1, d1, c1, m1, dg1); break; }
+            }
+        }
+        vtPrev2 = vtPrev; vtPrev = vt; vt = t; i2 = x2; d2 = A2 - B2 * x2;
+        { double sl; vo = rail(K * (cD * d2 + cS), sl); }
+        return d2;
     }
     inline double tick(double g1, double g2, double G, double J) {
         const double gd = 1 / Rd + G, imax = 4e-3;

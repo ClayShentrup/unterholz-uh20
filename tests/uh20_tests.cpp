@@ -92,7 +92,7 @@ static Params all0(double drive) { return P({{"drive", drive}, {"volume", 0}, {"
 // ANTRIEB; audio tapers for HÖHEN, MITTEN and TIEFEN; Presence both ways from 5; TIEF's depth network), so the v0.2.0 / v0.3.0 files,
 // recorded at settings that now mean other positions, were rewritten on purpose; what stays frozen is v041_puzzle, v0.4.1 at the
 // puzzle remains' settings (Volume 5, Treble 3, Middle 7, Bass 5, Presence 6, Master 6.5, REC), which v0.5 must reproduce at the
-// same circuit positions on its own knobs (Volume 5, Treble 5.114, Middle 6.513, Bass 6.462, Presence 5, Master 7.841).
+// same circuit positions on its own knobs (Volume 5, Treble 5.114, Middle 8.588, Bass 5.116, Presence 5, Master 7.841: the defaults).
 static double frozenGain(const Params& p) { return (p.output == 1 ? 2.0 : 0.5) / Engine::VFS; }
 struct Golden { const char* name; Params p; double seconds; bool frozen; };
 static std::string goldenDir() {
@@ -135,7 +135,7 @@ int main(int argc, char** argv) {
     {   // the puzzle remains, v0.4.1 against v0.5 at the same circuit positions (see the golden list's comment)
         FILE* h = std::fopen((goldenDir() + "v041_puzzle.f32").c_str(), "rb"); std::vector<float> f; float t;
         if (h) { while (std::fread(&t, 4, 1, h) == 1) f.push_back(t); std::fclose(h); }
-        const Out o = render(P({{"volume", 5}, {"treble", 5.1139}, {"middle", 6.5127}, {"bass", 6.4624}, {"presence", 5}, {"master", 7.8410}}), plucks(0.6));
+        const Out o = render(P({{"volume", 5}, {"treble", 5.1139}, {"middle", 8.5884}, {"bass", 5.1160}, {"presence", 5}, {"master", 7.8410}}), plucks(0.6));
         double e = 0, s2 = 0; for (size_t i = 0; i < o.L.size() && i < f.size(); ++i) { const double d = o.L[i] - f[i]; e += d * d; s2 += (double)f[i] * f[i]; }
         if (f.size() != o.L.size()) e = s2 = 1;
         check(db(e / s2) < -50, "the puzzle remains: v0.5 at the mapped knobs reproduces v0.4.1", "%.1f dB residual (limit %.0f)", db(e / s2), -50);
@@ -266,7 +266,7 @@ int main(int argc, char** argv) {
         for (auto& [nm, base] : std::vector<std::pair<const char*, Params>>{{"clean", Params{}}, {"volume 8", P({{"volume", 8}})}, {"drive 8", P({{"drive", 8}})}}) {
             Params a = base, b = base; a.output = b.output = 1; b.clip = 10;
             const Out oa = render(a, sine(196, -66, 1.2)), ob = render(b, sine(196, -66, 1.2));
-            double e = 0, r = 0; for (size_t i = (size_t)(0.6 * FS); i < oa.L.size(); ++i) { const double d = ob.L[i] / Engine().clipMakeup(b) - oa.L[i]; e += d * d; r += oa.L[i] * oa.L[i]; }
+            double e = 0, r = 0; for (size_t i = (size_t)(0.6 * FS); i < oa.L.size(); ++i) { const double d = ob.L[i] - oa.L[i]; e += d * d; r += oa.L[i] * oa.L[i]; }
             const double res = 10 * std::log10(e / r + 1e-30);
             check(res < -40, (std::string("Clip 10 is gain-neutral for a soft note at ") + nm).c_str(), "%.1f dB residual against Clip 0 (limit -40)", res, -40);
         }

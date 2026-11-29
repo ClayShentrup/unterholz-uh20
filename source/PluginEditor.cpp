@@ -39,13 +39,13 @@ Panel::Panel(AudioProcessorValueTreeState& state) : apvts(state) {
     struct K { const char *id, *de, *en, *help; };
     const K ks[] = {
         {"volume", "LAUT", "volume", "LAUT (volume): preamp gain, after the tone stack. Clean up to about 5, edge of breakup at 6-7, crunch above."},
-        {"drivestage", "ANTRIEB", "drive", "ANTRIEB (drive): one more J201 gain stage ahead of the tone stack. 0 = switched out (the clean amp); 2 = edge of breakup; 5 = crunch; 8-10 = singing lead."},
-        {"treble", "HÖHEN", "treble", "HOEHEN (treble): top end. The tone stack comes before the last gain stages, so more treble also drives them harder."},
+        {"drivestage", "ANTRIEB", "drive", "ANTRIEB (drive): one more J201 gain stage ahead of the tone stack. 0 = switched out (the clean amp); over the first 3 it blends in, then more gain, from crunch to a saturated, singing lead at 8-10."},
+        {"treble", "HÖHEN", "treble", "HOEHEN (treble): top end. The tone stack comes before the gain stages, so more treble also drives them harder; on the REC output it keeps working at high gain."},
         {"middle", "MITTEN", "middle", "MITTEN (middle): midrange body. Low = the scooped Mark-style stack; high = fuller, and more mids pushed into the gain stages."},
-        {"bass", "TIEFEN", "bass", "TIEFEN (bass): low end. With high LAUT or ANTRIEB keep it at 5 or below; above that the low end gets loose."},
-        {"presence", "PRÄSENZ", "presence", "PRAESENZ (presence): treble character from the power stage, both ways from 5. Up = the highs get less feedback (cutting); down = they are rolled off before the power section (smooth, dark)."},
+        {"bass", "TIEFEN", "bass", "TIEFEN (bass): low end, across the whole travel. With high LAUT or ANTRIEB keep it in the lower half, or the low end gets loose."},
+        {"presence", "PRÄSENZ", "presence", "PRAESENZ (presence): treble character, both ways from 5 (flat). Up = brighter and more cutting; down = smoother and darker; part of it works after the clipping, so it works at every gain."},
         {"jubilee", "CLIP", "LED clip", "CLIP: a character knob. Gain sets how much distortion there is; Clip changes how it is made, at the same amount and the same level: from the JFET stages' soft squash at 0 to asymmetric red-LED clipping at 10 (a tighter, squarer, more aggressive edge). Little to change at clean settings. The diode-clipping idea of Marshall's JCM800 2205/2210 (1982) and Silver Jubilee 2555 (1987, LEDs). 0 = off."},
-        {"sag", "DURCHHANG", "sag", "DURCHHANG (sag): the power section's supply gives way when you dig in, as a real one does: it droops in milliseconds and comes back within about 70 ms as you ease off. Earlier breakup, more grit and a longer tail at high SUMME; 10 is a brown-out of about 6 dB; never swells back."},
+        {"sag", "DURCHHANG", "sag", "DURCHHANG (sag): the power section's supply gives way when you dig in, as a real one does: it droops over a few tens of milliseconds and comes back over about 100 ms as you ease off. A harder pick against a softer body, earlier breakup and a longer tail, most at high SUMME; 10 is a brown-out of about 6 dB; never swells back."},
         {"master", "SUMME", "master", "SUMME (master): level into the power stage. 7.8 = the studio clean tone; higher = more power-amp crunch and compression."},
     };
     int i = 0;
@@ -71,7 +71,7 @@ Panel::Panel(AudioProcessorValueTreeState& state) : apvts(state) {
     const S ss[] = {
         {"HELL", "bright", "HELL (bright): treble bleed across LAUT. Adds sparkle at low LAUT settings and fades out as LAUT goes up.",
          [this] { return value("bright") > 0.5f; }, [this] { toggle("bright"); }},
-        {"TIEF", "shift", "TIEF (bass shift): lets more low end into the first stage. Fatter, warmer; a little looser.",
+        {"TIEF", "shift", "TIEF (bass shift): deeper, looser lows at every gain: more low end into the first stage, and less feedback for the lows in the power section (about +4 dB at 80 Hz).",
          [this] { return value("shift") > 0.5f; }, [this] { toggle("shift"); }},
         {"REC", "analog cab", "REC: the analog cab-sim output (the hardware's REC jack). For recording straight into a DAW.",
          [this] { return value("output") < 0.5f; }, [this] { setChoice("output", 0); }},

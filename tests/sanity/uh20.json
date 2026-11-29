@@ -22,11 +22,11 @@
  ],
  "base": {
   "volume": 5,
-  "treble": 4,
-  "middle": 7,
-  "bass": 5,
-  "presence": 6,
-  "master": 6.5,
+  "treble": 5.1139,
+  "middle": 8.5884,
+  "bass": 5.116,
+  "presence": 5,
+  "master": 7.841,
   "drive": 0,
   "clip": 0
  },
@@ -65,7 +65,7 @@
      "volume": 7
     },
     {
-     "master": 6.5
+     "master": 7.8
     },
     {
      "drive": 8
@@ -226,11 +226,11 @@
  },
  "small_signal": {
   "bass": {
-   "freq": 100,
-   "min_range_db": 6.0,
+   "freq": 63,
+   "min_range_db": 8.5,
    "min_each_quarter_db": 1.0,
    "cab": false,
-   "note": "floor from the reference stack (Clay's rule, 2026-11-28): the stock Mark III-style TMB in ngspice (hardware/spice/stack_bass.py) spans 6.4 dB at 100 Hz from Bass 0 to 10, so 6.0 with a margin; the feel comes from the taper (each quarter at least 1 dB)"
+   "note": "floor from the reference stack (Clay's rule, 2026-11-28): the stock Mark III-style TMB in ngspice (hardware/spice/stack_bass.py, basslaw2.py) spans 9.4 dB at 63 Hz from Bass 0 to 10 (6.4 dB at 100 Hz, complete there by 29% of the pot), so 8.5 with a margin; each quarter at least 1 dB"
   },
   "treble": {
    "freq": 4000,
@@ -259,11 +259,11 @@
  },
  "default_knobs": {
   "volume": 5,
-  "treble": 3,
-  "middle": 7,
-  "bass": 5,
+  "treble": 5.1139,
+  "middle": 8.5884,
+  "bass": 5.116,
   "presence": 5,
-  "master": 7.8,
+  "master": 7.841,
   "drive": 0,
   "clip": 0,
   "sag": 0
@@ -413,6 +413,13 @@
     }
    },
    {
+    "name": "crunch (Volume 7, Master 7.5)",
+    "knobs": {
+     "volume": 7,
+     "master": 7.5
+    }
+   },
+   {
     "name": "high gain (Drive 8)",
     "knobs": {
      "drive": 8
@@ -449,5 +456,32 @@
   "sag",
   "drive"
  ],
- "quarter_knobs_note": "Clip is judged per half of its travel by clip_character (audible difference against Clip 0 and 5 at every context but the clean ones, where Clay's spec has it do little)"
+ "quarter_knobs_note": "Clip is judged per half of its travel by clip_character (audible difference against Clip 0 and 5 at every context but the clean ones, where Clay's spec has it do little)",
+ "base_note": "the reference clean tone: v0.4.1's Volume 5, Treble 3, Middle 7, Bass 5, Presence 6, Master 6.5 on v0.5's knob laws (the plug-in's defaults)",
+ "level_knobs": [
+  "volume",
+  "drive",
+  "master",
+  "sag"
+ ],
+ "level_knobs_note": "Sag's brown-out counts as a quarter's effect (the coordinator's ruling for Rindu, the same condition here): the range check's supply rule still passes on level-matched effects",
+ "quarter_floors": {
+  "treble": {
+   "lead": {
+    "shape_db": 0.6
+   },
+   "lead, master 9.5": {
+    "shape_db": 0.6
+   }
+  },
+  "bass": {
+   "lead": {
+    "shape_db": 0.65
+   },
+   "lead, master 9.5": {
+    "shape_db": 0.5
+   }
+  },
+  "note": "(the coordinator's ruling, Clay's principle) per-quarter shape floors at the lead contexts from the reference circuit: the stock Mark III-style stack's pots (linear treble, 25k audio bass, the UH-20_STOCK_TAPERS build) ahead of the same saturating stages; there its quarters sum to 3.1 / 3.0 dB (treble, lead / lead master 9.5) and 3.3 / 2.6 dB (bass), so the floor is 80% of an even split of that; Middle's reference sums to 7.2-7.7 dB, so its floor stays the suite's 1 dB"
+ }
 }
