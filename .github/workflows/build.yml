@@ -54,7 +54,8 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           cmake --build build --config Release --target uh20_cli
-          python3 -m pip install --quiet --break-system-packages numpy scipy soundfile
+          python3 -m pip install --quiet --break-system-packages numpy scipy soundfile pyloudnorm
+          python3 tools/perceptual.py --selftest
           python3 tools/amp_sanity.py tests/sanity/uh20.json --quick --cli build/uh20_cli --json sanity.json
       - name: Reference set (tone, loudness and aliasing against the reference engine's renders; touch and sweep)
         if: runner.os == 'macOS'

@@ -11,6 +11,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include <cmath>
+#include <cstdlib>
 #include <algorithm>
 #include <initializer_list>
 #include "JfetKit.h"
@@ -29,6 +30,9 @@ inline void lap(int k) { const uint64_t t = now(); acc[k] += t - last; ++cnt[k];
 #define UH20_LAP(k) ((void)0)
 #endif
 
+#ifndef UH20_G0
+#define UH20_G0 0.25
+#endif
 namespace uh20 {
 
 constexpr double kPi = 3.14159265358979323846;
@@ -82,7 +86,9 @@ inline double audioLaw(double x) { return (std::pow(81.0, x) - 1) / 80; }
 inline double levelLaw(double x) { return x >= 0.1 ? std::pow(10.0, -2 * (1 - x)) : std::pow(10.0, -1.8) * x / 0.1; }
 // BASS (v0.5): v0.4.1's 25k audio law up to half (2.5k), then exponentially to 15k at 10 (the stack's bass is complete by about 14k,
 // so v0.4.1's top quarter did nothing audible), as a fraction of the stack's 25k: identical arithmetic up to half
-inline double bassLaw(double x) { return (std::pow(25.0, x) - 1) / 40; }   // smooth: 0.1 (2.5k) at half as v0.4.1, 0.6 (15k) at 10
+// (v0.5 round 4) above half the travel is spread so its last quarter still works: log-quadratic from 2.5k at 5 through 5k at 7.5 to
+// 15k at 10 (the exponential put 6.4k at 7.5, leaving 1.0 dB of shape for the last quarter); identical up to 5
+inline double bassLaw(double x) { return x <= 0.5 ? (std::pow(25.0, x) - 1) / 40 : 0.1 * std::exp(1.96 * (x - 0.5) + 3.25 * (x - 0.5) * (x - 0.5)); }
 // MIDDLE (v0.5): v0.4.1's 2.5k linear pot up to 7, then on to 5k at 10 (its top quarter did little), as a fraction of 2.5k
 inline double middleLaw(double x) { return x <= 0.7 ? x : 0.7 + 1.3 * (x - 0.7) / 0.3; }
 inline double clampd(double x, double lo, double hi) { return x < lo ? lo : (x > hi ? hi : x); }
@@ -107,10 +113,10 @@ public:
     }
     void reset() {
         aaup.reset(); aadn.reset();
-        for (auto* b : {&chp, &cp1, &cp2, &clp1, &clp2, &cdrv, &cmk, &psh, &rsh}) b->reset();
+        for (auto* b : {&chp, &cp1, &cp2, &clp1, &clp2, &cdrv, &cmk, &ccin, &psh, &rsh}) b->reset();
         // DC operating point of every stage, then each network charged to it
         q1.settle(); qd.settle(); q2.settle(); q3.settle(); ltp.settle();
-        rN1.initDC(don ? qd.vd0 : q1.vd0); rN2.initDC(q2.vd0); rN3.initDC(q3.vd0); dN.initDC(q1.vd0); dL.initDC(qd.vd0);
+        rN1.initDC(q1.vd0); rN2.initDC(q2.vd0); rN3.initDC(q3.vd0); dN.initDC(q1.vd0); dL.initDC(qd.vd0);
         cpl.initDC(ltp.d20); fb.initDC(0);
         vout = 0; ofade = 0; vposR = vnegR = railRest(); ph = 0; psin = 0; pcos = 1; xf = 0; isense = 0; dsag = 0; ltp.iinj = 0; ltp.Vp = LTP_V; ltp.Vn = -LTP_V;
     }
@@ -143,6 +149,7 @@ public:
 
     static constexpr int GS = 32;              // glide: samples between rebuilds
     static constexpr double GLIDE_TAU = 0.010;  // glide: time constant (s)
+    static constexpr double BRIGHT_TAU = 0.040; // the bright switch's contact: a slower glide (a 10 ms one left an HF burst 44 dB under the note)
     Params tgt; bool gliding = false; int gcount = 0;
     double brightPos = 0;   // the bright switch's contact, 0 open .. 1 closed (glided)
     double BRIGHT_C = 390e-12, BRIGHT_R = 33e3;   // HELL: 390 pF in series with 33k (v0.4.1: 1 nF alone, +7 dB of level at low Volume)
@@ -155,7 +162,7 @@ public:
         c.presence = mv(p.presence, tgt.presence); c.clip = mv(p.clip, tgt.clip); c.sag = mv(p.sag, tgt.sag); c.master = mv(p.master, tgt.master);
         // Drive glides within its travel; across its switch (0) it changes at once, as the switch's own crossfade covers that
         c.drive = (tgt.drive >= 0.05) == (p.drive >= 0.05) ? mv(p.drive, tgt.drive) : tgt.drive; c.trimDb = mv(p.trimDb, tgt.trimDb);
-        { const double bt = tgt.bright ? 1.0 : 0.0, nb = brightPos + (bt - brightPos) * a; brightPos = std::abs(bt - nb) < 1e-3 ? bt : nb; }
+        { const double ab = 1 - std::exp(-GS / (BRIGHT_TAU * srate)), bt = tgt.bright ? 1.0 : 0.0, nb = brightPos + (bt - brightPos) * ab; brightPos = std::abs(bt - nb) < 1e-3 ? bt : nb; }
         update(c, false);
         if (c == tgt && brightPos == (tgt.bright ? 1.0 : 0.0)) gliding = false;
     }
@@ -204,55 +211,74 @@ public:
     jk::Network<5> rN3;   // Q3 drain -> 100n -> 47k -> Master (1M log) -> 0.1u -> LTP gate (1M)
     // DRIVE stage parts (v0.3.1): coupling cap, the resistors above and below the 100k pot, gate stopper, drain resistor and the
     // capacitor across it, source resistor and its (partial) bypass
-    struct DriveParts { double Cc = 47e-9, Rtop = 100e3, Rbot = 5600, Rstop = 47e3, Rd = 68e3, Cd = 470e-12, Rs = 1500, Cs = 0.68e-6; } dp;
+    struct DriveParts { double Cc = 47e-9, Rtop = 220e3, Rbot = 9100, Rstop = 47e3, Rd = 68e3, Cd = 680e-12, Rs = 1500, Cs = 0.68e-6; } dp;
     jk::Network<5> dN;    // Drive: Q1 follower -> 1k -> 47n -> 100k -> 100k log pot (3.3k below it) -> 47k gate stopper -> Drive stage gate
     jk::Network<1> dL;    // Drive stage drain: 470p across its 68k drain resistor
+    double dw = 1;        // the Drive blend gang: 0 = Q1's follower, 1 = the Drive stage
+    static constexpr double DBLEND = 0.3;
     jk::Network<2> cpl;   // LTP drain 2 -> 1u -> LM3886 + input (47k)
     jk::Network<2> fb;    // speaker -> 100k -> LTP gate 2 (4.7k; Presence: 0.1u + 5k)
     Biquad chp, cp1, cp2, clp1, clp2;
     double a1 = 0, a2 = 0, csc = 4.12 / 14.12, gout = 1;
     bool con = false, don = false, built = false; int xf = 0, XF = 32768;   // Drive switch fade: ~85 ms
     double rsup = 0.3, vout = 0, vposR = 30, vnegR = 30, ph = 0;
-    // CLIP parts (v0.5). The clipper sits at Q3's gate; its drive gain is set so that a medium pick (196 Hz at 0.1 of full scale)
-    // reaches the LEDs at the same overdrive whatever LAUT and ANTRIEB are: the overdrive at Clip c is X10 c / 10 times the one-LED
-    // knee (VL), at 10 about the depth of a Jubilee's diode switch. The level G3 a medium pick produces was measured from this circuit
-    // at Clip 0 (G3L, rows ANTRIEB 0..10, columns LAUT 0..10, the base tone settings), and the head's MCU sets the drive's gain
-    // digital pot from it (log-bilinear between the grid points): G = X VL / G3L, from 1 to Gmax. The drive stage: Rf (100k) || Cf
-    // (2.2 nF) over that digital pot, so G(s) = (G + s Rf Cf) / (1 + s Rf Cf), the added drive in the lows and mids. The level hold
-    // is the same network upside down (a second digital pot, ganged by the MCU), m / G(s) at every frequency, then a gain of m set by
-    // the Clip pot (1 at 0 to M10 at 10; M10 from 1.5 where the amp is clean to 4 where it saturates, from the same table), which keeps
-    // the loudness about where Clip 0 has it. Rs into the LEDs (two red LEDs in
-    // series on the positive swing, one on the negative); Rout from the last buffer to Q3's gate (G3's own source resistance).
-    struct ClipParts { double Rf = 100e3, Cf = 2.2e-9, Rs = 4.7e3, Rout = 6.2e3, Vsat = 13.5, VL = 1.8, X10 = 2.5, M10lo = 1.5, M10hi = 4.0, Llo = 0.05, Lhi = 0.4, Gmax = 214; } cp;
-    static constexpr double G3L[11][11] = {
-        {0.0002, 0.0079, 0.0155, 0.0229, 0.0300, 0.0369, 0.0927, 0.1436, 0.1967, 0.2577, 0.3336},
-        {0.0002, 0.0075, 0.0148, 0.0218, 0.0286, 0.0352, 0.0887, 0.1377, 0.1891, 0.2488, 0.3240},
-        {0.0003, 0.0104, 0.0204, 0.0300, 0.0394, 0.0484, 0.1214, 0.1874, 0.2549, 0.3306, 0.4220},
-        {0.0003, 0.0132, 0.0259, 0.0382, 0.0500, 0.0615, 0.1534, 0.2349, 0.3157, 0.4032, 0.5046},
-        {0.0004, 0.0160, 0.0314, 0.0462, 0.0606, 0.0745, 0.1845, 0.2796, 0.3709, 0.4682, 0.5384},
-        {0.0005, 0.0188, 0.0369, 0.0543, 0.0711, 0.0873, 0.2145, 0.3212, 0.4207, 0.5159, 0.5570},
-        {0.0009, 0.0337, 0.0665, 0.0985, 0.1295, 0.1597, 0.3907, 0.5330, 0.5735, 0.5948, 0.6091},
-        {0.0010, 0.0397, 0.0783, 0.1158, 0.1521, 0.1872, 0.4432, 0.5659, 0.5970, 0.6125, 0.6229},
-        {0.0011, 0.0416, 0.0819, 0.1207, 0.1580, 0.1938, 0.4390, 0.5568, 0.6073, 0.6216, 0.6305},
-        {0.0011, 0.0438, 0.0859, 0.1261, 0.1643, 0.2007, 0.4344, 0.5515, 0.6145, 0.6286, 0.6361},
-        {0.0012, 0.0469, 0.0912, 0.1327, 0.1714, 0.2074, 0.4283, 0.5464, 0.6212, 0.6331, 0.6390}};
-    static double g3Level(double volume, double drive) {
-        const double v = clampd(volume, 0, 10), d = clampd(drive, 0, 10); const int i = std::min((int)d, 9), j = std::min((int)v, 9);
-        const double a = d - i, b = v - j;
-        const double l = (1 - a) * ((1 - b) * std::log(G3L[i][j]) + b * std::log(G3L[i][j + 1])) + a * ((1 - b) * std::log(G3L[i + 1][j]) + b * std::log(G3L[i + 1][j + 1]));
+    // CLIP (v0.5, a character knob: Clay, 2026-11-28, "hold the amount of apparent distortion fixed while changing the mix of how
+    // you get it"). The LEDs sit at Q1's follower, ahead of the Drive stage and the tone stack (where the Jubilee's diodes sit: the
+    // stack shapes their edge), and every JFET stage after them is what squashes at Clip 0. The circuit: Q1's follower -> 10 uF ->
+    // a 1/4 divider -> channel 1 of a PGA2311 (a dual digitally set gain, 0.5 dB steps, on +/-5 V) -> an OPA2134 at x4 on +/-15 V:
+    // together the drive G -> Rs 4.7k -> the LEDs (two red LEDs in series on the positive swing, one on the negative) -> buffer ->
+    // 1/4 -> channel 2 of the PGA2311 at 1 / G (times the makeup MK) -> x4 -> a buffer referenced to the follower's resting voltage
+    // (the follower's output through 1M / 10 uF, buffered) -> the Drive stage and the stack, as the follower drives them at Clip 0.
+    // The two channels are the Clip pot's two gangs, set by the head's MCU: G = G0^(1 - c) (VK / (KAPPA ONSET))^c, c = Clip / 10,
+    // where ONSET is the amplitude at this node where the stages after it begin to squash (measured from this circuit at Clip 0
+    // over ANTRIEB, LAUT and SUMME by tools/uh20_onset, the table below, which the MCU holds). At 10 the LEDs' knee, referred back
+    // through 1 / G, sits KAPPA times the onset, so the LEDs take the peaks that the stages used to squash and the stages are
+    // driven only KAPPA past their onset; at 0 (G0) the knee is above anything the follower can swing. The small-signal gain is
+    // MK^c at every setting: the clean tone does not move. Where nothing after the node squashes (a clean setting, VK / (KAPPA
+    // ONSET) under G0) G stays at G0 and Clip does nothing, as the spec says: there is no distortion to convert.
+    struct ClipParts { double Rs = 4.7e3, Vsat = 13.5, VK = 1.45, G0 = UH20_G0, Gmax = 101; } cp;
+    static constexpr double ONSET_MIN = 1e-3;
+#include "UH20Onset.inc"
+    static double onsetAt(double drive, double volume, double master) {   // trilinear in the log of the table
+        const double x[3] = {clampd(drive, 0, 10), clampd(volume, 0, 10), clampd(master, 0, 10)};
+        int i[3]; double f[3];
+        for (int k = 0; k < 3; ++k) { i[k] = std::min((int)x[k], 9); f[k] = x[k] - i[k]; }
+        double l = 0;
+        for (int c = 0; c < 8; ++c) {
+            const int a = c & 1, b = (c >> 1) & 1, d = (c >> 2) & 1;
+            const double w = (a ? f[0] : 1 - f[0]) * (b ? f[1] : 1 - f[1]) * (d ? f[2] : 1 - f[2]);
+            if (w > 0) l += w * std::log(std::max(ONSET[i[0] + a][i[1] + b][i[2] + d], ONSET_MIN));
+        }
         return std::exp(l);
     }
-    double ledV = 0;   // the drive stage's output, the LEDs' open-circuit drive (tests read its peaks)
-    void clipLaw(const Params& q, double& G, double& m) const {
-        const double c = clampd(q.clip / 10, 0, 1);
-        const double L = g3Level(q.volume, q.drive);
-        G = clampd(cp.X10 * c * cp.VL / L, 1, cp.Gmax);
-        // the makeup's gain at Clip 10: M10lo where the amp is clean (G3 level up to Llo), rising (log) to M10hi where it saturates
-        // (from Lhi): there the loudness is the saturation's, so the makeup adds compression and sustain rather than level
-        const double s = clampd(std::log(L / cp.Llo) / std::log(cp.Lhi / cp.Llo), 0, 1);
-        m = 1 + (cp.M10lo + (cp.M10hi - cp.M10lo) * s - 1) * c;
+    // KAPPA by SUMME: where the power section after the LEDs squashes too (high SUMME) the knee sits closer to the onset, where
+    // nothing after the preamp hides the LEDs' edge (low SUMME) further past it, so the amount of distortion holds at both
+    double kappaAt(double master) const {
+        const double m = clampd(master, 0, 10), t = clampd((m - KM_LO) / (KM_HI - KM_LO), 0, 1);
+        return std::exp(std::log(KAPPA_LO) + (std::log(KAPPA_HI) - std::log(KAPPA_LO)) * t);
     }
-    Biquad cdrv, cmk, psh, rsh; bool pshelf = false;
+#if UH20_TUNE
+    double KAPPA_LO = std::getenv("K_LO") ? std::atof(std::getenv("K_LO")) : 3.8, KAPPA_HI = std::getenv("K_HI") ? std::atof(std::getenv("K_HI")) : 1.4;
+    double KM_LO = std::getenv("KM_LO") ? std::atof(std::getenv("KM_LO")) : 3.0, KM_HI = std::getenv("KM_HI") ? std::atof(std::getenv("KM_HI")) : 9.5;
+    double CPOW = std::getenv("CPOW") ? std::atof(std::getenv("CPOW")) : 0.5;
+    double G0T = std::getenv("G0") ? std::atof(std::getenv("G0")) : UH20_G0;
+    double MKB = std::getenv("MKB") ? std::atof(std::getenv("MKB")) : 0.05;
+#else
+    static constexpr double G0T = UH20_G0, MKB = 0.05;
+    static constexpr double KAPPA_LO = 3.8, KAPPA_HI = 1.4, KM_LO = 3.0, KM_HI = 9.5, CPOW = 0.5;
+#endif
+    double clipGain(const Params& q) const {
+        const double c = std::pow(clampd(q.clip / 10, 0, 1), CPOW), g10 = cp.VK / (kappaAt(q.master) * onsetAt(q.drive, q.volume, q.master));
+        const double g = clampd(std::pow(G0T, 1 - c) * std::pow(std::max(g10, G0T), c), G0T, cp.Gmax);
+        return std::pow(10.0, std::round(40 * std::log10(g)) / 40);   // the PGA2311's 0.5 dB steps
+    }
+    // the makeup on the return channel: (G / G0)^MKB, on the same 0.5 dB grid (1 where Clip has nothing to take over)
+    double clipMakeup(const Params& q) const { return std::pow(10.0, std::round(40 * std::log10(std::pow(clipGain(q) / G0T, MKB))) / 40); }
+#if UH20_PROBE
+    double pr[8] = {};   // probe: Q2 drain, G3, Q3 gate in, Q3 drain, pair gate, pair out, speaker, first-stage out
+#endif
+    double ledV = 0;   // the drive stage's output, the LEDs' open-circuit drive (tests read its peaks)
+    Biquad cdrv, cmk, ccin, psh, rsh; bool pshelf = false;
     // LEDs: a red LED one way, two in series the other (1.8 V at 10 mA each)
     static constexpr double NVT1 = 2.0 * jk::VT, NVT2 = 4.0 * jk::VT;
     const double ISLED = 0.01 / std::exp(1.8 / NVT1), ISLED2 = 0.01 / std::exp(3.6 / NVT2);
@@ -267,8 +293,13 @@ public:
     // take kL of that droop off their reference: the pair's rails, and with them its tail current and swing (the power section's
     // ceiling), come down while the playing loads the amp and come back as it eases. Sag 0: the pot's switch grounds the droop.
     static constexpr double SAG_TS = 2e-3, LTP_V = 15.0;
-    struct SagParts { double law = 2.0, Reff = 20.0, Ra = 33e3, Rr = 100e3, C = 1e-6, kL = 0.5, kP = 22e3 / (2 * 30e3), Dmax = 9.0; } sp;
-    double ksag = 0, isense = 0, dsag = 0; bool son = false;
+    struct SagParts { double law = 2.0, Reff = 20.0, Ra = 33e3, Rr = 100e3, C = 1e-6, kL = 0.5, kP = 22e3 / (2 * 30e3), Dmax = 9.0;
+#if UH20_TUNE
+        SagParts() { if (auto e = std::getenv("SAG_LAW")) law = std::atof(e); if (auto e = std::getenv("SAG_REFF")) Reff = std::atof(e); if (auto e = std::getenv("SAG_DMAX")) Dmax = std::atof(e);
+                     if (auto e = std::getenv("SAG_RA")) Ra = std::atof(e); if (auto e = std::getenv("SAG_RR")) Rr = std::atof(e); }
+#endif
+    } sp;
+    double ksag = 0, xsag = 0, isense = 0, dsag = 0; bool son = false;
     double psin = 0, pcos = 1, rsin = 0, rcos = 1, grsup = 1, kres = 0, ksense = 0, kat = 0, krt = 0;   // the default build's phasor and reciprocals
 
     // PRESENCE (v0.5): one knob, two gangs, flat at 5 (where v0.4.1's Presence 6 was: the same circuit there, to rounding).
@@ -289,7 +320,11 @@ public:
     // rail-to-rail op-amp follower on the 18 V preamp supply (e.g. OPA2197): unity gain, limited at its rails
     // its output saturates smoothly within RAILK of its rails (exactly v below that), as an op-amp's output stage does: a hard
     // clamp at the internal rate aliased (v0.4.1: -39 dB at Volume 10 / Master 10, 1318 Hz at hard picking)
+#if UH20_TUNE
+    static inline double RAILK = std::getenv("RAILK") ? std::atof(std::getenv("RAILK")) : 0.25, LMK = std::getenv("LMK") ? std::atof(std::getenv("LMK")) : 1.0;
+#else
     static constexpr double RAILK = 0.25, LMK = 1.0;
+#endif
     static double softRail(double v, double lo, double hi, double k) {
         if (v > hi - k) return hi - k * std::exp(-(v - (hi - k)) / k);
         if (v < lo + k) return lo + k * std::exp((v - (lo + k)) / k);
@@ -306,6 +341,16 @@ public:
         const double g1 = gate(vin, 1e3, q1.vs, gc1);
         const double d1 = stage(q1, g1, 0, 0);   // drain drives an op-amp follower only
         double b1 = buf(d1);
+#if UH20_PROBE
+        pr[7] = b1;
+#endif
+        if (con) {   // CLIP: Q1's follower -> 10 uF -> drive stage (G) -> Rs -> the LEDs -> buffer -> 1 / G -> buffer, back at the follower's level
+            // (the op-amp's output saturates smoothly within 0.5 V of its swing, as an output stage does: a hard clamp aliased)
+            const double v = softRail(cdrv.process(ccin.process(b1 - q1.vd0)), -cp.Vsat, cp.Vsat, 0.5); ledV = v;
+            // the LEDs: two in series conduct on the positive swing, one on the negative
+            double il; if constexpr (kRef) il = jk::diodeString(v, cp.Rs, ISLED2, NVT2, ISLED, NVT1); else il = led.solve(v, cp.Rs, ISLED2, NVT2, ISLED, NVT1);
+            b1 = q1.vd0 + cmk.process(v - il * cp.Rs);
+        }
         UH20_LAP(2);
         if (don || xf > 0) {   // DRIVE: Q1's follower -> Drive pot -> the cascaded J201 -> its own follower, in place of Q1's
             // the gate conducts when driven hard: solve it against the network's Thevenin at the gate and put that current back
@@ -314,12 +359,16 @@ public:
             dN.process(b1, -ig);
             const double bs = buf(stage(qd, gd, dL.portG(), dL.portJ()));
             dL.process(qd.vd);
-            if (xf > 0) {   // the switch moving while playing: a short crossfade of the signal and a slower glide of the DC level,
-                            // so it neither clicks nor thumps (the circuit's switch would pop; the plug-in does not need to)
-                const double t = 1.0 - (double)--xf / XF, wa = std::min(1.0, 8 * t), wd = t * t * (3 - 2 * t);
-                const double on = don ? wa : 1 - wa, dc = don ? wd : 1 - wd;
-                b1 = (1 - on) * (b1 - q1.vd0) + on * (bs - qd.vd0) + q1.vd0 + dc * (qd.vd0 - q1.vd0);
-            } else b1 = bs;
+            // (v0.5 round 4) the Drive pot's second gang blends: over the first DBLEND of its travel it pans from Q1's follower to the
+            // Drive stage (after a unity inverting buffer that puts it at the clean path's polarity), so just past the switch the amp
+            // is the clean amp and the Drive stage's gain and voicing come in gradually (switched in at once, its own voicing moved
+            // the spectrum 4-6 dB in the first unit of the knob)
+            double ac = (1 - dw) * (b1 - q1.vd0) - dw * (bs - qd.vd0);
+            if (xf > 0) {   // the switch moving while playing: a short crossfade, so it neither clicks nor thumps
+                const double t = 1.0 - (double)--xf / XF, wa = std::min(1.0, 8 * t), on = don ? wa : 1 - wa;
+                ac = (1 - on) * (b1 - q1.vd0) + on * ac;
+            }
+            b1 = q1.vd0 + ac;
         }
         UH20_LAP(3);
         const double w = rN1.process(b1, 0.0);
@@ -327,14 +376,14 @@ public:
         const double d2 = stage(q2, gate(w, rN1.rOut, q2.vs, gc2), rN2.portG(), rN2.portJ());
         UH20_LAP(6);
         double g3 = rN2.process(d2), r3 = rN2.rOut;
-        if (con) {   // CLIP: node G3 -> drive stage (gain G) -> Rs -> the LEDs -> buffer -> makeup (k) -> buffer -> Rout -> Q3's gate
-            const double v = std::clamp(cdrv.process(g3), -cp.Vsat, cp.Vsat); ledV = v;
-            // the LEDs: two in series conduct on the positive swing, one on the negative
-            double il; if constexpr (kRef) il = jk::diodeString(v, cp.Rs, ISLED2, NVT2, ISLED, NVT1); else il = led.solve(v, cp.Rs, ISLED2, NVT2, ISLED, NVT1);
-            g3 = cmk.process(v - il * cp.Rs); r3 = cp.Rout;
-        }
+#if UH20_PROBE
+        pr[0] = d2; pr[1] = g3;
+#endif
         UH20_LAP(4);
         const double d3 = stage(q3, gate(g3, r3, q3.vs, gc3), 0, 0);
+#if UH20_PROBE
+        pr[2] = g3; pr[3] = d3;
+#endif
         UH20_LAP(7);
         double b3 = buf(d3);
         if (pshelf) b3 = q3.vd0 + std::clamp(psh.process(b3 - q3.vd0), -13.5, 13.5);   // Presence gang B (flat at 5: bypassed), within its rails
@@ -342,6 +391,9 @@ public:
         UH20_LAP(8);
         // power section: long-tailed pair (gate 2 = the feedback network's output, from last sample's speaker voltage)
         const double gp = gate(g1raw, g1rout, ltp.vt, gcL);
+#if UH20_PROBE
+        pr[4] = gp;
+#endif
         double dp; if constexpr (kRef) dp = ltp.tick(gp, fb.outV(vout), cpl.portG(), cpl.portJ()); else dp = ltp.tickFast(gp, fb.outV(vout), cpl.portG(), cpl.portJ());
         UH20_LAP(9);
         const double vp = cpl.process(dp);
@@ -349,6 +401,9 @@ public:
         // (v0.5) its output saturates smoothly within LMK of the limit, as a power amp's output stage does (a hard clamp aliased)
         vout = softRail(GLM * vp, -(vnegR - DROP), vposR - DROP, LMK);
         fb.process(vout);
+#if UH20_PROBE
+        pr[5] = vp; pr[6] = vout;
+#endif
         // rails: full-wave rectified 60 Hz secondary through the supply resistance (winding + Sag) into the reservoirs
         double vsec;
         if constexpr (kRef) {
@@ -368,7 +423,7 @@ public:
             // adjust node (limited); the rail falls by that current times R2, through R2 || Cadj
             if (son) {
                 isense += (std::abs(vout) / RL - isense) / (SAG_TS * FSI);
-                const double tg = std::min(ksag * isense, sp.Dmax);
+                const double tg = xsag * sp.Dmax * std::tanh(sp.Reff * isense / sp.Dmax);
                 dsag += (tg - dsag) * (1 / (sp.Rr * sp.C) + (tg > dsag ? 1 / (sp.Ra * sp.C) : 0)) / FSI;
                 ltp.Vn = -LTP_V + sp.kL * dsag; ltp.Vp = LTP_V - sp.kP * sp.kL * dsag;
             }
@@ -378,7 +433,7 @@ public:
             vnegR += ((vsec > vnegR ? (vsec - vnegR) * grsup : 0) - in) * kres;
             if (son) {
                 isense += (std::abs(il) - isense) * ksense;
-                const double tg = std::min(ksag * isense, sp.Dmax);
+                const double tg = xsag * sp.Dmax * std::tanh(sp.Reff * isense / sp.Dmax);
                 dsag += (tg - dsag) * (tg > dsag ? kat : krt);
                 ltp.Vn = -LTP_V + sp.kL * dsag; ltp.Vp = LTP_V - sp.kP * sp.kL * dsag;
             }
@@ -434,10 +489,11 @@ public:
         // ---- CLIP (v0.5)
         con = p.clip >= 0.05;
         {
-            double G, m; clipLaw(p, G, m);
-            const double tau = cp.Rf * cp.Cf, K = 2 * fs;
-            cdrv.firstOrder(G, tau, 1, tau, K);           // the drive: (G + s tau) / (1 + s tau)
-            cmk.firstOrder(m, m * tau, G, tau, K);        // the level hold: m (1 + s tau) / (G + s tau)
+            // the drive G and the return 1 / G (flat across the audio band: the op-amps' own bandwidth is far above it)
+            const double G = clipGain(p), K = 2 * fs;
+            const double mk = clipMakeup(p);
+            cdrv.set(G, 0, 0, 0, 0); cmk.set(mk / G, 0, 0, 0, 0);
+            ccin.firstOrder(0, 10e-6 * 100e3, 1, 10e-6 * 100e3, K);   // 10 uF into the op-amp's 100k bias resistor: 0.16 Hz
         }
         const double ma = clampd(levelLaw(p.master / 10), 0.0005, 0.9995);
         { auto& n = rN3; n.clear(); n.rs = 4700; n.C(0, 1, 1e-6); n.R(1, 2, 4700); n.R(2, -1, 1e9);   // Q3 follower, 47k / 10
@@ -456,6 +512,7 @@ public:
         // capacitor lets the bias recover in milliseconds, so a hard pick cannot block the stage; the partial bypass trims the lows
         // ahead of the clipping and the 470p the fizz after it.
         const bool donNew = p.drive >= 0.05;
+        { const double t = clampd(p.drive / 10 / DBLEND, 0, 1); dw = t * t * (3 - 2 * t); }   // the blend gang's law (linear pot, a pan)
 
         qd.Vdd = VPRE; qd.Rd = dp.Rd; qd.src.clear(); qd.src.R(0, -1, dp.Rs); qd.src.C(0, -1, dp.Cs); qd.build(fs);
         { auto& n = dL; n.clear(); n.rs = 1; n.C(0, -1, dp.Cd); n.out = 0; n.build(fs); }   // Vdd is AC ground: the cap sits across Rd
@@ -477,7 +534,10 @@ public:
         krt = 1 / (sp.Rr * sp.C * fs); kat = krt + 1 / (sp.Ra * sp.C * fs);
         rsin = std::sin(2 * kPi * 60.0 / fs); rcos = std::cos(2 * kPi * 60.0 / fs);
         // rsup: the secondary's winding resistance (v0.3's Sag rheostat in the supply is gone: Sag acts on the pair, above)
-        son = p.sag >= 0.05; { const double x = clampd(p.sag / 10, 0, 1); ksag = sp.Reff * std::pow(x, sp.law); }   // the Sag pot (law: x^law)
+        // the Sag pot (linear) after the sense amplifier's soft limiter: the droop is x Dmax tanh(Reff i / Dmax), so every part of the
+        // pot's travel scales it, at a moderate SUMME (where the limiter is linear: a source resistance of x Reff) and at a high one
+        // (where it limits) alike
+        son = p.sag >= 0.05; xsag = clampd(p.sag / 10, 0, 1); ksag = sp.Reff * xsag;
         if (!son) { isense = 0; dsag = 0; ltp.Vp = LTP_V; ltp.Vn = -LTP_V; }
         // cab simulator: Sallen-Key high-pass, two MFB band-passes summed in, two Sallen-Key low-passes (active filters on E96 values),
         // fitted through this circuit at Volume 5, Treble 3, Middle 7, Bass 5, Presence 5, Master 6.5 to the measured studio clean
@@ -487,7 +547,7 @@ public:
         cp2.bp2(2791.552, 2.7093, fs); a2 = std::pow(10.0, 9.8481 / 20) - 1;
         clp1.lp2(4855.70, 1.1474, fs); clp2.lp2(4855.70, 1.1474, fs);
         gout = std::pow(10.0, p.trimDb / 20) / VFS;   // REC and AMP read with the same calibration (v0.4.0: 0.5 V and 2 V)
-        gc1.vOff = jk::gateOff(1e3); gcD.vOff = jk::gateOff(dN.Zi); gc2.vOff = jk::gateOff(rN1.rOut); gc3.vOff = jk::gateOff(con ? cp.Rout : rN2.rOut); gcL.vOff = jk::gateOff(rN3.rOut);
+        gc1.vOff = jk::gateOff(1e3); gcD.vOff = jk::gateOff(dN.Zi); gc2.vOff = jk::gateOff(rN1.rOut); gc3.vOff = jk::gateOff(rN2.rOut); gcL.vOff = jk::gateOff(rN3.rOut);
         if (!first && force) {}
         (void)force;
     }

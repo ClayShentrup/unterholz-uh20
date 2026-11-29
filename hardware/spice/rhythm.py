@@ -10,7 +10,7 @@ import supply
 def taperA(x): return 0.2 * x if x <= 0.5 else 0.1 + 1.8 * (x - 0.5)
 def audioLaw(x): return (81.0 ** x - 1) / 80   # the smooth audio law (v0.5)
 def levelLaw(x): return 10 ** (-2 * (1 - x)) if x >= 0.1 else 10 ** -1.8 * x / 0.1   # LAUT, SUMME, ANTRIEB (v0.5)
-def bassLaw(x): return (25.0 ** x - 1) / 40   # 2.5k at half, 15k at 10, as a fraction of 25k
+def bassLaw(x): return (25.0 ** x - 1) / 40 if x <= 0.5 else 0.1 * math.exp(1.96 * (x - 0.5) + 3.25 * (x - 0.5) ** 2)   # 2.5k at half, 5k at 7.5, 15k at 10, as a fraction of 25k
 def middleLaw(x): return x if x <= 0.7 else 0.7 + 1.3 * (x - 0.7) / 0.3   # to 5k at 10, as a fraction of 2.5k
 def presenceR(p10):
     q = min(max(10 * p10, 5), 10); return 47 + 2000 * ((10 - q) / 4) ** 0.2 if q >= 6 else 2047 + 8000 * (6 - q)
@@ -67,42 +67,53 @@ CPR lg2 pn 0.1u
 RPR pn 0 {presenceR(pres):.9g}
 """
 # DRIVE stage parts (v0.3.1): kn may override them (dcc, drtop, drbot, drstop, drs, dcs, dcd) to try alternatives
-DRIVE = dict(dcc=47e-9, drtop=100e3, drbot=5.6e3, drstop=47e3, drs=1.5e3, dcs=0.68e-6, dcd=470e-12)
+DRIVE = dict(dcc=47e-9, drtop=220e3, drbot=9.1e3, drstop=47e3, drs=1.5e3, dcs=0.68e-6, dcd=680e-12)
 # SAG parts (v0.5), as SagParts in the engine
 SAG = dict(law=2.0, reff=20.0, ra=33e3, rr=100e3, c=1e-6, kl=0.5, kp=22e3 / (2 * 30e3), dmax=9.0)
-# CLIP parts (v0.5), as ClipParts in the engine; the drive and level-hold digital pots follow the engine's law, from its G3 table
-CLIP = dict(rf=100e3, cf=2.2e-9, rs=4.7e3, rout=6.2e3, vsat=13.5, vl=1.8, x10=2.5, m10lo=1.5, m10hi=4.0, llo=0.05, lhi=0.4, gmax=214)
-def g3_table():
+# CLIP parts (v0.5, the character Clip), as ClipParts in the engine; the MCU's two digital pots follow the engine's law, from its
+# ONSET table (source/dsp/UH20Onset.inc)
+CLIP = dict(r1=1.0e3, cf=22e-12, rs=4.7e3, vsat=13.5, vk=1.45, kappa=2.0, gmax=101)
+def onset_table():
     import re
-    src = open(os.path.join(H, "../../source/dsp/UH20Engine.h")).read()
-    body = src[src.index("G3L[11][11] = {"):]; body = body[:body.index("};")]
-    return [[float(x) for x in re.findall(r"[0-9.]+", row)] for row in re.findall(r"\{([^{}]*)\}", body)]
-def clip_law(clip, volume, drive):
-    c = CLIP; t = g3_table(); v = min(max(volume, 0), 10); d = min(max(drive, 0), 10); i = min(int(d), 9); j = min(int(v), 9); a = d - i; b = v - j
-    L = math.exp((1 - a) * ((1 - b) * math.log(t[i][j]) + b * math.log(t[i][j + 1])) + a * ((1 - b) * math.log(t[i + 1][j]) + b * math.log(t[i + 1][j + 1])))
-    x = min(max(clip / 10, 0), 1); G = min(max(c["x10"] * x * c["vl"] / L, 1), c["gmax"])
-    s = min(max(math.log(L / c["llo"]) / math.log(c["lhi"] / c["llo"]), 0), 1); m = 1 + (c["m10lo"] + (c["m10hi"] - c["m10lo"]) * s - 1) * x
-    return G, m
-def clip_stage(jub, volume, drive):
-    c = CLIP; G, m = clip_law(jub, volume, drive); rg = c["rf"] / (G - 1) if G > 1 else 1e12
-    return f"""* CLIP (v0.5): G3 -> OPA2134 drive stage, Rf {c['rf']:.3g} || Cf {c['cf']:.3g} over the gain digital pot ({rg:.6g}: G = {G:.4f} for a {c['x10'] * min(max(jub / 10, 0), 1):.3f} x
-*   overdrive of a medium pick at this LAUT / ANTRIEB) -> Rs {c['rs']:.3g} -> two red LEDs in series (+) / one red LED (-) -> buffer
-*   -> the same network upside down (Rf || Cf over the second digital pot: 1 / G(s)) -> x{m:.4f} -> Rout {c['rout']:.3g} -> Q3's gate
-ECL oa 0 g3 cin 1e5
+    src = open(os.path.join(H, "../../source/dsp/UH20Onset.inc")).read()
+    nums = [float(x) for x in re.findall(r"[-+]?[0-9]*\.?[0-9]+(?:[eE][-+]?[0-9]+)?", src[src.index("= {"):])]
+    return [[[nums[(d * 11 + v) * 11 + m] for m in range(11)] for v in range(11)] for d in range(11)]
+def onset_at(drive, volume, master):
+    t = onset_table(); x = [min(max(q, 0), 10) for q in (drive, volume, master)]; i = [min(int(q), 9) for q in x]; f = [q - k for q, k in zip(x, i)]; l = 0
+    for c in range(8):
+        a, b, d = c & 1, (c >> 1) & 1, (c >> 2) & 1
+        w = (f[0] if a else 1 - f[0]) * (f[1] if b else 1 - f[1]) * (f[2] if d else 1 - f[2])
+        if w > 0: l += w * math.log(max(t[i[0] + a][i[1] + b][i[2] + d], 1e-3))
+    return math.exp(l)
+def clip_gain(clip, drive, volume, master):
+    c = CLIP; x = min(max(clip / 10, 0), 1); g10 = c["vk"] / (c["kappa"] * onset_at(drive, volume, master))
+    return min(max(max(g10, 1.0) ** x, 1.0), c["gmax"])
+def clip_stage(jub, kn):
+    """CLIP at Q1's follower (node b1 -> b1c): 10u into the drive stage (OPA2134, G = 1 + A / R1, Cf across A), Rs, the LEDs (two
+    in series +, one -), buffer, digital pot B over R1 back to the follower's resting voltage (a buffered reference), buffer"""
+    c = CLIP; G = clip_gain(jub, kn.get("drive", 0), kn["volume"], kn["master"]); ra = max((G - 1) * c["r1"], 1e-3)
+    return f"""* CLIP (v0.5, character): b1 -> 10u -> drive stage, gain G = {G:.5f} (digital pot A = {ra:.6g}) -> Rs {c['rs']:.3g} -> LEDs
+*   (two red in series on the positive swing, one on the negative) -> buffer -> pot B ({ra:.6g}) over R1 {c['r1']:.3g} to the rest reference -> b1c
+CCIN b1 cip 10u
+RCIB cip 0 100k
+ECL oa 0 cip cin 1e5
 BCL co 0 V=max(min(V(oa),{c['vsat']:g}),-{c['vsat']:g})
-RCF co cin {c['rf']:.6g}
+RCF co cin {ra:.6g}
 CCF co cin {c['cf']:.6g}
-RCG cin 0 {rg:.6g}
+RCG cin 0 {c['r1']:.6g}
 RCS co cl {c['rs']:.6g}
 DC1 cl cl2 LED
 DC2 cl2 0 LED
 DC3 0 cl LED
 BCB cb 0 V=V(cl)
-RCI cb ci {c['rf']:.6g}
+RCI cb ci {ra:.6g}
 CCI cb ci {c['cf']:.6g}
-RCJ ci 0 {rg:.6g}
-BCO cq 0 V={m:.9g}*V(ci)
-RCO cq g3c {c['rout']:.6g}"""
+RCJ ci 0 {c['r1']:.6g}
+BREF b1c 0 V=V(ci)+V(vref)
+* the rest reference: the follower's resting voltage, low-passed far below audio (a buffered RC from the follower)
+RREF b1 vrf 1Meg
+CREF vrf 0 10u
+BVR vref 0 V=V(vrf)"""
 def presence_cut(pres):
     """Presence's lower half (v0.5): gang B (100k, audio law) is the pair's 100k gate resistor, 4.7 nF from the gate to its wiper"""
     tc = min(max((5 - 10 * pres) / 5, 0), 1)
@@ -111,9 +122,10 @@ def presence_cut(pres):
     return f"* PRESENCE below 5: gang B wiper at {lo:.4f} of its track from ground\nRL1A lg1 pw {100e3*(1-lo):.6g}\nRL1B pw 0 {100e3*lo:.6g}\nCPW lg1 pw 4.7n"
 def drive_stage(dv, kn):
     d = {k: kn.get(k, v) for k, v in DRIVE.items()}
+    tb = min(max(kn.get("drive", 0) / 10 / 0.3, 0), 1); dw = tb * tb * (3 - 2 * tb)
     return f"""* DRIVE: Q1 follower -> 1k -> {d['dcc']:.3g} -> {d['drtop']:.3g} -> 100k log pot ({d['drbot']:.3g} below) -> {d['drstop']:.3g} gate stopper
 *   -> cascaded J201 (68k || {d['dcd']:.3g}, {d['drs']:.3g} || {d['dcs']:.3g}) -> its follower
-RDS b1 dn0 1k
+RDS b1c dn0 1k
 CDR dn0 dtop {d['dcc']:.6g}
 RTOP dtop dp {d['drtop']:.6g}
 RP1 dp dw {100e3*(1-dv):.6g}
@@ -126,7 +138,14 @@ CDQ dd dq {d['dcd']:.6g}
 RSQ sd 0 {d['drs']:.6g}
 CSQ sd 0 {d['dcs']:.6g}
 BBUFD bd 0 V=max(min(V(dq),17.98),0.02)
-RTH1 bd d1b 6.8k"""
+* the Drive pot's second gang (v0.5 round 4): a pan from the clean follower (b1c) to the Drive stage, after a unity inverting buffer
+*   (about the stage's resting voltage) that puts it at the clean path's polarity; the pan is {dw:.6f} of the way to the Drive stage
+RRF1 b1c rf1 1Meg
+CRF1 rf1 0 10u
+RRFD bd rfd 1Meg
+CRFD rfd 0 10u
+BBLD bdx 0 V=V(rf1)+{1 - dw:.9g}*(V(b1c)-V(rf1))-{dw:.9g}*(V(bd)-V(rfd))
+RTH1 bdx d1b 6.8k"""
 def netlist(amp, kn, out):
     t = min(max(kn["treble"] / 10, 0.0004), 0.9996); b = max(bassLaw(kn["bass"] / 10), 0.0004); m = max(middleLaw(kn["middle"] / 10), 0.004)
     vv = min(max(levelLaw(kn["volume"] / 10), 0.0005), 0.9995); ma = min(max(levelLaw(kn["master"] / 10), 0.0005), 0.9995)
@@ -150,7 +169,8 @@ RS1B m1 0 1.5k
 CS1 m1 0 0.68u
 * drain -> rail-to-rail follower -> 6.8k (68k/10) -> 470 -> A -> Mark III stack (every R /10, every C x10)
 BBUF1 b1 0 V=max(min(V(d1),17.98),0.02)
-{drive_stage(dv, kn) if don else "RTH1 b1 d1b 6.8k"}
+{clip_stage(jub, kn) if con else "VB1C b1c b1 0"}
+{drive_stage(dv, kn) if don else "RTH1 b1c d1b 6.8k"}
 R47 d1b a 470
 CT a tt 2.5n
 RT1 tt w {25e3*(1-t):.6g}
@@ -173,9 +193,8 @@ CS2 s2 0 22u
 C3 d2 a3 22n
 R3 a3 g3 100k
 R3B g3 0 6.8k
-{clip_stage(jub, kn["volume"], kn.get("drive", 0)) if con else ""}
 * Q3: 47k / 2.2k || 22u -> 100n -> 47k -> Master 1M log -> 0.1u -> LTP gate (1M)
-J3 d3 {"g3c" if con else "g3"} s3 J201
+J3 d3 g3 s3 J201
 RD3 dd d3 47k
 RS3 s3 0 2.2k
 CS3 s3 0 22u

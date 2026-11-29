@@ -250,29 +250,22 @@ int main(int argc, char** argv) {
         f.ltp.Vn = -Engine::LTP_V + 4; f.ltp.Vp = Engine::LTP_V - f.sp.kP * 4; const double d0 = f.ltp.d20; f.ltp.settle();
         check(std::abs(f.ltp.d2 - d0) < 0.15, "Sag: the pair's resting output stays put with its rails 4 V down", "%.3f V moved (limit %.2f)", std::abs(f.ltp.d2 - d0), 0.15);
     }
-    {   // Clip: a given setting drives the LEDs by the same ratio over their knee at every LAUT and ANTRIEB (a medium pick, 196 Hz at
-        // 0.1, measured at the LED node: the drive stage's output, negative peak over the one-LED knee), within 20% of the middle
-        struct Ctx { const char* n; double v, d; } cs[] = {{"volume 3", 3, 0}, {"volume 5", 5, 0}, {"volume 8", 8, 0}, {"volume 10", 10, 0},
-                                                         {"drive 2", 5, 2}, {"drive 5", 5, 5}, {"drive 8", 5, 8}, {"drive 10", 5, 10}};
-        for (double clip : {3.0, 5.0, 10.0}) {
-            double lo = 1e9, hi = 0;
-            for (auto& c : cs) {
-                Engine e; e.setParams(P({{"volume", c.v}, {"drive", c.d}, {"treble", 4}, {"presence", 6}, {"clip", clip}, {"output", 1}})); e.prepare(FS);
-                double pk = 0; for (int i = 0; i < (int)(1.2 * FS); ++i) { e.tick(0.1 * std::sin(2 * kPi * 196 * i / FS)); if (i > 0.6 * FS) pk = std::max(pk, -e.ledV); }
-                lo = std::min(lo, pk / e.cp.VL); hi = std::max(hi, pk / e.cp.VL);
-            }
-            const double mid = 0.5 * (lo + hi), dev = (hi - lo) / (2 * mid);
-            char nm[96]; std::snprintf(nm, sizeof nm, "Clip %.0f: LED overdrive %.2f-%.2f x the knee at every gain", clip, lo, hi);
-            check(dev < 0.20, nm, "+/-%.0f%% (limit %.0f%%)", 100 * dev, 20);
+    {   // Clip (v0.5, a character knob) takes over the clipping without adding gain: for a soft note far below every knee, Clip 10
+        // renders what Clip 0 does (the drive G and its return 1 / G cancel; the makeup is a pure gain), at clean and hot settings alike
+        for (auto& [nm, base] : std::vector<std::pair<const char*, Params>>{{"clean", Params{}}, {"volume 8", P({{"volume", 8}})}, {"drive 8", P({{"drive", 8}})}}) {
+            Params a = base, b = base; a.output = b.output = 1; b.clip = 10;
+            const Out oa = render(a, sine(196, -66, 1.2)), ob = render(b, sine(196, -66, 1.2));
+            double e = 0, r = 0; for (size_t i = (size_t)(0.6 * FS); i < oa.L.size(); ++i) { const double d = ob.L[i] / Engine().clipMakeup(b) - oa.L[i]; e += d * d; r += oa.L[i] * oa.L[i]; }
+            const double res = 10 * std::log10(e / r + 1e-30);
+            check(res < -40, (std::string("Clip 10 is gain-neutral for a soft note at ") + nm).c_str(), "%.1f dB residual against Clip 0 (limit -40)", res, -40);
         }
-    }
-    {   // Clip works at every gain: Clip 10 adds distortion to a soft note over Clip 0, from clean to Drive 10
-        for (auto& [nm, base] : std::vector<std::pair<const char*, Params>>{{"clean", Params{}}, {"volume 8", P({{"volume", 8}})}, {"drive 5", P({{"drive", 5}})}, {"drive 10", P({{"drive", 10}})}}) {
-            auto thd = [&](double clip) { Params p = base; p.clip = clip; p.output = 1; const Out o = render(p, sine(196, -30.5, 1.6));
-                return inharmonicDb(o.L, (size_t)(0.6 * FS), 196.0, true); };
-            const double a = thd(0), b = thd(10);
-            check(b > a + 3, (std::string("Clip 10 adds distortion at ") + nm).c_str(), "%+.1f dB over Clip 0 (limit +3)", b - a, 3);
-        }
+        // ... and at a hot setting the LEDs take the peaks: a hard pick at Drive 8 drives them to their knee (the LED node's negative
+        // peak at or past the one-LED knee), while at the clean defaults a medium pick leaves them out
+        auto ledPeak = [&](Params p, double a) { p.output = 1; Engine e; e.setParams(p); e.prepare(FS); double pk = 0;
+            for (int i = 0; i < (int)(1.2 * FS); ++i) { e.tick(a * std::sin(2 * kPi * 196 * i / FS)); if (i > 0.6 * FS) pk = std::max(pk, -e.ledV); } return pk; };
+        const double hot = ledPeak(P({{"drive", 8}, {"clip", 10}}), 0.25), cl = ledPeak(P({{"clip", 10}}), 0.1);
+        check(hot > 0.9 * Engine().cp.VK, "Clip 10 at Drive 8: a hard pick reaches the LEDs' knee", "%.2f V at the LED node (knee %.2f V)", hot, Engine().cp.VK);
+        check(cl < 0.8 * Engine().cp.VK, "Clip 10 at the clean defaults: a medium pick leaves the LEDs out", "%.2f V at the LED node (knee %.2f V)", cl, Engine().cp.VK);
     }
     std::printf("behaviour\n");
     for (int ch = 0; ch < 2; ++ch) for (int which = 0; which < 6; ++which) {

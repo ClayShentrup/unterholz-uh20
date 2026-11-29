@@ -36,7 +36,7 @@ export const amp = {
     { key: 'presence', cli: 'presence', label: 'PRÄSENZ', sub: 'presence', min: 0, max: 10, step: 0.1, def: 5, fmt: one,
       help: "PRAESENZ (presence): treble character from the power stage, both ways from 5. Up = the highs get less feedback (cutting); down = they are rolled off before the power section (smooth, dark)." },
     { key: 'clip', cli: 'clip', label: 'CLIP', sub: 'LED clip', accent: true, min: 0, max: 10, step: 0.1, def: 0, fmt: one,
-      help: "CLIP: more drive into asymmetric red LEDs before the last gain stage, with the level held: subtle at the bottom, more squash, sustain and LED edge toward 10, at every LAUT and ANTRIEB setting, not more volume. The diode-clipping idea of Marshall's JCM800 2205/2210 (1982) and Silver Jubilee 2555 (1987, LEDs). 0 = off." },
+      help: "CLIP: a character knob. Gain sets how much distortion there is; Clip changes how it is made, at the same amount and the same level: from the JFET stages' soft squash at 0 to asymmetric red-LED clipping at 10 (a tighter, squarer, more aggressive edge). Little to change at clean settings. The diode-clipping idea of Marshall's JCM800 2205/2210 (1982) and Silver Jubilee 2555 (1987, LEDs). 0 = off." },
     { key: 'sag', cli: 'sag', label: 'DURCHHANG', sub: 'sag', accent: true, min: 0, max: 10, step: 0.1, def: 0, fmt: one,
       help: "DURCHHANG (sag): the power section's supply gives way when you dig in, as a real one does: it droops in milliseconds and comes back within about 70 ms as you ease off. Earlier breakup, more grit and a longer tail at high SUMME; 10 is a brown-out of about 6 dB; never swells back." },
     { key: 'master', cli: 'master', label: 'SUMME', sub: 'master', min: 0, max: 10, step: 0.1, def: 6.5, fmt: one,
