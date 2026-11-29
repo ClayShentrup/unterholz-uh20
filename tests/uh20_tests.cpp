@@ -101,10 +101,6 @@ static std::string goldenDir() {
 
 int main(int argc, char** argv) {
     const bool update = argc > 1 && !std::strcmp(argv[1], "--update");
-    // --puzzle: only the frozen v0.4.1 knob-mapping check (uh20_tests_level1, built with JK_LEVEL1=1: the v0.4.1 device, so the check
-    // still proves that v0.5's knob laws put the circuit where v0.4.1's did). The shipping build's J201 has a smooth cutoff (round 6),
-    // a device-model change: its budget against v0.4.1 is checked on the record's own DI by tools/puzzle_check.py
-    const bool puzzleOnly = argc > 1 && !std::strcmp(argv[1], "--puzzle");
     const std::vector<Golden> golden = {
         {"rhythm_clean", Params{}, 0.3, false},
         {"rhythm_clip", P({{"clip", 6}, {"sag", 5}}), 0.3, false},
@@ -125,8 +121,8 @@ int main(int argc, char** argv) {
         return 0;
     }
 
-    if (!puzzleOnly) std::printf("golden input/output pairs (plucked strings; any change to the sound shows up here)\n");
-    if (!puzzleOnly) for (auto& g : golden) {
+    std::printf("golden input/output pairs (plucked strings; any change to the sound shows up here)\n");
+    for (auto& g : golden) {
         FILE* h = std::fopen((goldenDir() + g.name + ".f32").c_str(), "rb");
         if (!h) { check(false, g.name, "missing golden file%.0f%.0f", 0, 0); continue; }
         std::vector<float> f; float t; while (std::fread(&t, 4, 1, h) == 1) f.push_back(t); std::fclose(h);
@@ -136,36 +132,7 @@ int main(int argc, char** argv) {
         check(db(e / s) < -100, (std::string("matches golden/") + g.name).c_str(), "%.1f dB (limit %.0f)", db(e / s), -100);
     }
 
-    if (puzzleOnly || jk::J201::SquareLaw) {   // the puzzle remains, v0.4.1 against v0.5 at the same circuit positions (see the golden list's comment)
-        FILE* h = std::fopen((goldenDir() + "v041_puzzle.f32").c_str(), "rb"); std::vector<float> f; float t;
-        if (h) { while (std::fread(&t, 4, 1, h) == 1) f.push_back(t); std::fclose(h); }
-        const Out o = render(P({{"volume", 5}, {"treble", 5.1139}, {"middle", 8.5884}, {"bass", 5.1160}, {"presence", 5}, {"master", 7.8410}}), plucks(0.6));
-        // v0.5's half-band resamplers (Rootstock) delay the output about 1.35 samples more than v0.4.1's Butterworths, and are flat
-        // to 20 kHz where those drooped: the waveforms are compared at the best fractional delay (a 64-tap windowed sinc, 0.05 of a
-        // sample) and least-squares gain. On 30 s of the record's DI they agree to -54 dB, every third octave to 6.3 kHz within
-        // 0.04 dB (hardware/DESIGN.md)
-        double e = 1, s2 = 1;
-        // compared from 0.2 s: the two engines start differently (v0.5's half-band resamplers and coupling networks settle from their DC
-        // operating point in their own way), and the first 0.2 s of plucks is all start-up; from there on it is the knob mapping
-        if (f.size() == o.L.size()) {
-            const int n = (int)f.size(), T = 32, n0 = std::max(4 * T, (int)(0.2 * 48000)); double best = 1e300;
-            for (double dl = -4; dl <= 4.0001; dl += 0.05) {
-                double num = 0, den = 0, ff = 0; std::vector<double> sh((size_t)n, 0.0);
-                for (int i = T; i < n - T; ++i) { double acc = 0;
-                    for (int k = -T + 1; k <= T; ++k) { const double x = k - (dl - std::floor(dl)), w = 0.5 + 0.5 * std::cos(kPi * x / T);
-                        acc += o.L[(size_t)std::clamp(i - (int)std::floor(dl) - k, 0, n - 1)] * (std::abs(x) < 1e-12 ? 1.0 : std::sin(kPi * x) / (kPi * x)) * w; }
-                    sh[(size_t)i] = acc; }
-                for (int i = n0; i < n - 4 * T; ++i) { num += f[(size_t)i] * sh[(size_t)i]; den += sh[(size_t)i] * sh[(size_t)i]; ff += (double)f[(size_t)i] * f[(size_t)i]; }
-                const double g = den > 0 ? num / den : 0; double ee = 0;
-                for (int i = n0; i < n - 4 * T; ++i) { const double d = f[(size_t)i] - g * sh[(size_t)i]; ee += d * d; }
-                if (ee / ff < best) { best = ee / ff; e = ee; s2 = ff; }
-            }
-        }
-        double ra = 0, rb = 0; for (size_t i = 0; i < o.L.size() && i < f.size(); ++i) { ra += (double)f[i] * f[i]; rb += o.L[i] * o.L[i]; }
-        check(db(e / s2) < -30, "the puzzle remains: v0.5 at the mapped knobs reproduces v0.4.1 (waveform)", "%.1f dB residual (limit %.0f)", db(e / s2), -30);
-        check(std::abs(db(rb / ra)) < 0.1, "the puzzle remains: the same level", "%.3f dB (limit %.1f)", std::abs(db(rb / ra)), 0.1);
-    } else std::printf("the puzzle remains against v0.4.1: the knob mapping in uh20_tests_level1 --puzzle, the device change in tools/puzzle_check.py\n");
-    if (puzzleOnly) { std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures); return failures ? 1 : 0; }
+    // (2026-11-29) the v0.4.1 puzzle-mapping checks are gone: Clay dropped the constraint (the song gets new knob settings for the final plug-in)
 
     std::printf("every solver converges: a 1 ppm change at the input moves the output by about -120 dB\n");
     {

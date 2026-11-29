@@ -73,8 +73,3 @@ add_test(NAME uh20_tests COMMAND uh20_tests)
 add_executable(uh20_tests_reference tests/uh20_tests.cpp)
 target_compile_definitions(uh20_tests_reference PRIVATE UH20_REFERENCE=1)
 add_test(NAME uh20_tests_reference COMMAND uh20_tests_reference)
-# the frozen v0.4.1 knob-mapping check on the v0.4.1 device (JK_LEVEL1=1: the vendor level-1 J201; the shipping build's smooth J201
-# is checked against v0.4.1 on the record's DI by tools/puzzle_check.py)
-add_executable(uh20_tests_level1 tests/uh20_tests.cpp)
-target_compile_definitions(uh20_tests_level1 PRIVATE JK_LEVEL1=1)
-add_test(NAME uh20_tests_level1 COMMAND uh20_tests_level1 --puzzle)
