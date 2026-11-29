@@ -2,6 +2,7 @@
 //   key@seconds=value  moves a knob while rendering, as a host's automation does: the renderer runs in 64-sample blocks and
 //                      sets the parameters at the start of the first block at or after that time (the plug-in sets them once per
 //                      host block, with no smoothing)
+//   inputs=2           the input file is two channels interleaved (L R), taken as the plug-in takes them (L)
 //   uh20_cli --presets prints the plug-in's factory presets as JSON (it has none: one amp, one voice, named by its knobs)
 #include "../source/dsp/UH20Engine.h"
 #include <algorithm>
@@ -21,18 +22,22 @@ static bool setKnob(uh20::Params& p, const std::string& k, double v) {
 int main(int argc, char** argv) {
     if (argc == 2 && !std::strcmp(argv[1], "--presets")) { std::printf("[]\n"); return 0; }
     if (argc < 4) { std::fprintf(stderr, "usage: uh20_cli in.f32 out.f32 sr [k=v...] [k@seconds=v...] | uh20_cli --presets\n"); return 1; }
-    uh20::Params p; double sr = std::atof(argv[3]);
+    uh20::Params p; double sr = std::atof(argv[3]); int inputs = 1;
     struct Move { long at; std::string k; double v; };
     std::vector<Move> moves;
     for (int i = 4; i < argc; ++i) {
         std::string a = argv[i]; auto e = a.find('='); std::string k = a.substr(0, e); double v = std::atof(a.c_str() + e + 1);
         const auto at = k.find('@');
         if (at != std::string::npos) { moves.push_back({(long)(std::atof(k.c_str() + at + 1) * sr + 0.5), k.substr(0, at), v}); continue; }
+        if (k == "inputs") { inputs = (int)v; continue; }
         setKnob(p, k, v);
     }
     std::stable_sort(moves.begin(), moves.end(), [](const Move& a, const Move& b) { return a.at < b.at; });
     FILE* f = std::fopen(argv[1], "rb"); if (!f) return 2;
     std::vector<float> x; float t; while (std::fread(&t, 4, 1, f) == 1) x.push_back(t); std::fclose(f);
+    if (inputs == 2) {   // interleaved L R, taken as the plug-in takes a stereo input: its first channel
+        std::vector<float> l(x.size() / 2); for (size_t i = 0; i < l.size(); ++i) l[i] = x[2 * i]; x.swap(l);
+    }
     uh20::Engine eng; eng.setParams(p); eng.prepare(sr);
     if (moves.empty()) eng.process(x.data(), (int)x.size());
     else {

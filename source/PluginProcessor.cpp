@@ -59,11 +59,9 @@ void UH20Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuf
     const int n = buffer.getNumSamples();
     const int nin = getTotalNumInputChannels(), nout = getTotalNumOutputChannels();
     if ((int)mono.size() < n) mono.resize((size_t)n);
-    for (int i = 0; i < n; ++i) {
-        float s = 0;
-        for (int c = 0; c < nin; ++c) s += buffer.getReadPointer(c)[i];
-        mono[(size_t)i] = nin > 0 ? s / (float)nin : 0.f;
-    }
+    // the guitar is the first input channel (a mono amp: on a stereo track it is input 1, not the average of both, which
+    // halved it when the other side was empty)
+    for (int i = 0; i < n; ++i) mono[(size_t)i] = nin > 0 ? buffer.getReadPointer(0)[i] : 0.f;
     engine.setParams(readParams());
     engine.process(mono.data(), n);
     for (int c = 0; c < nout; ++c) buffer.copyFrom(c, 0, mono.data(), n);

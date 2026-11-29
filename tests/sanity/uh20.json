@@ -78,18 +78,28 @@
      "volume": 8
     },
     {
-     "volume": 10
+     "volume": 10,
+     "_limits": {
+      "level": 0.03
+     }
     },
     {
      "drive": 5
     },
     {
-     "drive": 8
+     "drive": 8,
+     "_limits": {
+      "level": 0.03
+     }
     },
     {
-     "drive": 10
+     "drive": 10,
+     "_limits": {
+      "level": 0.03
+     }
     }
-   ]
+   ],
+   "max_level_change_db": 1.0
   },
   "sag": {
    "measure": "supply",
@@ -101,9 +111,14 @@
     {
      "master": 10,
      "volume": 7
+    },
+    {
+     "master": 6.5
+    },
+    {
+     "drive": 8
     }
-   ],
-   "max_level_drop_db": 6.5
+   ]
   }
  },
  "pump_grid": {
@@ -125,5 +140,264 @@
   ]
  },
  "automation": true,
- "presets_cli": true
+ "presets_cli": true,
+ "contexts": [
+  {
+   "name": "clean, master 3",
+   "knobs": {
+    "master": 3
+   }
+  },
+  {
+   "name": "clean",
+   "knobs": {}
+  },
+  {
+   "name": "clean, master 9.5",
+   "knobs": {
+    "master": 9.5
+   }
+  },
+  {
+   "name": "crunch",
+   "knobs": {
+    "volume": 7,
+    "master": 7.5
+   }
+  },
+  {
+   "name": "lead",
+   "knobs": {
+    "drive": 8
+   }
+  },
+  {
+   "name": "lead, master 9.5",
+   "knobs": {
+    "drive": 8,
+    "master": 9.5
+   }
+  }
+ ],
+ "switches": [
+  {
+   "knob": "bright",
+   "from": 0,
+   "to": 1
+  },
+  {
+   "knob": "bright",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "knob": "shift",
+   "from": 0,
+   "to": 1
+  },
+  {
+   "knob": "shift",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "knob": "output",
+   "from": 0,
+   "to": 1
+  },
+  {
+   "knob": "output",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "knob": "drive",
+   "from": 0,
+   "to": 0.1
+  },
+  {
+   "knob": "drive",
+   "from": 0.1,
+   "to": 0
+  },
+  {
+   "knob": "clip",
+   "from": 0,
+   "to": 0.1
+  },
+  {
+   "knob": "clip",
+   "from": 0.1,
+   "to": 0
+  },
+  {
+   "knob": "sag",
+   "from": 0,
+   "to": 0.1
+  },
+  {
+   "knob": "presence",
+   "from": 4.9,
+   "to": 5.1
+  }
+ ],
+ "switch_knobs": {
+  "bright": [
+   0,
+   1
+  ],
+  "shift": [
+   0,
+   1
+  ]
+ },
+ "switch_in": {
+  "drive": {
+   "at": 0.1,
+   "min_level_db": -0.5,
+   "min_thd_db": -1.0
+  },
+  "clip": {
+   "at": 0.1,
+   "min_level_db": -0.5,
+   "max_level_db": 0.5,
+   "max_shape_db": 0.5
+  },
+  "sag": {
+   "at": 0.1,
+   "min_level_db": -0.5,
+   "max_level_db": 0.5,
+   "max_shape_db": 0.5
+  }
+ },
+ "small_signal": {
+  "bass": {
+   "freq": 100,
+   "min_range_db": 12,
+   "min_top_quarter_db": 1.5,
+   "cab": false
+  },
+  "treble": {
+   "freq": 4000,
+   "min_range_db": 10,
+   "cab": false
+  },
+  "middle": {
+   "freq": 500,
+   "min_range_db": 10,
+   "min_each_quarter_db": 1.5,
+   "cab": false
+  },
+  "presence": {
+   "freq": 3000,
+   "ref": 500,
+   "each_way_db": 4,
+   "from_mid": 5,
+   "cab": true
+  },
+  "clip": {
+   "freq": 3000,
+   "ref": 500,
+   "max_side_db": 3,
+   "cab": false
+  }
+ },
+ "default_knobs": {
+  "volume": 5,
+  "treble": 3,
+  "middle": 7,
+  "bass": 5,
+  "presence": 5,
+  "master": 6.5,
+  "drive": 0,
+  "clip": 0,
+  "sag": 0
+ },
+ "default_shape": {
+  "presence": 2.0
+ },
+ "dynamics_contexts": [
+  {
+   "name": "clean",
+   "knobs": {}
+  },
+  {
+   "name": "volume 6, master 5",
+   "knobs": {
+    "volume": 6,
+    "master": 5
+   }
+  },
+  {
+   "name": "drive 3, master 5",
+   "knobs": {
+    "drive": 3,
+    "master": 5
+   }
+  }
+ ],
+ "level_switches": {
+  "bright": 3.0
+ },
+ "alias_corners": [
+  {
+   "name": "volume 10, master 10",
+   "knobs": {
+    "volume": 10,
+    "master": 10
+   }
+  },
+  {
+   "name": "volume 10, master 10, treble 10, presence 10, bright",
+   "knobs": {
+    "volume": 10,
+    "master": 10,
+    "treble": 10,
+    "presence": 10,
+    "bright": 1
+   }
+  }
+ ],
+ "output": {
+  "hot": [
+   {
+    "drive": 10,
+    "volume": 10,
+    "master": 10
+   },
+   {
+    "drive": 10,
+    "volume": 10,
+    "master": 10,
+    "treble": 10,
+    "presence": 10,
+    "bright": 1
+   }
+  ],
+  "hot_max_dbfs": -0.3,
+  "default_peak_dbfs": -7.5,
+  "default_tol_db": 1.5
+ },
+ "stereo_input": {
+  "arg": "inputs=2"
+ },
+ "claims": [
+  {
+   "name": "TIEF adds at least 2 dB at 80 Hz",
+   "knobs": {
+    "shift": 1
+   },
+   "ref_knobs": {
+    "shift": 0
+   },
+   "measure": "gain_at",
+   "freq": 80,
+   "min": 2.0
+  }
+ ],
+ "cliff_lu_exempt": [
+  "volume",
+  "drive",
+  "master"
+ ]
 }

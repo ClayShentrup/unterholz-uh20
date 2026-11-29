@@ -50,8 +50,15 @@ struct Network {
             stamp(e.a, e.b, e.g);
             if (e.type == 0) continue;
             ri[K++] = (int)n; e.s = 0;
+            bool got = false;
             for (size_t o = 0; o < old.size(); ++o)
-                if (!used[o] && old[o].type == e.type && old[o].a == e.a && old[o].b == e.b && old[o].val == e.val) { e.s = old[o].s; used[o] = true; break; }
+                if (!used[o] && old[o].type == e.type && old[o].a == e.a && old[o].b == e.b && old[o].val == e.val) { e.s = old[o].s; used[o] = true; got = true; break; }
+            // a part whose value changed (a switched capacitor, e.g. Shift's 22 uF joining the 0.68 uF): it keeps its voltage (a
+            // capacitor) or current (an inductor), whose history term is g times it, so the switch does not pop
+            if (!got) for (size_t o = 0; o < old.size(); ++o)
+                if (!used[o] && old[o].type == e.type && old[o].a == e.a && old[o].b == e.b) {
+                    e.s = e.type == 1 ? old[o].s * e.val / old[o].val : old[o].s; used[o] = true; break;
+                }
         }
         old.clear();
         double Ag[N * 2 * N];
