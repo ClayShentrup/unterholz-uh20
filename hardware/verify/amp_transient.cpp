@@ -9,11 +9,12 @@
 using namespace uh20;
 int main(int argc, char** argv) {
     if (argc < 4) { std::fprintf(stderr, "usage: amp_transient AMP CLIP DRIVE\n"); return 1; }
-    Params p; p.output = 1; p.clip = std::atof(argv[2]); p.drive = std::atof(argv[3]);
+    Params p; p.output = 1; p.master = 6.5; p.clip = std::atof(argv[2]); p.drive = std::atof(argv[3]);   // the netlist's panel (rhythm.py)
     const double AMP = std::atof(argv[1]), BURST = argc > 4 ? std::atof(argv[4]) : 1, T0 = argc > 5 ? std::atof(argv[5]) : 0.3;
     p.sag = argc > 6 ? std::atof(argv[6]) : 0;
     p.presence = argc > 7 ? std::atof(argv[7]) : 5;
     const double FQ = argc > 8 ? std::atof(argv[8]) : 220;
+    p.shift = argc > 9 && std::atof(argv[9]) > 0.5;
     Engine e; e.CRES = 1e3; e.setParams(p); e.prepare(48000);   // stiff reservoirs, as in the netlist's ideal supply
     const double FSI = e.FSI;
     for (int i = 0; i < (int)(0.5 * FSI); ++i) {

@@ -1,4 +1,4 @@
-"""compare.py AMP CLIP DRIVE [BURST TSTART [SAG [PRESENCE [FREQ]]]]: runs ../spice/rhythm.py (ngspice) and amp_transient (the engine) for the same 220 Hz sine and prints,
+"""compare.py AMP CLIP DRIVE [BURST TSTART [SAG [PRESENCE [FREQ [SHIFT]]]]]: runs ../spice/rhythm.py (ngspice) and amp_transient (the engine) for the same 220 Hz sine and prints,
 per node, the residual (BURST: the first 0.1 s at BURST x AMP, to exercise gate blocking; TSTART: start of the compared window) of the engine against SPICE (best alignment within +/-15 us) and the level difference."""
 import os, subprocess, sys, numpy as np
 H = os.path.dirname(os.path.abspath(__file__))
@@ -7,10 +7,11 @@ B, T0 = (sys.argv[4], sys.argv[5]) if len(sys.argv) > 5 else ("1", "0.3")
 SG = sys.argv[6] if len(sys.argv) > 6 else "0"
 PR = sys.argv[7] if len(sys.argv) > 7 else "5"
 FQ = sys.argv[8] if len(sys.argv) > 8 else "220"
-out = subprocess.run([sys.executable, os.path.join(H, "../spice/rhythm.py"), A, str(J), f"drive={D}", f"burst={B}", f"tstart={T0}", f"sag={SG}", f"presence={PR}", f"freq={FQ}"], check=True, cwd=H,
+SH = sys.argv[9] if len(sys.argv) > 9 else "0"
+out = subprocess.run([sys.executable, os.path.join(H, "../spice/rhythm.py"), A, str(J), f"drive={D}", f"burst={B}", f"tstart={T0}", f"sag={SG}", f"presence={PR}", f"freq={FQ}", f"shift={SH}"], check=True, cwd=H,
                      capture_output=True, text=True).stdout.split()[-1]
 s = np.loadtxt(out)
-c = np.array([l.split() for l in subprocess.run([os.path.join(H, "amp_transient"), A, str(J), str(D), B, T0, SG, PR, FQ], check=True, capture_output=True, text=True).stdout.splitlines()], float)
+c = np.array([l.split() for l in subprocess.run([os.path.join(H, "amp_transient"), A, str(J), str(D), B, T0, SG, PR, FQ, SH], check=True, capture_output=True, text=True).stdout.splitlines()], float)
 for k, n in enumerate(["first/Drive stage", "Q3 drain", "pair out", "speaker"]):
     ts, ys = s[:, 2 * k], s[:, 2 * k + 1]; ac = ys - ys.mean(); best = 1e9
     for sh in np.linspace(-15e-6, 15e-6, 31):

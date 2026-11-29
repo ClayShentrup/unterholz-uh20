@@ -13,7 +13,21 @@ def levelLaw(x): return 10 ** (-2 * (1 - x)) if x >= 0.1 else 10 ** -1.8 * x / 0
 def bassLaw(x): return 0.3 * (16.0 ** x - 1) / 15   # a 7.5k A pot (20% at half), as a fraction of the stack's 25k (v0.5 round 4)
 def middleLaw(x): return 2.0 * (14.3 ** x - 1) / 13.3   # a 5k audio pot, as a fraction of the stack's 2.5k (v0.5 round 4)
 def presenceR(p10):
-    q = min(max(10 * p10, 5), 10); return 47 + 2000 * ((10 - q) / 4) ** 0.2 if q >= 6 else 2047 + 8000 * (6 - q)
+    """Presence gang A (v0.5): 47 ohm + 2k ((10 - q) / 5)^0.6 from 5 up, 2.047k to 10.047k below (as the engine's presenceR)"""
+    q = min(max(10 * p10, 0), 10); return 47 + 2000 * ((10 - q) / 5) ** 0.6 if q >= 5 else 2047 + 8000 * (5 - q) / 5
+def presence_shelf(pres):
+    """Presence gang B (v0.5): an active treble shelf of up to +/-6 dB around 2 kHz between Q3's follower (b3) and the Master
+    network (b3s), flat at 5. Boost: a non-inverting op-amp, gain 1 + Rf / (Rg + 1/sC) (Rf = Rg (A - 1), Rg C = t); cut: a passive
+    shelf, R1 then R2 + C to the rest reference (R2 C = t, (R1 + R2) C = t A); t = 1 / (2 pi 2 kHz sqrt A)."""
+    q = min(max(10 * pres, 0), 10); dbv = 6 * (q - 5) / 5
+    if dbv == 0: return "VSH b3s b3 0"
+    A = 10 ** (abs(dbv) / 20); t = 1 / (2 * math.pi * 2000 * math.sqrt(A)); C = 10e-9
+    ref = "RSR b3 vsr 1Meg\nCSR vsr 0 10u\nBSR vrs 0 V=V(vsr)"
+    if dbv > 0:
+        Rg = t / C; Rf = Rg * (A - 1)
+        return f"* PRESENCE gang B: +{dbv:.2f} dB shelf (non-inverting op-amp about the rest)\n{ref}\nEPS b3s 0 b3 psn 1e6\nRPF b3s psn {Rf:.6g}\nRPG psn psc {Rg:.6g}\nCPG psc vrs {C:.6g}"
+    R2 = t / C; R1 = t * A / C - R2
+    return f"* PRESENCE gang B: {dbv:.2f} dB shelf (passive, buffered)\n{ref}\nRP1 b3 psm {R1:.6g}\nRP2 psm psc {R2:.6g}\nCPC psc vrs {C:.6g}\nEPB b3s 0 psm 0 1"
 def power(pres, rail, kn):
     """Long-tailed pair, LM3886 and feedback with Presence, from the pair's first gate lg1. Rails: fixed at +/-rail by default
     (an ideal supply); supply=rheo or supply=active with sag=S builds the real supply (supply.py) and limits the LM3886 at its live rails."""
@@ -203,13 +217,14 @@ RD3 dd d3 47k
 RS3 s3 0 2.2k
 CS3 s3 0 22u
 BBUF3 b3 0 V=max(min(V(d3),17.98),0.02)
-RTH3 b3 d3b 4.7k
+{presence_shelf(pres)}
+RTH3 b3s d3b 4.7k
 C4 d3b a4 1u
 R4 a4 mw 4.7k
 RM1 mw mv {100e3*(1-ma):.6g}
 RM2 mv 0 {100e3*ma:.6g}
 C5 mv lg1 1u
-{presence_cut(pres)}
+RL1 lg1 0 100k
 {power(pres, rail, kn)}.tran 2.6u 0.5 {kn.get("tstart", 0.3)} 2.6u
 .control
 run
