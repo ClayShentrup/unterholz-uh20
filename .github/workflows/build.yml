@@ -78,7 +78,7 @@ jobs:
           tools/build_web.sh --check
           cmake --build build --config Release --target uh20_cli
           # the same renderer without fused multiply-add, which WebAssembly lacks: the strict check (see tools/web_parity.mjs)
-          c++ -O3 -DNDEBUG -std=c++20 -ffp-contract=off tools/uh20_cli.cpp -o build/uh20_cli_nofma
+          c++ -O3 -DNDEBUG -std=c++20 -ffp-contract=off -Iextern/rootstock/include tools/uh20_cli.cpp -o build/uh20_cli_nofma
           ffmpeg -loglevel error -y -i docs/play/recordings/the-puzzle-remains-lead.opus -t 30 -c:a pcm_f32le parity_in.wav
           node tools/web_parity.mjs --cli build/uh20_cli --wasm docs/play/uh20.wasm --in parity_in.wav
           node tools/web_parity.mjs --cli build/uh20_cli_nofma --wasm docs/play/uh20.wasm --in parity_in.wav --limit -140

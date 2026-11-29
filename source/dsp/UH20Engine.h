@@ -11,6 +11,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include <cmath>
+#ifndef UH20_POWER_OS
+#define UH20_POWER_OS 1   // the power section's oversampling inside the 8x loop: 1, 2 or 4 (see PR below)
+#endif
+#include <rootstock/dsp.h>   // Rootstock v0.1.0: the half-band resamplers, ADAA, the guards
 #include <cstdlib>
 #include <algorithm>
 #include <initializer_list>
@@ -69,16 +73,6 @@ struct Biquad {
 };
 
 
-// 8th-order Butterworth low-pass (oversampling filters; to be replaced by Rootstock's polyphase IIR half-bands, Kahles, Esqueda &
-// Valimaki, JAES 2019, when that framework's v0.1.0 lands)
-struct Butter8 {
-    Biquad s[4];
-    void set(double f, double fs) { s[0].lp2(f, 0.5098, fs); s[1].lp2(f, 0.6013, fs); s[2].lp2(f, 0.9000, fs); s[3].lp2(f, 2.5629, fs); }
-    void reset() { for (auto& b : s) b.reset(); }
-    inline double process(double x) { return s[3].process(s[2].process(s[1].process(s[0].process(x)))); }
-};
-
-inline double taperA(double x) { return x <= 0.5 ? 0.2 * x : 0.1 + 1.8 * (x - 0.5); }   // v0.4.1's two-segment audio law (kept for the record)
 // the audio law (v0.5): smooth, 10% at half like the two-segment law it replaces, whose kink at half made a cliff mid-travel on
 // every audio-taper knob (Volume 5 -> 6: +5 LU). The same resistance as v0.4.1 at 0, 5 and 10.
 inline double audioLaw(double x) { return (std::pow(81.0, x) - 1) / 80; }
@@ -136,11 +130,26 @@ public:
 #endif
         srate = sampleRate; OS = osFor(srate); FSI = srate * OS;
         XF = kRef ? 32768 : (int)std::lround(32768 * FSI / 384000);
-        aaup.set(18000, FSI); aadn.set(18000, FSI);
+        // (v0.5) the oversampling: Rootstock's polyphase IIR half-band cascades (Kahles, Esqueda & Valimaki, JAES 2019), 104 dB
+        // rejection of everything folding onto 0-20 kHz and flat to 20 kHz (v0.4.1's 8th-order Butterworths drooped 10.4 dB at
+        // 20 kHz and let the images through at 60 dB). Past Rootstock's 16x (the 32x convergence build) a second cascade runs inside.
+        OS1 = std::min(OS, 16); OS2 = OS / OS1;
+        mainUp.prepare(OS1); mainDn.prepare(OS1);
+        if (OS2 > 1) { const auto d = rootstock::dsp::designHalfbandCascade(srate * OS1, 20000, 104); inUp.prepare(OS2, d); inDn.prepare(OS2, d); }
+        guard.prepare(srate, 4 * VPK * KREC, 64, 0.02);
+#if UH20_POWER_OS > 1
+        {   // the power section's resamplers only need to keep the audio band: a wide transition, so a short half-band
+            const auto d = rootstock::dsp::designHalfbandCascade(FSI, 20000, 100);
+            prUp.prepare(PR, d); prDn.prepare(PR, d);
+        }
+#endif
         built = false; brightPos = tgt.bright ? 1.0 : 0.0; shiftPos = tgt.shift ? 1.0 : 0.0; update(tgt, true); reset(); gliding = false;
     }
     void reset() {
-        aaup.reset(); aadn.reset();
+        mainUp.reset(); mainDn.reset(); inUp.reset(); inDn.reset();
+#if UH20_POWER_OS > 1
+        prUp.reset(); prDn.reset();
+#endif
         for (auto* b : {&chp, &cp1, &cp2, &clp1, &clp2, &cdrv, &cmk, &ccin, &psh, &rsh}) b->reset();
         // DC operating point of every stage, then each network charged to it
         q1.settle(); qd.settle(); q2.settle(); q3.settle(); ltp.settle();
@@ -160,23 +169,20 @@ public:
     void process(float* buf, int n) { for (int i = 0; i < n; ++i) buf[i] = (float)tick(buf[i]); }
     double tick(double in) {
         if (gliding && ++gcount >= GS) { gcount = 0; glideStep(); }
-        if (!std::isfinite(in)) in = 0;   // (round 5) a NaN or Inf from the host would poison every filter state: treat it as silence
+        in = rootstock::dsp::sanitize(in, 1e3);   // (round 5) a NaN or Inf from the host would poison every filter state: silence instead
         // the input calibration and the output trim follow their settings per sample (10 ms), so a jump does not step or zipper
         ivs += (p.inputVolts - ivs) * kgain; gcur += (gout - gcur) * kgain;
         const double xin = in * ivs;
-        double ydec = 0;
-        for (int k = 0; k < OS; ++k) {
-            UH20_LAP(0);
-            const double u = aaup.process(k == 0 ? xin * OS : 0.0);
-            UH20_LAP(1);
-            const double a = amp(u);
-            UH20_LAP(12);
-            const double z = aadn.process(a);
-            UH20_LAP(13);
-            if (k == 0) ydec = z;
-        }
-        if (!std::isfinite(ydec)) { reset(); return 0; }   // and should anything inside ever diverge, start again from rest
-        return ydec * gcur;
+        UH20_LAP(0);
+        double hi[rootstock::dsp::kMaxOversampling]; mainUp.process(xin, hi);
+        UH20_LAP(1);
+        if (OS2 == 1) for (int k = 0; k < OS1; ++k) hi[k] = amp(hi[k]);
+        else for (int k = 0; k < OS1; ++k) { double h2[rootstock::dsp::kMaxOversampling]; inUp.process(hi[k], h2); for (int r = 0; r < OS2; ++r) h2[r] = amp(h2[r]); hi[k] = inDn.process(h2); }
+        UH20_LAP(12);
+        const double ydec = mainDn.process(hi);
+        UH20_LAP(13);
+        // should anything inside ever diverge (non-finite, or past any voltage the circuit can make for 64 samples), start again from rest
+        return guard.check(ydec, [this] { reset(); }) * gcur;
     }
     double ivs = 1.6, gcur = 1, kgain = 1;
 
@@ -257,7 +263,16 @@ public:
     }
     Params p;
     double srate = 48000, FSI = 384000;
-    Butter8 aaup, aadn;
+    // POWER_OS: the power section's oversampling inside the 8x loop (1, 2 or 4), one compile-time constant; above 1 it needs
+    // Rootstock's half-band Upsampler/Downsampler (the factor is chosen against the suite's masked-audibility aliasing criterion)
+    static constexpr int PR = UH20_POWER_OS;
+    static_assert(PR == 1 || PR == 2 || PR == 4, "POWER_OS is 1, 2 or 4");
+#if UH20_POWER_OS > 1
+    rootstock::dsp::Upsampler prUp; rootstock::dsp::Downsampler prDn;
+#endif
+    rootstock::dsp::Upsampler mainUp, inUp; rootstock::dsp::Downsampler mainDn, inDn;
+    int OS1 = 8, OS2 = 1;
+    rootstock::dsp::DivergenceGuard guard;
     jk::JStage q1, qd, q2, q3;     // input stage, Drive stage, the two gain stages
     jk::LongTailPair ltp;
     jk::Network<10> rN1;  // Q1 drain -> 4.7k -> A -> Mark III stack -> Volume (bright) -> 22n -> Q2 gate (1M); A -> 0.47u -> LEDs
@@ -397,6 +412,68 @@ public:
         return v;
     }
 
+    // the power section for one of its own samples: the pair and its loop (delay-free), the LM3886, the supply and Sag
+    inline double power(double g1raw, double g1rout) {
+        UH20_LAP(8);
+        // power section: long-tailed pair (gate 2 = the feedback network's output, from last sample's speaker voltage)
+        // (round 5) delay-free: the pair, the coupling into the LM3886, the LM3886 (smooth at its rails) and the feedback network are
+        // solved together for this sample (LongTailPair::tickZdf); gate 1's clamp is evaluated at the tail voltage being solved for
+        const double fbS = fb.outV(0), fbD = fb.outV(1) - fbS, cS = cpl.outV(0), cD = cpl.outV(1) - cS;
+        double vnew = 0;
+        const double dp = ltp.tickZdf([&](double t, double& d) {
+                if constexpr (kRef) { const double v = gate(g1raw, g1rout, t, gcL); d = (gate(g1raw, g1rout, t + 1e-7, gcL) - v) * 1e7; return v; }
+                else { const double v = gate(g1raw, g1rout, t, gcL); d = gcL.dvs; return v; } }, cpl.portG(), cpl.portJ(), fbD, fbS, cD, cS, GLM,
+                                      -(vnegR - DROP), vposR - DROP, LMK, vnew);
+#if UH20_PROBE
+        pr[4] = gate(g1raw, g1rout, ltp.vt, gcL);
+#endif
+        UH20_LAP(9);
+        const double vp = cpl.process(dp);
+        // LM3886 into the speaker, limited by its rails (a few volts of dropout)
+        // (v0.5) its output saturates smoothly within LMK of the limit, as a power amp's output stage does (a hard clamp aliased)
+        vout = softRail(GLM * vp, -(vnegR - DROP), vposR - DROP, LMK); (void)vnew;
+        fb.process(vout);
+#if UH20_PROBE
+        pr[5] = vp; pr[6] = vout;
+#endif
+        // rails: full-wave rectified 60 Hz secondary through the supply resistance (winding + Sag) into the reservoirs
+        double vsec;
+        if constexpr (kRef) {
+            ph += 60.0 / (FSI * PR); if (ph >= 1) ph -= 1;
+            vsec = VPK * std::abs(std::sin(2 * kPi * ph)) + 0.9 - 0.9;
+        } else {   // the same sine from a rotating phasor, re-anchored to the exact phase every cycle
+            ph += 60.0 / (FSI * PR);
+            if (ph >= 1) { ph -= 1; psin = std::sin(2 * kPi * ph); pcos = std::cos(2 * kPi * ph); }
+            else { const double sn = psin * rcos + pcos * rsin; pcos = pcos * rcos - psin * rsin; psin = sn; }
+            vsec = VPK * std::abs(psin);
+        }
+        if constexpr (kRef) {
+            const double il = spkI(vout), ip = (il > 0 ? il : 0) + IQ, in = (il < 0 ? -il : 0) + IQ;
+            vposR += ((vsec > vposR ? (vsec - vposR) / rsup : 0) - ip) / (CRES * FSI * PR);
+            vnegR += ((vsec > vnegR ? (vsec - vnegR) / rsup : 0) - in) / (CRES * FSI * PR);
+            // Sag: the speaker current, full-wave rectified and smoothed, sets the current the transconductor pulls from the regulator's
+            // adjust node (limited); the rail falls by that current times R2, through R2 || Cadj
+            if (son) {
+                isense += (std::abs(il) - isense) / (SAG_TS * FSI * PR);
+                const double tg = xsag * sp.Dmax * std::tanh(sp.Reff * isense / sp.Dmax);
+                dsag += (tg - dsag) * (1 / (sp.Rr * sp.C) + (tg > dsag ? 1 / (sp.Ra * sp.C) : 0)) / (FSI * PR);
+                ltp.Vn = -LTP_V + sp.kL * dsag; ltp.Vp = LTP_V - sp.kP * sp.kL * dsag;
+            }
+        } else {   // the same with the divisions as precomputed reciprocals
+            const double il = spkI(vout), ip = (il > 0 ? il : 0) + IQ, in = (il < 0 ? -il : 0) + IQ;
+            vposR += ((vsec > vposR ? (vsec - vposR) * grsup : 0) - ip) * kres;
+            vnegR += ((vsec > vnegR ? (vsec - vnegR) * grsup : 0) - in) * kres;
+            if (son) {
+                isense += (std::abs(il) - isense) * ksense;
+                const double tg = xsag * sp.Dmax * std::tanh(sp.Reff * isense / sp.Dmax);
+                dsag += (tg - dsag) * (tg > dsag ? kat : krt);
+                ltp.Vn = -LTP_V + sp.kL * dsag; ltp.Vp = LTP_V - sp.kP * sp.kL * dsag;
+            }
+        }
+        UH20_LAP(10);
+        return vout;
+    }
+
     inline double amp(double vin) {
         // Q1: while its gate conducts, the clamp and the stage are solved together for this sample's source voltage (round 5)
         const double g1 = gate(vin, 1e3, q1.vs, gc1);
@@ -452,63 +529,18 @@ public:
         double b3 = buf(d3);
         if (pshelf) b3 = q3.vd0 + softRail(psh.process(b3 - q3.vd0), -13.5, 13.5, 0.5);   // Presence gang B (flat at 5: bypassed), within its rails (saturating smoothly)
         const double g1raw = rN3.process(b3), g1rout = rN3.rOut;
-        UH20_LAP(8);
-        // power section: long-tailed pair (gate 2 = the feedback network's output, from last sample's speaker voltage)
-        // (round 5) delay-free: the pair, the coupling into the LM3886, the LM3886 (smooth at its rails) and the feedback network are
-        // solved together for this sample (LongTailPair::tickZdf); gate 1's clamp is evaluated at the tail voltage being solved for
-        const double fbS = fb.outV(0), fbD = fb.outV(1) - fbS, cS = cpl.outV(0), cD = cpl.outV(1) - cS;
-        double vnew = 0;
-        const double dp = ltp.tickZdf([&](double t) { return gate(g1raw, g1rout, t, gcL); }, cpl.portG(), cpl.portJ(), fbD, fbS, cD, cS, GLM,
-                                      -(vnegR - DROP), vposR - DROP, LMK, vnew);
-#if UH20_PROBE
-        pr[4] = gate(g1raw, g1rout, ltp.vt, gcL);
+        // the power section, at PR times the inner rate (POWER_OS: 1, 2 or 4; above 1, through Rootstock's half-band resamplers)
+        double vo;
+        if constexpr (PR == 1) vo = power(g1raw, g1rout);
+        else {
+#if UH20_POWER_OS > 1
+            double gu[4], vv[4]; prUp.process(g1raw, gu);
+            for (int r = 0; r < PR; ++r) vv[r] = power(gu[r], g1rout);
+            vo = prDn.process(vv);
 #endif
-        UH20_LAP(9);
-        const double vp = cpl.process(dp);
-        // LM3886 into the speaker, limited by its rails (a few volts of dropout)
-        // (v0.5) its output saturates smoothly within LMK of the limit, as a power amp's output stage does (a hard clamp aliased)
-        vout = softRail(GLM * vp, -(vnegR - DROP), vposR - DROP, LMK); (void)vnew;
-        fb.process(vout);
-#if UH20_PROBE
-        pr[5] = vp; pr[6] = vout;
-#endif
-        // rails: full-wave rectified 60 Hz secondary through the supply resistance (winding + Sag) into the reservoirs
-        double vsec;
-        if constexpr (kRef) {
-            ph += 60.0 / FSI; if (ph >= 1) ph -= 1;
-            vsec = VPK * std::abs(std::sin(2 * kPi * ph)) + 0.9 - 0.9;
-        } else {   // the same sine from a rotating phasor, re-anchored to the exact phase every cycle
-            ph += 60.0 / FSI;
-            if (ph >= 1) { ph -= 1; psin = std::sin(2 * kPi * ph); pcos = std::cos(2 * kPi * ph); }
-            else { const double sn = psin * rcos + pcos * rsin; pcos = pcos * rcos - psin * rsin; psin = sn; }
-            vsec = VPK * std::abs(psin);
         }
-        if constexpr (kRef) {
-            const double il = spkI(vout), ip = (il > 0 ? il : 0) + IQ, in = (il < 0 ? -il : 0) + IQ;
-            vposR += ((vsec > vposR ? (vsec - vposR) / rsup : 0) - ip) / (CRES * FSI);
-            vnegR += ((vsec > vnegR ? (vsec - vnegR) / rsup : 0) - in) / (CRES * FSI);
-            // Sag: the speaker current, full-wave rectified and smoothed, sets the current the transconductor pulls from the regulator's
-            // adjust node (limited); the rail falls by that current times R2, through R2 || Cadj
-            if (son) {
-                isense += (std::abs(il) - isense) / (SAG_TS * FSI);
-                const double tg = xsag * sp.Dmax * std::tanh(sp.Reff * isense / sp.Dmax);
-                dsag += (tg - dsag) * (1 / (sp.Rr * sp.C) + (tg > dsag ? 1 / (sp.Ra * sp.C) : 0)) / FSI;
-                ltp.Vn = -LTP_V + sp.kL * dsag; ltp.Vp = LTP_V - sp.kP * sp.kL * dsag;
-            }
-        } else {   // the same with the divisions as precomputed reciprocals
-            const double il = spkI(vout), ip = (il > 0 ? il : 0) + IQ, in = (il < 0 ? -il : 0) + IQ;
-            vposR += ((vsec > vposR ? (vsec - vposR) * grsup : 0) - ip) * kres;
-            vnegR += ((vsec > vnegR ? (vsec - vnegR) * grsup : 0) - in) * kres;
-            if (son) {
-                isense += (std::abs(il) - isense) * ksense;
-                const double tg = xsag * sp.Dmax * std::tanh(sp.Reff * isense / sp.Dmax);
-                dsag += (tg - dsag) * (tg > dsag ? kat : krt);
-                ltp.Vn = -LTP_V + sp.kL * dsag; ltp.Vp = LTP_V - sp.kP * sp.kL * dsag;
-            }
-        }
-        UH20_LAP(10);
         // outputs: REC = the speaker voltage through the 1/20 divider into the cab simulator; AMP = the same, uncabbed
-        const double y = vout * KREC;
+        const double y = vo * KREC;
         // the cab simulator runs whichever jack is read, so switching to REC starts it settled, not from stale states
         double c = chp.process(y * csc);
         c = c + a1 * cp1.process(c) + a2 * cp2.process(c);
@@ -600,15 +632,16 @@ public:
         don = donNew;
         // Miller input capacitance of each J201 at its operating point, at its gate node
         // ---- power: long-tailed pair (J201 x2, 22k drains, 30k tail, +/-15 V), coupling into the LM3886, feedback with Presence
-        if (first) { auto& n = spk; n.clear(); n.rs = SPK_RE; n.L(0, 1, SPK_LE); n.R(1, -1, SPK_RES); n.L(1, -1, SPK_LCES); n.C(1, -1, SPK_CMES); n.out = 0; n.build(fs); }
-        { auto& n = cpl; n.clear(); n.rs = 1; n.C(0, -1, CCOMP); n.C(0, 1, 1e-6); n.R(1, -1, 47e3); n.out = 1; n.build(fs); }   // CCOMP: dominant-pole compensation at the pair's output
+        const double fsP = fs * PR;   // the power section's own rate
+        if (first) { auto& n = spk; n.clear(); n.rs = SPK_RE; n.L(0, 1, SPK_LE); n.R(1, -1, SPK_RES); n.L(1, -1, SPK_LCES); n.C(1, -1, SPK_CMES); n.out = 0; n.build(fsP); }
+        { auto& n = cpl; n.clear(); n.rs = 1; n.C(0, -1, CCOMP); n.C(0, 1, 1e-6); n.R(1, -1, 47e3); n.out = 1; n.build(fsP); }   // CCOMP: dominant-pole compensation at the pair's output
         // TIEF's second pole (v0.5 round 4): DEEP_R || DEEP_C in series with the feedback's 100k, so the power section gets less
         // feedback, and so more gain and looser lows, below about 1 / (2 pi DEEP_R DEEP_C) (a depth network, as in a Mark-style
         // power section); out, the switch shorts it (1 ohm) and the capacitor rests discharged
-        { auto& n = fb; n.clear(); n.rs = 100e3; n.R(0, 1, std::exp(std::log(1.0) * (1 - shiftPos) + std::log(DEEP_R) * shiftPos)); n.C(0, 1, DEEP_C); n.R(1, -1, 4700); n.C(1, 2, 0.1e-6); n.R(2, -1, presenceR(p.presence)); n.out = 1; n.build(fs); }
-        rsup = 0.3; grsup = 1 / rsup; kres = 1 / (CRES * fs); ksense = 1 / (SAG_TS * fs);
-        krt = 1 / (sp.Rr * sp.C * fs); kat = krt + 1 / (sp.Ra * sp.C * fs);
-        rsin = std::sin(2 * kPi * 60.0 / fs); rcos = std::cos(2 * kPi * 60.0 / fs);
+        { auto& n = fb; n.clear(); n.rs = 100e3; n.R(0, 1, std::exp(std::log(1.0) * (1 - shiftPos) + std::log(DEEP_R) * shiftPos)); n.C(0, 1, DEEP_C); n.R(1, -1, 4700); n.C(1, 2, 0.1e-6); n.R(2, -1, presenceR(p.presence)); n.out = 1; n.build(fsP); }
+        rsup = 0.3; grsup = 1 / rsup; kres = 1 / (CRES * fsP); ksense = 1 / (SAG_TS * fsP);
+        krt = 1 / (sp.Rr * sp.C * fsP); kat = krt + 1 / (sp.Ra * sp.C * fsP);
+        rsin = std::sin(2 * kPi * 60.0 / fsP); rcos = std::cos(2 * kPi * 60.0 / fsP);
         // rsup: the secondary's winding resistance (v0.3's Sag rheostat in the supply is gone: Sag acts on the pair, above)
         // the Sag pot (linear) after the sense amplifier's soft limiter: the droop is x Dmax tanh(Reff i / Dmax), so every part of the
         // pot's travel scales it, at a moderate SUMME (where the limiter is linear: a source resistance of x Reff) and at a high one

@@ -483,5 +483,31 @@
    }
   },
   "note": "(the coordinator's ruling, Clay's principle) per-quarter shape floors at the lead contexts from the reference circuit: the stock Mark III-style stack's pots (linear treble, 25k audio bass, the UH-20_STOCK_TAPERS build) ahead of the same saturating stages; there its quarters sum to 3.1 / 3.0 dB (treble, lead / lead master 9.5) and 3.3 / 2.6 dB (bass), so the floor is 80% of an even split of that; Middle's reference sums to 7.2-7.7 dB, so its floor stays the suite's 1 dB"
- }
+ },
+ "cli_32x": "build/uh20_cli_ref32",
+ "_round3_note": "2026-11-28 (QA owner): synced from the repo's tests/sanity spec; known_exceptions removed (no point exceptions); cli_32x names the 32x build the convergence and standard checks need (CMake target, -DUH20_OS=32); block_arg: the renderer takes block=N; spice_null runs in the deep tier only",
+ "spice_null": {
+  "kind": "uh20",
+  "repo": ".",
+  "settings": [
+   {
+    "name": "base",
+    "knobs": {}
+   },
+   {
+    "name": "volume 8",
+    "knobs": {
+     "volume": 8
+    }
+   },
+   {
+    "name": "drive 5",
+    "knobs": {
+     "drive": 5
+    }
+   }
+  ]
+ },
+ "_alias_level_note": "alias_masked gates at 96 dB SPL for a full-scale sine (Clay's decision 2026-11-28: the design playback level, the audio-coding convention); each row reports the level up to which it would be inaudible as a diagnostic",
+ "block_arg": true
 }

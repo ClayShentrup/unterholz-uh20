@@ -21,8 +21,8 @@ static bool setKnob(uh20::Params& p, const std::string& k, double v) {
 }
 int main(int argc, char** argv) {
     if (argc == 2 && !std::strcmp(argv[1], "--presets")) { std::printf("[]\n"); return 0; }
-    if (argc < 4) { std::fprintf(stderr, "usage: uh20_cli in.f32 out.f32 sr [k=v...] [k@seconds=v...] | uh20_cli --presets\n"); return 1; }
-    uh20::Params p; double sr = std::atof(argv[3]); int inputs = 1;
+    if (argc < 4) { std::fprintf(stderr, "usage: uh20_cli in.f32 out.f32 sr [k=v...] [k@seconds=v...] [block=N] | uh20_cli --presets\n"); return 1; }
+    uh20::Params p; double sr = std::atof(argv[3]); int inputs = 1; long block = 0;
     struct Move { long at; std::string k; double v; };
     std::vector<Move> moves;
     for (int i = 4; i < argc; ++i) {
@@ -30,6 +30,7 @@ int main(int argc, char** argv) {
         const auto at = k.find('@');
         if (at != std::string::npos) { moves.push_back({(long)(std::atof(k.c_str() + at + 1) * sr + 0.5), k.substr(0, at), v}); continue; }
         if (k == "inputs") { inputs = (int)v; continue; }
+        if (k == "block") { block = std::max(1L, (long)v); continue; }   // N-sample blocks, setParams before each (as processBlock does)
         setKnob(p, k, v);
     }
     std::stable_sort(moves.begin(), moves.end(), [](const Move& a, const Move& b) { return a.at < b.at; });
@@ -39,13 +40,13 @@ int main(int argc, char** argv) {
         std::vector<float> l(x.size() / 2); for (size_t i = 0; i < l.size(); ++i) l[i] = x[2 * i]; x.swap(l);
     }
     uh20::Engine eng; eng.setParams(p); eng.prepare(sr);
-    if (moves.empty()) eng.process(x.data(), (int)x.size());
-    else {
-        const long B = 64, n = (long)x.size(); size_t m = 0;
+    if (moves.empty() && block == 0) eng.process(x.data(), (int)x.size());
+    else {   // moves land at the first block at or after their time
+        const long B = block > 0 ? block : 64, n = (long)x.size(); size_t m = 0;
         for (long s = 0; s < n; s += B) {
             bool moved = false;
             while (m < moves.size() && moves[m].at <= s) { setKnob(p, moves[m].k, moves[m].v); ++m; moved = true; }
-            if (moved) eng.setParams(p);
+            if (moved || block > 0) eng.setParams(p);
             eng.process(x.data() + s, (int)std::min(B, n - s));
         }
     }

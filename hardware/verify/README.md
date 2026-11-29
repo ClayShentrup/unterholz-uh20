@@ -8,7 +8,7 @@ stage with its source network, source follower, a gain stage DC-coupled into a f
   `../spice/rhythm.py` writes; `compare.py AMP CLIP DRIVE [BURST TSTART [SAG]]` runs both and prints the residual per node (BURST: the first 0.1 s at BURST times
   the level, which makes a gate conduct and charge its coupling capacitor; TSTART: where the compared window starts) and the first
   node's mean just after TSTART and at the end (build `amp_transient` first:
-  `clang++ -std=c++20 -O2 amp_transient.cpp -o amp_transient`).
+  `clang++ -std=c++20 -O2 -I../../extern/rootstock/include amp_transient.cpp -o amp_transient`).
 - `lead_transient.cpp AMP` (the kit's first check, on the v0.2 lead netlist, which v0.3 dropped) runs `../spice/jfet800.cir` (the LEAD preamp in J201s, Drive at 0.7) block by block at 500 kHz and prints
   the same nodes ngspice writes (`v(s4) v(tw) v(d2) v(d1)`), for a 220 Hz sine of AMP volts.
 - `lead_response.cpp` measures the small-signal response at the stack output and the cold clipper.
@@ -74,3 +74,23 @@ The v0.3.1-v0.4.1 Sag transconductor stays in the netlist as `sag1=S`.
 Presence (v0.5, both ways from 5), `compare.py 0.02 0 0 1 0.3 0 PRESENCE 3000` (a 3 kHz tone): speaker -2.64 / -2.12 / 3.44 / 7.58 dBV
 in ngspice at Presence 0 / 2.5 / 5 / 10, the engine within 0.04 dB (-42.5 / -43.7 / -46.6 / -49.1 dB residual). `compare.py` takes
 PRESENCE and FREQ as its 7th and 8th arguments.
+
+v0.5 round 5 (2026-11-28): the Clip at Q1's follower, the Drive inverter and blend (Drive pot 270k/10k with 1 nF), the delay-free power
+section (pair, coupling, LM3886 and feedback solved together each sample), the speaker load on the supply, TIEF's depth network.
+`run_v05r4.sh` (`compare.py AMP CLIP DRIVE [BURST TSTART [SAG [PRESENCE [FREQ [SHIFT]]]]]`):
+
+| AMP V, Clip, Drive (other) | first or Drive stage | Q3 drain | pair out | speaker |
+|---|---|---|---|---|
+| 0.02, 0, 0, Presence 2, 3 kHz | -55.3 dB | -41.2 dB | -43.2 dB | -43.2 dB |
+| 0.1, 10, 0 | -58.4 dB | -49.5 dB | -48.4 dB | -48.5 dB |
+| 0.3, 10, 0 | -58.5 dB | -51.3 dB | -50.0 dB | -50.0 dB |
+| 0.1, 5, 3 | -61.2 dB | -50.8 dB | -49.4 dB | -49.5 dB |
+| 0.1, 10, 8 | -46.0 dB | -46.6 dB | -44.3 dB | -44.3 dB |
+| 0.1, 0, 1.5 (Drive blending in) | -60.7 dB | -51.2 dB | -49.8 dB | -49.9 dB |
+| 0.1, 0, 8 | -49.8 dB | -49.1 dB | -47.5 dB | -47.5 dB |
+| 0.1, 0, 0, TIEF, 100 Hz | -58.2 dB | -49.6 dB | -48.2 dB | -48.3 dB |
+| 0.1, 0, 8, TIEF, 100 Hz | -56.6 dB | -49.4 dB | -48.5 dB | -48.5 dB |
+| 0.1, 0, 8, Sag 10, from 0.1 s | -49.8 dB | -49.1 dB | -49.5 dB | -49.5 dB |
+| 0.3, 0, 0, Sag 10, from 0.1 s | -58.5 dB | -49.7 dB | -49.8 dB | -49.8 dB |
+
+Levels agree within 0.03 dB at every node.

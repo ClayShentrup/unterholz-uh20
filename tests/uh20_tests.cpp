@@ -136,11 +136,25 @@ int main(int argc, char** argv) {
         FILE* h = std::fopen((goldenDir() + "v041_puzzle.f32").c_str(), "rb"); std::vector<float> f; float t;
         if (h) { while (std::fread(&t, 4, 1, h) == 1) f.push_back(t); std::fclose(h); }
         const Out o = render(P({{"volume", 5}, {"treble", 5.1139}, {"middle", 8.5884}, {"bass", 5.1160}, {"presence", 5}, {"master", 7.8410}}), plucks(0.6));
-        double e = 0, s2 = 0; for (size_t i = 0; i < o.L.size() && i < f.size(); ++i) { const double d = o.L[i] - f[i]; e += d * d; s2 += (double)f[i] * f[i]; }
-        if (f.size() != o.L.size()) e = s2 = 1;
-        // v0.5 solves the power section's feedback delay-free (v0.4.1 took it from the last sample), which moves the phase a little
-        // in the top octaves: the waveforms agree to about -35 dB here (-47 dB on 30 s of the record's DI), the level to 0.01 dB and
-        // every third octave to 0.07 dB (hardware/DESIGN.md)
+        // v0.5's half-band resamplers (Rootstock) delay the output about 1.35 samples more than v0.4.1's Butterworths, and are flat
+        // to 20 kHz where those drooped: the waveforms are compared at the best fractional delay (a 64-tap windowed sinc, 0.05 of a
+        // sample) and least-squares gain. On 30 s of the record's DI they agree to -54 dB, every third octave to 6.3 kHz within
+        // 0.04 dB (hardware/DESIGN.md)
+        double e = 1, s2 = 1;
+        if (f.size() == o.L.size()) {
+            const int n = (int)f.size(), T = 32; double best = 1e300;
+            for (double dl = -4; dl <= 4.0001; dl += 0.05) {
+                double num = 0, den = 0, ff = 0; std::vector<double> sh((size_t)n, 0.0);
+                for (int i = T; i < n - T; ++i) { double acc = 0;
+                    for (int k = -T + 1; k <= T; ++k) { const double x = k - (dl - std::floor(dl)), w = 0.5 + 0.5 * std::cos(kPi * x / T);
+                        acc += o.L[(size_t)std::clamp(i - (int)std::floor(dl) - k, 0, n - 1)] * (std::abs(x) < 1e-12 ? 1.0 : std::sin(kPi * x) / (kPi * x)) * w; }
+                    sh[(size_t)i] = acc; }
+                for (int i = 4 * T; i < n - 4 * T; ++i) { num += f[(size_t)i] * sh[(size_t)i]; den += sh[(size_t)i] * sh[(size_t)i]; ff += (double)f[(size_t)i] * f[(size_t)i]; }
+                const double g = den > 0 ? num / den : 0; double ee = 0;
+                for (int i = 4 * T; i < n - 4 * T; ++i) { const double d = f[(size_t)i] - g * sh[(size_t)i]; ee += d * d; }
+                if (ee / ff < best) { best = ee / ff; e = ee; s2 = ff; }
+            }
+        }
         double ra = 0, rb = 0; for (size_t i = 0; i < o.L.size() && i < f.size(); ++i) { ra += (double)f[i] * f[i]; rb += o.L[i] * o.L[i]; }
         check(db(e / s2) < -30, "the puzzle remains: v0.5 at the mapped knobs reproduces v0.4.1 (waveform)", "%.1f dB residual (limit %.0f)", db(e / s2), -30);
         check(std::abs(db(rb / ra)) < 0.1, "the puzzle remains: the same level", "%.3f dB (limit %.1f)", std::abs(db(rb / ra)), 0.1);

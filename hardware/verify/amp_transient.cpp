@@ -1,6 +1,6 @@
 // amp_transient AMP CLIP DRIVE: runs the UH-20 engine (8x, 384 kHz) on a 220 Hz sine of AMP volts with the rest of the panel at the
 // studio-clean settings (optional BURST: the first 0.1 s at BURST x AMP; TSTART: first time printed, default 0.3 s; SAG) and prints the nodes ../spice/rhythm.py writes: time, first stage drain (Drive's drain when Drive is on),
-// Q3 drain, pair output, speaker. Build: clang++ -std=c++20 -O2 amp_transient.cpp -o amp_transient
+// Q3 drain, pair output, speaker. Build: clang++ -std=c++20 -O2 -I../../extern/rootstock/include amp_transient.cpp -o amp_transient
 #define private public
 #include "../../source/dsp/UH20Engine.h"
 #undef private

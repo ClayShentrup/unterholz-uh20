@@ -313,8 +313,9 @@ inline double gateClamp(double vth, double rth, double vs, double vOff) { if (vt
 // a gate's clamp with the exact early-out and, when it conducts, Newton with the junction's analytic slope from the last
 // conducting sample's gate voltage, bracketed as gateClamp's; stops after a step under 1e-10 V (gateClamp's tolerance)
 struct GateClamp {
-    double vOff = 0, g = 0; bool was = false;
+    double vOff = 0, g = 0, dvs = 0; bool was = false;   // dvs: the clamped gate's slope against the source voltage (0 while it doesn't conduct)
     inline double operator()(double vth, double rth, double vs) {
+        dvs = 0;
         if (vth - vs < vOff) { was = false; return vth; }
         if (J201::ig(vth - vs) * rth < 1e-9) { was = false; return vth; }
         JK_COUNT(10);
@@ -325,10 +326,10 @@ struct GateClamp {
             double sl; const double h = (vth - x) * ir - J201::igd(x - vs, sl);
             if (h > 0) lo = x; else hi = x;
             double n = x + h / (ir + sl); if (!(n >= lo && n <= hi)) n = 0.5 * (lo + hi);
-            if (std::abs(n - x) < 1e-10 || hi - lo < 1e-10) { g = n; was = true; return n; }
+            if (std::abs(n - x) < 1e-10 || hi - lo < 1e-10) { g = n; was = true; dvs = sl / (ir + sl); return n; }
             x = n;
         }
-        was = false; return gateClamp(vth, rth, vs);
+        was = false; const double v = gateClamp(vth, rth, vs); { double sl; J201::igd(v - vs, sl); dvs = sl / (ir + sl); } return v;
     }
 };
 
@@ -598,11 +599,13 @@ struct LongTailPair {
             d = 1; return v;
         };
         double a = i1, b = i2, g2 = 0, sv = 0; bool conv = false;
+        JK_COUNT(3);
         for (int it = 0; it < 16; ++it) {
+            JK_COUNT(4);
             const double d2v = A2 - B2 * x2, u = K * (cD * d2v + cS); double sl; sv = rail(u, sl);
             g2 = fbD * sv + fbS; const double dg2di = fbD * sl * K * cD * (-B2);
             double d1, dt2, c1, c2, m1, m2, dg1, dg2;
-            const double g1 = g1of(t), g1d = (g1of(t + 1e-7) - g1) * 1e7;   // gate 1 follows t while its gate conducts
+            double g1d; const double g1 = g1of(t, g1d);   // gate 1 follows t while its gate conducts (g1d: its slope)
             a = side(g1, t, Vp, Rd, i1, d1, c1, m1, dg1); b = side(g2, t, A2, B2, x2, dt2, c2, m2, dg2);
             const double F1 = a + x2 - (t - Vn) * irt + iinj, F2 = b - x2;
             const double J11 = d1 + dg1 * g1d - irt, J12 = 1, J21 = dt2, J22 = dg2 * dg2di - 1, det = J11 * J22 - J12 * J21;
@@ -610,14 +613,16 @@ struct LongTailPair {
             if (!std::isfinite(dt) || !std::isfinite(di)) { dt = 0; di = 0; }
             { const double lim = std::max(std::abs(dt) / 0.5, std::abs(di) / 5e-4); if (lim > 1) { dt /= lim; di /= lim; } }   // a trust region
             const double tn = std::clamp(t + dt, Vn, Vp), xn = std::clamp(x2 + di, 0.0, 4e-3);
-            const bool done = std::abs(tn - t) < 1e-11 && std::abs(xn - x2) < 1e-14;
-            t = tn; x2 = xn; i1 = a;
+            // Newton converges quadratically here: after a step under 1e-7 V and 1e-10 A the error left is of the order of the step
+            // squared (under 1e-13 V); the first side's current follows the step to first order
+            const bool done = std::abs(tn - t) < 1e-7 && std::abs(xn - x2) < 1e-10;
+            i1 = a + (d1 + dg1 * g1d) * (tn - t); t = tn; x2 = xn;
             if (done) { zIt += it + 1; conv = true; break; }
         }
         ++zN;
         if (!conv) {   // the safeguarded fallback: side 2's current falls monotonically with i2 through the feedback, and the tail
                        // equation with t, so a bracketed Newton in i2 inside a bracketed Newton in t always converges
-            ++zFail;
+            ++zFail; JK_COUNT(5);
             auto solveI2 = [&](double tt, double& didt2) {
                 double lo_ = 0, hi_ = 4e-3, x = std::clamp(x2, lo_, hi_);
                 for (int k = 0; k < 80; ++k) {
@@ -633,12 +638,12 @@ struct LongTailPair {
             };
             double tlo = Vn, thi = Vp;
             for (int k = 0; k < 80; ++k) {
-                double d1, c1, m1, dg1, dti; const double gg1 = g1of(t), g1d = (g1of(t + 1e-7) - gg1) * 1e7, xi = solveI2(t, dti), aa = side(gg1, t, Vp, Rd, i1, d1, c1, m1, dg1);
+                double d1, c1, m1, dg1, dti, g1d; const double gg1 = g1of(t, g1d), xi = solveI2(t, dti), aa = side(gg1, t, Vp, Rd, i1, d1, c1, m1, dg1);
                 const double F = aa + xi - (t - Vn) * irt + iinj, dF = d1 + dg1 * g1d + dti - irt;
                 if (F > 0) tlo = t; else thi = t;
                 double tn = t - F / dF; if (!(tn >= tlo && tn <= thi)) tn = 0.5 * (tlo + thi);
                 const bool fin = std::abs(tn - t) < 1e-11 || thi - tlo < 1e-11; t = tn; x2 = xi; i1 = aa;
-                if (fin) { double dti2; x2 = solveI2(t, dti2); i1 = side(g1of(t), t, Vp, Rd, i1, d1, c1, m1, dg1); break; }
+                if (fin) { double dti2; x2 = solveI2(t, dti2); double g1d2; i1 = side(g1of(t, g1d2), t, Vp, Rd, i1, d1, c1, m1, dg1); break; }
             }
         }
         vtPrev2 = vtPrev; vtPrev = vt; vt = t; i2 = x2; d2 = A2 - B2 * x2;

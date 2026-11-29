@@ -3,6 +3,15 @@ project(UnterholzUH20 VERSION 0.4.1 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "")
+# Rootstock v0.1.0 (extern/rootstock): the shared amp framework's half-band resamplers, ADAA and guards, header-only
+add_subdirectory(extern/rootstock)
+link_libraries(rootstock::dsp)
+# the power section's oversampling inside the 8x loop: the shipping value is UH20_POWER_OS's default in UH20Engine.h (one line,
+# shared by the plug-in, the CLIs and the WASM build); set this only to try another (1, 2 or 4)
+set(UH20_POWER_OS "" CACHE STRING "override the power-section oversampling factor (1, 2 or 4)")
+if(UH20_POWER_OS)
+    add_compile_definitions(UH20_POWER_OS=${UH20_POWER_OS})
+endif()
 
 add_subdirectory(JUCE)
 add_subdirectory(clap-juce-extensions EXCLUDE_FROM_ALL)
@@ -50,6 +59,9 @@ target_compile_definitions(uh20_cli_ref PRIVATE UH20_REFERENCE=1)
 add_executable(uh20_bench tools/uh20_bench.cpp)
 add_executable(uh20_bench_ref tools/uh20_bench.cpp)
 target_compile_definitions(uh20_bench_ref PRIVATE UH20_REFERENCE=1)
+# the convergence build (amp-sanity's cli_32x): the shipping engine at 32x
+add_executable(uh20_cli_ref32 tools/uh20_cli.cpp)
+target_compile_definitions(uh20_cli_ref32 PRIVATE UH20_OS=32)
 add_executable(uh20_prof tools/uh20_prof.cpp)
 target_compile_definitions(uh20_prof PRIVATE UH20_PROFILE=1)
 
