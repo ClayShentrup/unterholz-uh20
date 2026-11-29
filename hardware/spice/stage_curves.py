@@ -9,7 +9,8 @@ For each stage (Q1, the Drive stage, Q2, Q3, the long-tailed pair) it sweeps the
 - the same for the static (DC) curve, with the whole source resistance in circuit.
 And the device itself: id(vgs) at vds = 5 V and its gm, over -1 to +0.3 V, in the square-law region and below Vto.
 
-Defaults: LIB_A = j201_level1.lib (the vendor's level-1 card, v0.1-v0.4.1), LIB_B = j201.lib (the card the engine uses now)."""
+Defaults: LIB_A = j201_level1.lib (the vendor's level-1 card, v0.1-v0.4.1), LIB_B = j201_ps.lib (the smooth-cutoff J201 the engine
+uses since v0.5; its J201X subcircuit, which keeps the vendor gate junctions)."""
 import os, subprocess, sys, tempfile
 import numpy as np
 H = os.path.dirname(os.path.abspath(__file__))
@@ -20,7 +21,11 @@ STAGES = [("Q1 (68k, 3.3k + 1.5k||0.68u)", 68e3, 18, 3.3e3, 1.5e3, -2.5, 0.8),
           ("Q2 (47k, 2.2k||22u)", 47e3, 18, 0.0, 2.2e3, -1.5, 0.8),
           ("Q3 (47k, 2.2k||22u)", 47e3, 18, 0.0, 2.2e3, -1.5, 0.8)]
 
-def run(net):
+def dev(lib):   # the element for a card: the J201X subcircuit where the card has it (the vendor gate junctions), else J201
+    return ("X", "J201X") if "J201X" in open(lib).read() else ("J", "J201")
+def run(net, lib):
+    x, m = dev(lib)
+    net = net.replace("J1 ", x + "1 ").replace("JA ", x + "A ").replace("JB ", x + "B ").replace(" J201\n", " " + m + "\n")
     d = tempfile.mkdtemp(); cir, out = os.path.join(d, "s.cir"), os.path.join(d, "s.txt")
     open(cir, "w").write(net.replace("OUT", out)); subprocess.run(["ngspice", "-b", cir], capture_output=True, check=True)
     a = np.loadtxt(out); return a
@@ -39,7 +44,7 @@ run
 wrdata OUT v(s) v(d)
 .endc
 .end
-""")
+""", lib)
     vs, vd = a[1], a[3]
     return vs, vd, vs * rb / rs if rs > 0 else 0   # source, drain, the bypass node
 
@@ -65,7 +70,7 @@ run
 wrdata OUT v(d)
 .endc
 .end
-""")
+""", lib)
     return a[:, 0] + g0, a[:, 1], vd
 
 def pair(lib):
@@ -84,7 +89,7 @@ run
 wrdata OUT v(pb)
 .endc
 .end
-""")
+""", lib)
     return a[:, 0], a[:, 1]
 
 def device(lib):
@@ -98,7 +103,7 @@ run
 wrdata OUT -i(VD)
 .endc
 .end
-""")
+""", lib)
     return a[:, 0], a[:, 1]
 
 def compare(name, x, ya, yb, qa=None, qb=None):
@@ -111,7 +116,7 @@ def compare(name, x, ya, yb, qa=None, qb=None):
 
 if __name__ == "__main__":
     A = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.join(H, "j201_level1.lib")
-    B = os.path.abspath(sys.argv[2]) if len(sys.argv) > 2 else os.path.join(H, "j201.lib")
+    B = os.path.abspath(sys.argv[2]) if len(sys.argv) > 2 else os.path.join(H, "j201_ps.lib")
     print(f"A = {os.path.basename(A)}, B = {os.path.basename(B)}")
     worst = 0.0
     for fast in (True, False):

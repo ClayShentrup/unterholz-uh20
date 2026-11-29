@@ -1,9 +1,11 @@
-// JfetKit: the vendor J201 model (onsemi/Fairchild, the same .model ngspice runs: hardware/spice/j201.lib) and the circuit
-// blocks the UH-20 is built from, each solved from that model. Signals are in volts. SPDX-License-Identifier: AGPL-3.0-or-later
+// JfetKit: the J201 (v0.5: Rootstock's smooth-cutoff Parker-Skellern J201, the same channel ngspice runs from
+// hardware/spice/j201_ps.lib, with the vendor card's gate junction) and the circuit blocks the UH-20 is built from, each solved
+// from that model. Signals are in volts. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include <cmath>
 #include <vector>
 #include <algorithm>
+#include <rootstock/dsp/jfet.h>
 
 namespace jk {
 
@@ -146,15 +148,19 @@ struct Network {
 
 constexpr double VT = 0.025852;   // kT/q at 27 C
 
-// JK_GENERIC_JFET=1: the solvers use only id/idd (Newton everywhere), none of the level-1 square law's closed forms or known
-// curvature, so any drain-current model with analytic derivatives drops in; with the level-1 model it gives the same roots
-#ifndef JK_GENERIC_JFET
-#define JK_GENERIC_JFET 0
+// JK_LEVEL1=1: the vendor card's level-1 channel (Shichman-Hodges, v0.1-v0.4.1) with its closed forms, for A/B. Default: the
+// smooth-cutoff J201 (Rootstock's ParkerSkellern, card j201::kSmooth = ngspice NJF level 2 in hardware/spice/j201_ps.lib): level
+// 1's Beta, Vto and Lambda, so it is level 1 to 0.11% from a quarter of IDSS up, but with no curvature jump at Vto (it conducts on
+// below threshold at 60 mV/decade, as a real JFET does) and a knee rounded by Z = 0.01. Level 1's corner at Vto sprayed harmonics
+// falling only as 1/k^3 that folded back from far above any oversampled rate. Only the channel changed: the gate junction (ig, igd,
+// cj) is the vendor card's, as J201X in the netlist.
+#ifndef JK_LEVEL1
+#define JK_LEVEL1 0
 #endif
-// SPICE NJF level 1 (Shichman-Hodges) with the J201 parameters; the drain/source series resistances (1 ohm each) are left out
 struct J201 {
-    static constexpr bool SquareLaw = !JK_GENERIC_JFET;   // the solvers may use the square law's closed forms
+    static constexpr bool SquareLaw = JK_LEVEL1;   // the solvers may use the square law's closed forms (level 1 only)
     static constexpr double Beta = 1.304e-3, Vto = -0.5961, Lambda = 2.8e-3, Is = 114.5e-15, N = 1, Isr = 1.091e-12, Nr = 2, M = 0.3876, Pb = 0.5;
+#if JK_LEVEL1
     // drain current for vds >= 0 (the stages here never reverse it)
     static double id(double vgs, double vds) {
         const double vov = vgs - Vto;
@@ -170,6 +176,13 @@ struct J201 {
         if (vds >= vov) { const double q = Beta * vov * vov; gm = 2 * Beta * vov * cl; gds = q * Lambda; return q * cl; }
         const double t = vds * (2 * vov - vds); gm = 2 * Beta * vds * cl; gds = Beta * (2 * (vov - vds) * cl + t * Lambda); return Beta * t * cl;
     }
+#else
+    static inline const rootstock::dsp::ParkerSkellern ps{rootstock::dsp::j201::kSmooth};
+    // drain current (any vds: reverse mode as SPICE), with no shortcuts: cutoff is no longer exactly zero
+    static inline double id(double vgs, double vds) { return ps.id(vgs, vds); }
+    // the same current with its exact partial derivatives (gm = d id / d vgs, gds = d id / d vds), for the analytic Newtons
+    static inline double idd(double vgs, double vds, double& gm, double& gds) { const auto e = ps.eval(vgs, vds); gm = e.gm; gds = e.gds; return e.id; }
+#endif
     static constexpr double Cgd0 = 4.06e-12, Cgs0 = 3.002e-12, Fc = 0.5;
     // junction depletion capacitance at reverse bias v (SPICE form, linear above Fc*Pb)
     static double cj(double c0, double v) {
@@ -351,7 +364,7 @@ struct CSStage {
     // small-signal input capacitance at the operating point (Miller): Cgs bootstrapped by an unbypassed source resistor,
     // Cgd multiplied by (1 + gain to the drain); rload: the AC load on the drain besides Rd (0 = none)
     double inputCapacitance(double rload = 0) const {
-        const double gm = 2 * std::sqrt(J201::Beta * std::max(id, 1e-12)), rdl = rload > 0 ? Rd * rload / (Rd + rload) : Rd;
+        double gm, gds; J201::idd(-vs, vd - vs, gm, gds); const double rdl = rload > 0 ? Rd * rload / (Rd + rload) : Rd;
         const double rsu = Cs > 0 ? Rs1 : Rs1 + Rs2, a = gm * rdl / (1 + gm * rsu), as = gm * rsu / (1 + gm * rsu);
         return J201::cj(J201::Cgs0, -vs) * (1 - as) + J201::cj(J201::Cgd0, -vd) * (1 + a);
     }
