@@ -143,7 +143,7 @@ public:
             prUp.prepare(PR, d); prDn.prepare(PR, d);
         }
 #endif
-        built = false; brightPos = tgt.bright ? 1.0 : 0.0; shiftPos = tgt.shift ? 1.0 : 0.0; update(tgt, true); reset(); gliding = false;
+        built = false; brightPos = tgt.bright ? 1.0 : 0.0; shiftPos = tgt.shift ? 1.0 : 0.0; update(tgt, true); buildQ3Table(rN2.rOut); reset(); gliding = false;
     }
     void reset() {
         mainUp.reset(); mainDn.reset(); inUp.reset(); inDn.reset();
@@ -154,7 +154,7 @@ public:
         // DC operating point of every stage, then each network charged to it
         q1.settle(); qd.settle(); q2.settle(); q3.settle(); ltp.settle();
         rN1.initDC(q1.vd0); rN2.initDC(q2.vd0); rN3.initDC(q3.vd0); dN.initDC(q1.vd0); dL.initDC(qd.vd0);
-        cpl.initDC(ltp.d20); fb.initDC(0); spk.initDC(0);
+        cpl.initDC(ltp.d20); fb.initDC(0); spk.initDC(0); q3u1 = -q3.vs;
         vout = 0; ofade = 0; vposR = vnegR = railRest(); ph = 0; psin = 0; pcos = 1; xf = 0; isense = 0; dsag = 0; ltp.iinj = 0; ltp.Vp = LTP_V; ltp.Vn = -LTP_V;
     }
     // A new setting glides there (v0.5): the continuous knobs move toward it with a 10 ms time constant, the circuit rebuilt every
@@ -248,6 +248,42 @@ public:
     // what the solvers and the aliasing budget were set at: 4x at 88.2/96 kHz, 2x at 176.4/192 kHz (the reference: 8x at any rate)
     static int osFor(double sr) { return kRef || sr < 80000 ? UH20_OS : std::max(1, sr < 160000 ? UH20_OS / 2 : UH20_OS / 4); }
     int OS = UH20_OS;
+    // Q3 with its follower as a table over (u = gate Thevenin - source state, s0 = source state): slices in s0, linear between them
+    struct Q3Table {
+        static constexpr double U0 = -2.5, U1 = 1.5, S0 = 0.1, S1 = 0.9, DS = 0.05;
+        static constexpr int NU = 8001, NS = (int)((S1 - S0) / DS + 1.5);
+        rootstock::dsp::TabulatedCurve y[NS], i[NS];
+        inline bool covers(double u, double s0) const { return u > U0 && u < U1 && s0 > S0 && s0 < S1; }
+        inline void at(double s0, int& j, double& w) const { const double t = (s0 - S0) / DS; j = std::min((int)t, NS - 2); w = t - j; }
+        inline double mean(double a, double b, double s0) const {
+            if (!(a > U0 && a < U1)) a = b;   // the last input was outside: this sample's value
+            int j; double w; at(s0, j, w); return (1 - w) * y[j].mean(a, b) + w * y[j + 1].mean(a, b); }
+        inline double current(double u, double s0) const { int j; double w; at(s0, j, w); return (1 - w) * i[j].f(u) + w * i[j + 1].f(u); }
+    } q3t;
+    double q3u1 = 0;
+    void buildQ3Table(double r3) {
+        std::vector<double> ys(Q3Table::NU), is(Q3Table::NU);
+        const double z = q3.src.Zi, Rd = q3.Rd, Vdd = q3.Vdd;
+        for (int j = 0; j < Q3Table::NS; ++j) {
+            const double s0 = Q3Table::S0 + j * Q3Table::DS; double I = 0;
+            for (int k = 0; k < Q3Table::NU; ++k) {
+                const double vth = s0 + Q3Table::U0 + (Q3Table::U1 - Q3Table::U0) * k / (Q3Table::NU - 1);
+                // the stage with its clamp, for this source state (as JStage::tickLinGate, unloaded drain): bracketed Newton in the current
+                double lo = 0, hi = jk::JStage::IMAX;
+                for (int it = 0; it < 100; ++it) {
+                    const double sv = s0 + z * I, vg = jk::gateClamp(vth, r3, sv);
+                    double sl; jk::J201::igd(vg - sv, sl); const double kg = sl / (1 / r3 + sl);
+                    double gm, gds; const double f = jk::J201::idd(vg - sv, Vdd - Rd * I - sv, gm, gds) - I;
+                    if (f > 0) lo = I; else hi = I;
+                    double n = I - f / (-gm * z * (1 - kg) - gds * (Rd + z) - 1); if (!(n >= lo && n <= hi)) n = 0.5 * (lo + hi);
+                    if (std::abs(n - I) < 1e-16 || hi - lo < 1e-16) { I = n; break; }
+                    I = n;
+                }
+                is[(size_t)k] = I; ys[(size_t)k] = buf(Vdd - Rd * I);
+            }
+            q3t.y[j].build(ys.data(), Q3Table::NU, Q3Table::U0, Q3Table::U1); q3t.i[j].build(is.data(), Q3Table::NU, Q3Table::U0, Q3Table::U1);
+        }
+    }
     jk::GateClamp gc1, gcD, gc2, gc3, gcL;   // the gates' clamps (early-out biases from jk::gateOff, per knob move)
     jk::DiodeStringSolver led;
     // the stage solves: the reference engine's general ones, or the analytic ones (the same roots, to rounding)
@@ -521,12 +557,23 @@ public:
         pr[0] = d2; pr[1] = g3;
 #endif
         UH20_LAP(4);
-        const double d3 = stage(q3, gate(g3, r3, q3.vs, gc3), 0, 0);
+        // (v0.5 round 5) Q3 and its follower: one memoryless curve of the gate's Thevenin voltage over the source capacitor's
+        // voltage (the 22 uF's companion impedance is a fraction of an ohm, so within a sample the source is that voltage plus
+        // Zi id), tabulated from the same solve (the clamp, the stage and the follower's rails), and run through first-order ADAA
+        // (Rootstock's TabulatedAdaa1: the exact mean of the curve over the segment the input travelled, so its images near the
+        // internal rate fold back attenuated); the current, read from the same table, charges the source capacitor as before
+        double b3;
+        if (const double s0 = q3.src.injV(0), u = g3 - s0; q3t.covers(u, s0)) {
+            b3 = q3t.mean(q3u1, u, s0); const double I = q3t.current(u, s0);
+            q3.idPrev2 = q3.idPrev; q3.idPrev = q3.id; q3.id = I; q3.vd = q3.Vdd - q3.Rd * I; q3.vs = s0 + q3.src.Zi * I; q3.src.process(0, I);
+            q3u1 = u;
+        } else {   // outside the table (far past anything a guitar reaches): the stage solved directly
+            b3 = buf(stage(q3, gate(g3, r3, q3.vs, gc3), 0, 0)); q3u1 = u;
+        }
 #if UH20_PROBE
-        pr[2] = g3; pr[3] = d3;
+        pr[2] = g3; pr[3] = q3.vd;
 #endif
         UH20_LAP(7);
-        double b3 = buf(d3);
         if (pshelf) b3 = q3.vd0 + softRail(psh.process(b3 - q3.vd0), -13.5, 13.5, 0.5);   // Presence gang B (flat at 5: bypassed), within its rails (saturating smoothly)
         const double g1raw = rN3.process(b3), g1rout = rN3.rOut;
         // the power section, at PR times the inner rate (POWER_OS: 1, 2 or 4; above 1, through Rootstock's half-band resamplers)
