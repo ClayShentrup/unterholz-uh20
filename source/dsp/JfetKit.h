@@ -177,10 +177,28 @@ struct J201 {
         const double t = vds * (2 * vov - vds); gm = 2 * Beta * vds * cl; gds = Beta * (2 * (vov - vds) * cl + t * Lambda); return Beta * t * cl;
     }
 #else
+    // Rootstock's fast path (v0.3.0): the same device from two tables built exactly at start-up (about 60 kB, one instance), within
+    // 4.5e-7 of the exact model's current; gm and gds are the exact slopes of what it computes, so the Newtons see a consistent
+    // Jacobian. JK_EXACT_JFET=1 evaluates the exact model (ParkerSkellern, ngspice's level 2) instead.
+#if JK_EXACT_JFET
     static inline const rootstock::dsp::ParkerSkellern ps{rootstock::dsp::j201::kSmooth};
+#else
+    static inline const rootstock::dsp::FastParkerSkellern<rootstock::dsp::j201::Smooth> ps{};
+#endif
+    // for tickLin's early exit: the saturated region of the fast path (exactly S^2 (1 + Lambda Vds) from a = Vds/Vsat = kneeEnd on)
+#if JK_EXACT_JFET
+    static constexpr bool FastSat = false;
+    static double kneeEnd() { return 1e300; }
+#else
+    static constexpr bool FastSat = true;
+    static inline const double kKneeEnd = ps.kneeEnd();   // after ps: inline statics of one class initialise in order
+    static double kneeEnd() { return kKneeEnd; }
+#endif
+    static constexpr double VstLn2 = rootstock::dsp::j201::Smooth::vst * 0.69314718055994531;
+    static constexpr double CurvSat = 2 * Beta * rootstock::dsp::ParkerSkellern::kCurvatureFactor;
     // drain current (any vds: reverse mode as SPICE), with no shortcuts: cutoff is no longer exactly zero
     static inline double id(double vgs, double vds) { return ps.id(vgs, vds); }
-    // the same current with its exact partial derivatives (gm = d id / d vgs, gds = d id / d vds), for the analytic Newtons
+    // the same current with its partial derivatives (gm = d id / d vgs, gds = d id / d vds), for the analytic Newtons
     static inline double idd(double vgs, double vds, double& gm, double& gds) { const auto e = ps.eval(vgs, vds); gm = e.gm; gds = e.gds; return e.id; }
 #endif
     static constexpr double Cgd0 = 4.06e-12, Cgs0 = 3.002e-12, Fc = 0.5;
@@ -509,8 +527,19 @@ struct JStage {
             // when that is under 1e-17 A the step is final (the bypassed stages are nearly linear in the current: one step). It
             // holds only if the step cannot leave saturation: the margins to cut-off and to triode must exceed twice the step's
             // effect on them.
-            const bool sat = J201::SquareLaw && vov > 2 * z * step && vds - vov > 2 * igd * step;
-            if (step < TOL_I || (sat && 2 * J201::Beta * (z * z * (1 + J201::Lambda * vds) + 2 * z * vov * J201::Lambda * dvds) * step * step < -2e-17 * df)) { idPrev2 = idPrev; idPrev = id; id = n; vd = vdk - n * igd; vs = s0 + z * n; src.process(0, id); return vd; }
+            bool sat; double curv;
+            if constexpr (J201::SquareLaw) {
+                sat = vov > 2 * z * step && vds - vov > 2 * igd * step;
+                curv = 2 * J201::Beta * (z * z * (1 + J201::Lambda * vds) + 2 * z * vov * J201::Lambda * dvds);
+            } else {
+                // (smooth J201, fast path) past the knee's end (Vds >= kneeEnd Vsat) the model is exactly S(Vgs)^2 (1 + Lambda Vds), whose
+                // Vgs curvature is at most 2.09 Beta (1 + Lambda Vds) (saturationCurvatureBound): the same exit, held to the step staying
+                // there (Vsat <= Vgt <= max(Vov, 0) + Vst ln 2, with the step's effect on Vgs and Vds taken twice)
+                sat = J201::FastSat && vds - 2 * dvds * step >= J201::kneeEnd() * (std::max(vov + 2 * z * step, 0.0) + J201::VstLn2);
+                const double gmB = gm / (1 + J201::Lambda * vds) + 2 * J201::CurvSat * 2 * z * step;
+                curv = J201::CurvSat * z * z * (1 + J201::Lambda * (vds + 2 * dvds * step)) + 2 * z * dvds * J201::Lambda * gmB;
+            }
+            if (step < TOL_I || (sat && curv * step * step < -2e-17 * df)) { idPrev2 = idPrev; idPrev = id; id = n; vd = vdk - n * igd; vs = s0 + z * n; src.process(0, id); return vd; }
             I = n;
         }
         JK_COUNT(2); idPrev2 = idPrev; idPrev = id;
@@ -611,7 +640,8 @@ struct LongTailPair {
     // solved together by a two-dimensional Newton; gate 1 is the gate clamp's for this t (g1of). Returns d2 and leaves the speaker voltage
     // in vo. (v0.3-v0.5 round 4 took gate 2 from the last sample's speaker voltage: a one-sample loop delay, +0.26 dB at 18 kHz.)
     template <class G1>
-    inline double tickZdf(G1&& g1of, double G, double J, double fbD, double fbS, double cD, double cS, double K, double lo, double hi, double kr, double& vo) {
+    inline double tickZdf(G1&& g1of, double G, double J, double fbD, double fbS, double cD, double cS, double K, double lo, double hi, double kr, double& vo,
+                          double g1raw1 = 0, double rth1 = 0) {   // rth1 > 0: gate 1's Thevenin (g1raw1, rth1); its clamp's current (g1raw1 - g1)/rth1 flows into the tail
         const double gd = 1 / Rd + G, A2 = (Vp / Rd + J) / gd, B2 = 1 / gd, irt = 1 / Rt;
         double t = std::clamp(3 * (vt - vtPrev) + vtPrev2, Vn, Vp), x2 = i2;
         auto rail = [&](double v, double& d) {   // softRail and its slope
@@ -634,9 +664,11 @@ struct LongTailPair {
                 double g1d; const double g1 = g1of(t, g1d);
                 double gm1, gds1, gm2, gds2;
                 const double R1 = J201::idd(g1 - t, Vp - Rd * x1 - t, gm1, gds1) - x1, R2 = J201::idd(g2 - t, d2v - t, gm2, gds2) - x2;
-                const double R3 = x1 + x2 - (t - Vn) * irt + iinj;
+                // gate 1's conduction current (zero while its clamp is off: g1 is then the Thevenin voltage itself) joins the tail
+                const double ig1 = rth1 > 0 ? (g1raw1 - g1) / rth1 : 0, dig1 = rth1 > 0 ? -g1d / rth1 : 0;
+                const double R3 = x1 + x2 + ig1 - (t - Vn) * irt + iinj;
                 const double a1 = gm1 * (g1d - 1) - gds1, b1 = -gds1 * Rd - 1, a2 = -gm2 - gds2, b2 = gm2 * dg2di - gds2 * B2 - 1;
-                double dt = (R1 / b1 + R2 / b2 - R3) / (-irt - a1 / b1 - a2 / b2);
+                double dt = (R1 / b1 + R2 / b2 - R3) / (-irt + dig1 - a1 / b1 - a2 / b2);
                 double d1 = -(R1 + a1 * dt) / b1, d2 = -(R2 + a2 * dt) / b2;
                 if (!std::isfinite(dt) || !std::isfinite(d1) || !std::isfinite(d2)) { dt = d1 = d2 = 0; }
                 { const double lim = std::max(std::abs(dt) / 0.5, std::max(std::abs(d1), std::abs(d2)) / 5e-4); if (lim > 1) { dt /= lim; d1 /= lim; d2 /= lim; } }   // a trust region

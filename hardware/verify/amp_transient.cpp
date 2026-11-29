@@ -1,5 +1,5 @@
 // amp_transient AMP CLIP DRIVE: runs the UH-20 engine (8x, 384 kHz) on a 220 Hz sine of AMP volts with the rest of the panel at the
-// studio-clean settings (optional BURST: the first 0.1 s at BURST x AMP; TSTART: first time printed, default 0.3 s; SAG) and prints the nodes ../spice/rhythm.py writes: time, first stage drain (Drive's drain when Drive is on),
+// studio-clean settings (env VOLUME, MASTER override those two; optional BURST: the first 0.1 s at BURST x AMP; TSTART: first time printed, default 0.3 s; SAG) and prints the nodes ../spice/rhythm.py writes: time, first stage drain (Drive's drain when Drive is on),
 // Q3 drain, pair output, speaker. Build: clang++ -std=c++20 -O2 -I../../extern/rootstock/include amp_transient.cpp -o amp_transient
 #define private public
 #include "../../source/dsp/UH20Engine.h"
@@ -15,6 +15,8 @@ int main(int argc, char** argv) {
     p.presence = argc > 7 ? std::atof(argv[7]) : 5;
     const double FQ = argc > 8 ? std::atof(argv[8]) : 220;
     p.shift = argc > 9 && std::atof(argv[9]) > 0.5;
+    if (const char* v = std::getenv("VOLUME")) p.volume = std::atof(v);   // VOLUME / MASTER: the edge checks at hot settings
+    if (const char* v = std::getenv("MASTER")) p.master = std::atof(v);
     Engine e; e.CRES = 1e3; e.setParams(p); e.prepare(48000);   // stiff reservoirs, as in the netlist's ideal supply
     const double FSI = e.FSI;
     for (int i = 0; i < (int)(0.5 * FSI); ++i) {

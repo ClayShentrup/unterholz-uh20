@@ -28,6 +28,10 @@ def presence_shelf(pres):
         return f"* PRESENCE gang B: +{dbv:.2f} dB shelf (non-inverting op-amp about the rest)\n{ref}\nEPS b3s 0 b3 psn 1e6\nRPF b3s psn {Rf:.6g}\nRPG psn psc {Rg:.6g}\nCPG psc vrs {C:.6g}"
     R2 = t / C; R1 = t * A / C - R2
     return f"* PRESENCE gang B: {dbv:.2f} dB shelf (passive, buffered)\n{ref}\nRP1 b3 psm {R1:.6g}\nRP2 psm psc {R2:.6g}\nCPC psc vrs {C:.6g}\nEPB b3s 0 psm 0 1"
+def srail(x, lo, hi, k):
+    """the engine's softRail as an ngspice expression: x (a V(node)) itself up to k from a limit, then an exponential approach to it
+    (an output stage saturating smoothly, as the engine's buf() (k 0.25 V) and LM3886 (k 1 V) do; a hard clamp aliased)"""
+    return f"(({x}) > {hi - k:.9g} ? {hi:.9g}-{k:g}*exp(-(({x})-{hi - k:.9g})/{k:g}) : (({x}) < {lo + k:.9g} ? {lo:.9g}+{k:g}*exp((({x})-{lo + k:.9g})/{k:g}) : ({x})))"
 def jm(kn):
     """the J201: (element letter, model, card). Default the smooth-cutoff J201X (j201_ps.lib, as the engine); level1=1 the vendor level-1 card"""
     return ("J", "J201", "j201_level1.lib") if kn.get("level1", 0) > 0.5 else ("X", "J201X", "j201_ps.lib")
@@ -47,7 +51,7 @@ RPIN pin 0 47k
     t = t.replace("@A", jm(kn)[0] + "A").replace("@B", jm(kn)[0] + "B").replace("@M", jm(kn)[1])
     kind = kn.get("supply", "ideal")
     if kind == "ideal":
-        t += f"BOUT out 0 V=max(min({1+22/5.6}*V(pin),{rail}),-{rail})\n* the speaker (round 5): Re 6.4, Le 0.6m, motional 85 Hz resonance (Res 53, Lces 19.9m, Cmes 176u); VSPK senses its current\nVSPK out sp1 0\nRSPK sp1 sp2 6.4\nLSPK sp2 sp3 0.6m\nRESP sp3 0 53\nLCES sp3 0 19.9m\nCMES sp3 0 176u\n"
+        t += f"BLX nlx 0 V={1+22/5.6}*V(pin)\nBOUT out 0 V={srail('V(nlx)', -rail, rail, 1.0)}\n* the speaker (round 5): Re 6.4, Le 0.6m, motional 85 Hz resonance (Res 53, Lces 19.9m, Cmes 176u); VSPK senses its current\nVSPK out sp1 0\nRSPK sp1 sp2 6.4\nLSPK sp2 sp3 0.6m\nRESP sp3 0 53\nLCES sp3 0 19.9m\nCMES sp3 0 176u\n"
         g = min(max(kn.get("sag1", 0) / 10, 0), 1)
         if g > 0: t += f"""* SAG (v0.3.1 to v0.4.1, sag1=S): speaker current (0.1 ohm sense in the speaker's return, precision full-wave rectifier, 1 V/A) -> 2k / 1u (2 ms)
 *   -> Sag pot (100k lin, fraction {g:g}) -> x4.8 on a 5 V rail (limits at 5 V) -> 100k / 0.68u (68 ms) -> buffer
@@ -149,7 +153,7 @@ RDQ dd dq 68k
 CDQ dd dq {d['dcd']:.6g}
 RSQ sd 0 {d['drs']:.6g}
 CSQ sd 0 {d['dcs']:.6g}
-BBUFD bd 0 V=max(min(V(dq),17.98),0.02)
+BBUFD bd 0 V={srail('V(dq)', 0.02, 17.98, 0.25)}
 * the Drive pot's second gang (v0.5 round 4): a pan from the clean follower (b1c) to the Drive stage (fed inverted, so at the
 *   clean path's polarity); the pan is {dw:.6f} of the way to the Drive stage
 RRF1 b1c rf1 1Meg
@@ -181,7 +185,7 @@ RS1 s1 m1 3.3k
 RS1B m1 0 1.5k
 CS1 m1 0 {"22.68u" if kn.get("shift", 0) > 0.5 else "0.68u"}
 * drain -> rail-to-rail follower -> 6.8k (68k/10) -> 470 -> A -> Mark III stack (every R /10, every C x10)
-BBUF1 b1 0 V=max(min(V(d1),17.98),0.02)
+BBUF1 b1 0 V={srail('V(d1)', 0.02, 17.98, 0.25)}
 {clip_stage(jub, kn) if con else "VB1C b1c b1 0"}
 {drive_stage(dv, kn) if don else "RTH1 b1c d1b 6.8k"}
 R47 d1b a 470
@@ -211,7 +215,7 @@ R3B g3 0 6.8k
 RD3 dd d3 47k
 RS3 s3 0 2.2k
 CS3 s3 0 22u
-BBUF3 b3 0 V=max(min(V(d3),17.98),0.02)
+BBUF3 b3 0 V={srail('V(d3)', 0.02, 17.98, 0.25)}
 {presence_shelf(pres)}
 RTH3 b3s d3b 4.7k
 C4 d3b a4 1u

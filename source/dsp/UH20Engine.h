@@ -146,7 +146,7 @@ public:
         built = false; brightPos = tgt.bright ? 1.0 : 0.0; shiftPos = tgt.shift ? 1.0 : 0.0; update(tgt, true); buildQ3Table(rN2.rOut); reset(); gliding = false;
     }
     void reset() {
-        mainUp.reset(); mainDn.reset(); inUp.reset(); inDn.reset();
+        mainUp.reset(); mainDn.reset(); inUp.reset(); inDn.reset(); ig3 = igL = 0;
 #if UH20_POWER_OS > 1
         prUp.reset(); prDn.reset();
 #endif
@@ -252,17 +252,18 @@ public:
     struct Q3Table {
         static constexpr double U0 = -2.5, U1 = 1.5, S0 = 0.1, S1 = 0.9, DS = 0.05;
         static constexpr int NU = 8001, NS = (int)((S1 - S0) / DS + 1.5);
-        rootstock::dsp::TabulatedCurve y[NS], i[NS];
+        rootstock::dsp::TabulatedCurve y[NS], i[NS], g[NS];   // g: the gate's current (the clamp's), back into rN2
         inline bool covers(double u, double s0) const { return u > U0 && u < U1 && s0 > S0 && s0 < S1; }
         inline void at(double s0, int& j, double& w) const { const double t = (s0 - S0) / DS; j = std::min((int)t, NS - 2); w = t - j; }
         inline double mean(double a, double b, double s0) const {
             if (!(a > U0 && a < U1)) a = b;   // the last input was outside: this sample's value
             int j; double w; at(s0, j, w); return (1 - w) * y[j].mean(a, b) + w * y[j + 1].mean(a, b); }
         inline double current(double u, double s0) const { int j; double w; at(s0, j, w); return (1 - w) * i[j].f(u) + w * i[j + 1].f(u); }
+        inline double gateCurrent(double u, double s0) const { int j; double w; at(s0, j, w); return (1 - w) * g[j].f(u) + w * g[j + 1].f(u); }
     } q3t;
-    double q3u1 = 0;
+    double q3u1 = 0, ig3 = 0, igL = 0;   // Q3's and the pair's gate currents (the clamps'), injected back into their gate networks
     void buildQ3Table(double r3) {
-        std::vector<double> ys(Q3Table::NU), is(Q3Table::NU);
+        std::vector<double> ys(Q3Table::NU), is(Q3Table::NU), gs(Q3Table::NU);
         const double z = q3.src.Zi, Rd = q3.Rd, Vdd = q3.Vdd;
         for (int j = 0; j < Q3Table::NS; ++j) {
             const double s0 = Q3Table::S0 + j * Q3Table::DS; double I = 0;
@@ -279,9 +280,9 @@ public:
                     if (std::abs(n - I) < 1e-16 || hi - lo < 1e-16) { I = n; break; }
                     I = n;
                 }
-                is[(size_t)k] = I; ys[(size_t)k] = buf(Vdd - Rd * I);
+                is[(size_t)k] = I; ys[(size_t)k] = buf(Vdd - Rd * I); gs[(size_t)k] = (vth - jk::gateClamp(vth, r3, s0 + z * I)) / r3;
             }
-            q3t.y[j].build(ys.data(), Q3Table::NU, Q3Table::U0, Q3Table::U1); q3t.i[j].build(is.data(), Q3Table::NU, Q3Table::U0, Q3Table::U1);
+            q3t.y[j].build(ys.data(), Q3Table::NU, Q3Table::U0, Q3Table::U1); q3t.i[j].build(is.data(), Q3Table::NU, Q3Table::U0, Q3Table::U1); q3t.g[j].build(gs.data(), Q3Table::NU, Q3Table::U0, Q3Table::U1);
         }
     }
     jk::GateClamp gc1, gcD, gc2, gc3, gcL;   // the gates' clamps (early-out biases from jk::gateOff, per knob move)
@@ -459,10 +460,12 @@ public:
         const double dp = ltp.tickZdf([&](double t, double& d) {
                 if constexpr (kRef) { const double v = gate(g1raw, g1rout, t, gcL); d = (gate(g1raw, g1rout, t + 1e-7, gcL) - v) * 1e7; return v; }
                 else { const double v = gate(g1raw, g1rout, t, gcL); d = gcL.dvs; return v; } }, cpl.portG(), cpl.portJ(), fbD, fbS, cD, cS, GLM,
-                                      -(vnegR - DROP), vposR - DROP, LMK, vnew);
+                                      -(vnegR - DROP), vposR - DROP, LMK, vnew, g1raw, g1rout);
+        { const double gv = gate(g1raw, g1rout, ltp.vt, gcL); igL += (g1raw - gv) / g1rout;
 #if UH20_PROBE
-        pr[4] = gate(g1raw, g1rout, ltp.vt, gcL);
+          pr[4] = gv;
 #endif
+        }
         UH20_LAP(9);
         const double vp = cpl.process(dp);
         // LM3886 into the speaker, limited by its rails (a few volts of dropout)
@@ -548,11 +551,17 @@ public:
             b1 = q1.vd0 + ac;
         }
         UH20_LAP(3);
-        const double w = rN1.process(b1, 0.0);
+        // (v0.5 round 6) every gate's conduction current goes back into its network, as at the Drive stage since v0.3.1: a gate driven
+        // past its source charges its coupling capacitor and the stage's bias shifts, as in the circuit (ngspice: the pair's first gate
+        // sits about 1 V low at Volume 10 / Master 10). Before, Q2's, Q3's and the pair's clamps held the gate without the current
+        // reaching the capacitors. Q2's drain load sees Q3's gate current from the sample before (it reaches Q2's drain only through 22 nF)
+        const double w = rN1.injV(b1), r2 = rN1.Zi;
         UH20_LAP(5);
-        const double d2 = stage(q2, gate(w, rN1.rOut, q2.vs, gc2), rN2.portG(), rN2.portJ());
+        const double g2v = gate(w, r2, q2.vs, gc2);
+        const double d2 = stage(q2, g2v, rN2.portG(), rN2.portJi(-ig3));
+        rN1.process(b1, -(w - g2v) / r2);
         UH20_LAP(6);
-        double g3 = rN2.process(d2), r3 = rN2.rOut;
+        double g3 = rN2.injV(d2), r3 = rN2.Zi;
 #if UH20_PROBE
         pr[0] = d2; pr[1] = g3;
 #endif
@@ -564,18 +573,21 @@ public:
         // internal rate fold back attenuated); the current, read from the same table, charges the source capacitor as before
         double b3;
         if (const double s0 = q3.src.injV(0), u = g3 - s0; q3t.covers(u, s0)) {
-            b3 = q3t.mean(q3u1, u, s0); const double I = q3t.current(u, s0);
+            b3 = q3t.mean(q3u1, u, s0); const double I = q3t.current(u, s0); ig3 = q3t.gateCurrent(u, s0);
             q3.idPrev2 = q3.idPrev; q3.idPrev = q3.id; q3.id = I; q3.vd = q3.Vdd - q3.Rd * I; q3.vs = s0 + q3.src.Zi * I; q3.src.process(0, I);
             q3u1 = u;
         } else {   // outside the table (far past anything a guitar reaches): the stage solved directly
-            b3 = buf(stage(q3, gate(g3, r3, q3.vs, gc3), 0, 0)); q3u1 = u;
+            const double vg = gate(g3, r3, q3.vs, gc3); ig3 = (g3 - vg) / r3;
+            b3 = buf(stage(q3, vg, 0, 0)); q3u1 = u;
         }
+        rN2.process(d2, -ig3);
 #if UH20_PROBE
         pr[2] = g3; pr[3] = q3.vd;
 #endif
         UH20_LAP(7);
         if (pshelf) b3 = q3.vd0 + softRail(psh.process(b3 - q3.vd0), -13.5, 13.5, 0.5);   // Presence gang B (flat at 5: bypassed), within its rails (saturating smoothly)
-        const double g1raw = rN3.process(b3), g1rout = rN3.rOut;
+        const double g1raw = rN3.injV(b3), g1rout = rN3.Zi;
+        igL = 0;
         // the power section, at PR times the inner rate (POWER_OS: 1, 2 or 4; above 1, through Rootstock's half-band resamplers)
         double vo;
         if constexpr (PR == 1) vo = power(g1raw, g1rout);
@@ -586,6 +598,7 @@ public:
             vo = prDn.process(vv);
 #endif
         }
+        rN3.process(b3, -igL / PR);   // the pair's first gate current (its mean over the power section's samples) charges the coupling network
         // outputs: REC = the speaker voltage through the 1/20 divider into the cab simulator; AMP = the same, uncabbed
         const double y = vo * KREC;
         // the cab simulator runs whichever jack is read, so switching to REC starts it settled, not from stale states
@@ -616,7 +629,7 @@ public:
             const double vv = clampd(levelLaw(p.volume / 10), 0.0005, 0.9995);
             // every pot <= 100k: the network is the original scaled by 1/10 (R) and 10 (C), driven by the drain's follower through
             // 6.8k (Q1's 68k drain resistance / 10), so its transfer is unchanged
-            auto& n = rN1; n.clear(); n.rs = 6800; n.inj = 9;
+            auto& n = rN1; n.clear(); n.rs = 6800; n.inj = 8;   // inj: Q2's gate, whose current goes back into the network
             n.R(0, 1, 470);                           // 1 = A (stack input)
             n.C(1, 2, 2.5e-9);                        // 2 = treble top
             n.R(2, 3, 25e3 * (1 - t)); n.R(3, 4, 25e3 * t);     // 3 = treble wiper (w), 4 = treble bottom
@@ -631,7 +644,7 @@ public:
             n.out = 8; n.build(fs);
         }
         q2.Vdd = VPRE; q2.Rd = 47e3; q2.src.clear(); q2.src.R(0, -1, 2200); q2.src.C(0, -1, 22e-6); q2.build(fs);
-        { auto& n = rN2; n.clear(); n.rs = 1; n.C(0, 1, 22e-9); n.R(1, 2, 100e3); n.R(2, -1, 6800); n.out = 2; n.build(fs); }
+        { auto& n = rN2; n.clear(); n.rs = 1; n.inj = 2; n.C(0, 1, 22e-9); n.R(1, 2, 100e3); n.R(2, -1, 6800); n.out = 2; n.build(fs); }
         q3.Vdd = VPRE; q3.Rd = 47e3; q3.src.clear(); q3.src.R(0, -1, 2200); q3.src.C(0, -1, 22e-6); q3.build(fs);
         // ---- CLIP (v0.5)
         con = p.clip >= 0.05;
@@ -642,7 +655,7 @@ public:
             ccin.firstOrder(0, 10e-6 * 100e3, 1, 10e-6 * 100e3, K);   // 10 uF into the op-amp's 100k bias resistor: 0.16 Hz
         }
         const double ma = clampd(levelLaw(p.master / 10), 0.0005, 0.9995);
-        { auto& n = rN3; n.clear(); n.rs = 4700; n.C(0, 1, 1e-6); n.R(1, 2, 4700); n.R(2, -1, 1e9);   // Q3 follower, 47k / 10
+        { auto& n = rN3; n.clear(); n.rs = 4700; n.inj = 4; n.C(0, 1, 1e-6); n.R(1, 2, 4700); n.R(2, -1, 1e9);   // Q3 follower, 47k / 10
           n.R(2, 3, 100e3 * (1 - ma)); n.R(3, -1, 100e3 * ma); n.C(3, 4, 1e-6); n.R(4, -1, 100e3); n.out = 4; n.build(fs); }
         {   // Presence gang B: the treble shelf, (1 + s t A) / (1 + s t) above 5 (A = its gain at the top), the inverse below; t puts
             // the shelf's middle at PRES_FC
