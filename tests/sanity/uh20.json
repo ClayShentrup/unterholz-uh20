@@ -548,41 +548,37 @@
    }
   },
   {
-   "name": "crunch (Volume 7, Master 7.5)",
+   "name": "crunch (Volume 7.5, Master 7.5)",
    "knobs": {
-    "volume": 7,
+    "volume": 7.5,
     "master": 7.5
    },
-   "ref": "JTM45 capture 'Vintage Lead Rev' (jfet-pre/lead_targets.json jtm45_wrinkled, EQ-corrected H2-H5)",
+   "ref": "TONEX 'UH Full 20s' (Mesa 20/20 + Studio Pre, Rhythm driven; lead_targets.json full20s, EQ-corrected H2-H5)",
    "thd_db": {
-    "-36": -20.7,
-    "-18": -7.4
+    "-36": -40.4,
+    "-18": -23.3
    },
-   "tol_db": 4.0
+   "tol_db": 3.0
   },
   {
-   "name": "singing lead (ANTRIEB 8)",
+   "name": "lead (ANTRIEB 8)",
    "knobs": {
     "drive": 8
    },
-   "ref": "JTM45 cranked capture 'Dusty Bite' (lead_targets.json jtm45_dusty)",
-   "thd_db": {
-    "-36": -11.4,
-    "-18": -7.3
-   },
-   "tol_db": 4.0
+   "ref": "no Studio Pre lead capture: at least as saturated as the crunch (the pristine spec judges its character)",
+   "mode": "at_least",
+   "of": "crunch (Volume 7.5, Master 7.5)"
   },
   {
-   "name": "singing lead (ANTRIEB 10, Master 9.5)",
+   "name": "lead headroom (ANTRIEB 10, Master 9.5)",
    "knobs": {
     "drive": 10,
     "master": 9.5
    },
-   "ref": "headroom above the lead: at least as saturated as 'Dusty Bite' (lead_targets.json jtm45_dusty)",
-   "thd_min_db": {
-    "-36": -11.4,
-    "-18": -7.3
-   }
+   "ref": "headroom above the lead",
+   "mode": "at_least",
+   "of": "lead (ANTRIEB 8)",
+   "at_least_tol_db": 0.5
   }
  ],
  "gain_map_measure": {
@@ -593,7 +589,7 @@
   "cab": false,
   "_note": "as the UH-20's references were measured: THD over H2-H15, dB re the fundamental, 220 Hz, cab off (AMP output)"
  },
- "_gain_map_note": "2026-11-29 (UH-20 builder, for the suite's brief check; Clay's ruling: Volume about 7 = JTM45 crunch, ANTRIEB about 8 = a singing lead, headroom above, the clean defaults unchanged): THD (harmonics 2-15, dB re the fundamental) of a 220 Hz sine at -36 and -18 dBFS (1.6 V = 0 dBFS), Clip 0, cab off (AMP). References: JOHN capture at its marks (jfet-pre/steps_john.wav), the v7 TONEX target captures (jfet-pre/lead_targets.json, EQ-corrected H2-H5). Round 8 (the Q2 -> Q3 pad's digital-pot gang from LAUT and ANTRIEB; the Drive stage's divider 10k / 3.3k and bypass 2.2u): clean -46.8 / -28.6, low Volume -49.4 / -31.1, crunch -19.9 / -7.6, ANTRIEB 8 -12.5 / -7.0, ANTRIEB 10 Master 9.5 -6.9 / -6.7: all within. At 3eb5e96 crunch and lead missed by 5-22 dB.",
+ "_gain_map_note": "2026-11-29 (UH-20 builder, round 8d, Clay's redirect): the brief's references are the Studio Pre rig itself: JOHN (clean, steps_john.wav) and TONEX 'UH Full 20s' (crunch: the circuit at Volume 7.5 / Master 7.5 with the pad at rest measures -41.2 / -35.2 / -29.1 / -21.8 / -12.1 / -9.3 dB THD at -36..-6 dBFS against its -40.4 / -34.4 / -28.7 / -23.3 / -12.7 / -7.4, compression within 0.7 dB); the JTM45 points are withdrawn. The lead has no capture: it must be at least as saturated as the crunch, and the pristine spec (SLO bounds pending) judges its character. THD H2-H15 dB re the fundamental, 220 Hz, Clip 0, cab off.",
  "touch_min_cleanup": {
   "_note": "2026-11-29 (coordinator's ruling): the reference-derived floors sit at the reference points (touch_contexts), not the 10 corners. Floors from the captures' own clean-up in the touch measure (hard -14 dBFS vs soft -30 dBFS), from jfet-pre/lead_targets.json: H2-H5 power sum, EQ-corrected, 220 Hz stepped sines, -14 dBFS interpolated between the -18 and -12 steps; less a 0.5 dB margin (the touch rows use 110 and 196 Hz and all harmonics: the captures have only the 220 Hz steps). The corners beyond the references need only clean-up >= 0 (soft never dirtier than hard); the soft-picking ceiling stays everywhere",
   "drive=8": {

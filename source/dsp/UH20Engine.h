@@ -285,16 +285,16 @@ public:
     jk::LongTailPair ltp;
     jk::Network<10> rN1;  // Q1 drain -> 4.7k -> A -> Mark III stack -> Volume (bright) -> 22n -> Q2 gate (1M); A -> 0.47u -> LEDs
     jk::Network<3> rN2;
-    // (round 8, Clay's ruling 2026-11-29: a crunch at Volume about 7, a singing lead at ANTRIEB about 8, headroom above, the defaults
-    // unchanged; the gain staging was first set against JTM45 captures, a reference since withdrawn: see DESIGN.md round 8) the MCU sets a digital pot from LAUT and ANTRIEB (the Volume pot's and the Drive pot's second gangs, read by its ADC): the Q2 -> Q3
-    // pad's bottom leg, 1k plus a 100k digital pot, resting at 5.8k (6.8k: the pad as before, so the clean defaults and
-    // the puzzle are untouched at Volume <= 5 and ANTRIEB <= 5). Above 5 each knob's term eases in over the first half unit (quadratic:
-    // C1 at 5) and rises linearly to its point (round 8c: the crunch at Volume 7.5, the coordinator's ruling spreading round 8's
-    // Volume 5 -> 7 over 5 -> 7.5, so no unit jumps; the lead at ANTRIEB 8), then eases into a falling slope that offsets most of the
-    // main pots' own 4 dB per unit (Volume 7.5 -> 10 adds about 4 dB). The Volume term fades out as ANTRIEB comes in (over its first PAD_DF units) and, with the Drive stage in, Volume above
-    // 5 takes the pad below its rest by PAD_STACK dB per unit: stacked, the Drive stage's gain and the Volume pot's would otherwise
-    // multiply (Drive 10 + Volume 10: between-note hiss 5.5 dB under the playing; now about -24, as v0.4.1's -23)
-    static constexpr double PAD_VOL = 7.1, PAD_VT = 7.5, PAD_VSL = -3.44, PAD_DRV = 2.33, PAD_DT = 8.0, PAD_DSL = -3.19, PAD_EASE = 0.5;
+    // (round 8, 2026-11-29) the MCU sets a digital pot from LAUT and ANTRIEB (the Volume pot's and the Drive pot's second gangs, read by
+    // its ADC): the Q2 -> Q3 pad's bottom leg, 1k plus a 100k digital pot, resting at 5.8k (6.8k: the pad as before, so the clean
+    // defaults and the puzzle are untouched at ANTRIEB <= 5). ANTRIEB's term eases in over the first half unit past 5 (quadratic: C1),
+    // rises linearly to the lead at ANTRIEB 8, then eases into a falling slope that offsets most of the Drive pot's own 4 dB per unit.
+    // With the Drive stage in, Volume above 5 takes the pad below its rest by PAD_STACK dB per unit (fading in over ANTRIEB 0..PAD_DF):
+    // stacked, the Drive stage's gain and the Volume pot's would otherwise multiply (Drive 10 + Volume 10: between-note hiss 5.5 dB under
+    // the playing; now about -24, as v0.4.1's -23). (round 8d, Clay's redirect: the crunch reference is the Studio Pre itself, TONEX
+    // 'Full 20s', which the circuit meets at Volume 7.5 / Master 7.5 with the pad at rest (THD within 2 dB at -36..-6 dBFS, compression
+    // within 0.7 dB), so Volume has no pad term of its own any more: round 8's Volume term was for a JTM45 crunch, now withdrawn)
+    static constexpr double PAD_DRV = 2.33, PAD_DT = 8.0, PAD_DSL = -3.19, PAD_EASE = 0.5;
     static constexpr double PAD_STACK = 2.4, PAD_DF = 6.0;
     static double padEase(double x) { return x <= 0 ? 0 : (x < PAD_EASE ? x * x / (2 * PAD_EASE) : x - PAD_EASE / 2); }
     static double padTerm(double k, double rise, double top, double fall) {   // rise dB/unit from 5 to top, then easing into fall dB/unit
@@ -304,7 +304,7 @@ public:
     }
     static double padDb(const Params& q) {
         const double f = std::min(std::max(q.drive / PAD_DF, 0.0), 1.0);
-        return (1 - f) * padTerm(q.volume, PAD_VOL, PAD_VT, PAD_VSL) + padTerm(q.drive, PAD_DRV, PAD_DT, PAD_DSL) - PAD_STACK * f * padEase(q.volume - 5);
+        return padTerm(q.drive, PAD_DRV, PAD_DT, PAD_DSL) - PAD_STACK * f * padEase(q.volume - 5);
     }
     static double padR(const Params& q) {   // the pad's bottom leg (1k + the digital pot): 6.8k at rest
         const double db = padDb(q);
