@@ -117,7 +117,7 @@ def render(kind, repo, knobs, x, fs, dt_us=1.3, timeout=6 * 3600):
         np.savetxt(os.path.join(d, "in.pwl"), np.c_[t, x], fmt="%.9e")
         c = vr.clamp; volume, treble, bass, body, cut, master, clip, glass, sag = (k[a] for a in ("volume", "treble", "bass", "body", "cut", "master", "clip", "glass", "sag"))
         # (mirrors verify_rindu.run's substitutions; keep in step with it)
-        va = c(vr.lawVolume(c(volume / 10, 0, 1)), 0.001, 0.999)
+        va = c(vr.lawVolume(c(volume / 10, 0, 1)), 0.001, 0.999)   # verify_rindu's lawVolume, the repo's copy of Rindu.h's: 2026-11-29, below 0.3 0.06 * 10 ** ((4.6392 u + 0.173 u^2) / 20), u = 10 x - 3
         tt_ = c(np.exp(np.log(0.005) * (1 - vr.law11(vr.TREBLELAW, treble / 10))), 0.001, 0.999)
         rbass = 7.5e3 * np.exp(5.743 * (vr.law11(vr.BASSLAW, bass / 10) - 1)); rbody = np.exp(3.4587 + 4.2709 * c(body / 10, 0, 1) ** 0.4962)
         sclamp = lambda u, kk=0.02: f"(({u})-{kk}*ln(1+exp((({u})-16.5)/{kk}))+{kk}*ln(1+exp((-({u})-16.5)/{kk})))"
@@ -180,6 +180,11 @@ def selftest(verbose=True, knobs=None):
             probs = [p for p, ok in ((".tran", ".tran" in net.lower()), ("input", "pwl" in net.lower() or "filesource" in net.lower()),
                                       ("wrdata", "wrdata" in net.lower())) if not ok]
             left = _re.findall(r"__[A-Z0-9]+__|\{[a-z_]+\}", net)
+            if kind == "rindu":   # (2026-11-29) Rindu's Volume law: continuous in value and slope at 0.3, as Rindu.h's
+                vr = _load(os.path.join(repo, "hardware", "verify", "verify_rindu.py"), "rindu_verify"); e = 1e-4
+                lv = lambda u: np.log10(vr.lawVolume(u)); d1, d0 = (lv(0.3 + 2 * e) - lv(0.3 + e)) / e, (lv(0.3 - e) - lv(0.3 - 2 * e)) / e
+                jump = lv(0.3 + e) - lv(0.3 - e) - e * (d0 + d1)   # what the two one-sided slopes do not explain
+                if abs(jump) > 1e-4 or abs(d1 - d0) > 0.02 * abs(d1): probs.append(f"Volume law not continuous at 0.3 (slopes {d0:.4f} / {d1:.4f} per unit, log10)")
             ok = not probs and not left; detail = f"{len(net.splitlines())} lines" + (f"; missing {', '.join(probs)}" if probs else "") + (f"; unfilled {sorted(set(left))[:5]}" if left else "")
         except Exception as e:
             ok = False; detail = f"{type(e).__name__}: {e}"[:300]

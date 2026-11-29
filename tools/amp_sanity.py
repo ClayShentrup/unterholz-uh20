@@ -57,6 +57,10 @@ Spec fields (all optional unless marked):
                             rise. From the knob at 0 to 10, distortion must rise by "min_distortion_db" (default 2) and
                             compression by "min_compression_db" (default 4), and neither may fall by more than 1 dB from
                             one of the "steps" (default 0, 2.5, 5, 7.5, 10) to the next (a knob that runs backwards midway).
+                            "compression_ref" {"steps", "db", "tol_db" (1.5), "source"} (usually in a context's _limits):
+                            compression must match those reference figures (the netlist's, same measure) within tol_db at
+                            each of its steps, in place of compression's min-rise and no-fall rules (a fuzz that expands
+                            by design); distortion keeps its rules. The row says the limit is reference-derived.
      measure "supply"       (a sag or supply-impedance knob) at each context, the knob at 0, 5 and 10: realistic sag, more
                             breakup when you dig in and some brown-out, never a swell. Soft-picking distortion (a 196 Hz
                             sine at "soft_level", default 0.03, cab off) must rise by "min_soft_distortion_db" (default 3)
@@ -313,8 +317,10 @@ def loud_level(y):
 def t_continuity(amp, R, pool, quick, di):
     print("continuity: every knob in half steps, no sudden level jumps")
     clip = di[:int(9 * SR)]
-    vals = np.arange(0, 10.01, 1.0 if quick else 0.5)
     for k in amp.s["knobs"]:
+        # (2026-11-29, Hanwell's builder) gain knobs always in half steps: jump_gain_db is a half-step limit, and whole steps
+        # in the quick tier read a steep taper's 1 -> 2 as one 8 dB jump (two half steps of 4.6 and 3.6 dB, both within it)
+        vals = np.arange(0, 10.01, 0.5 if (k in amp.s["gain_knobs"] or not quick) else 1.0)
         lv = list(pool.map(lambda v: loud_level(amp.render(clip, {k: float(v)})), vals))
         j = np.abs(np.diff(lv))
         if k in amp.s["gain_knobs"]: j[vals[:-1] < 1.0] = 0     # volume-type pots are steep near 0 by design
@@ -459,14 +465,26 @@ def t_range(amp, R, pool, quick, di):
         meas = sp.get("measure", "saturation"); ctxs = sp.get("contexts", [{}])
         if meas == "saturation":
             steps = sp.get("steps", [0, 2.5, 5, 7.5, 10]); f = 196; lvl = sp.get("level", 0.1); soft = sp.get("soft", 0.01)
-            jobs = [(i, v, a) for i in range(len(ctxs)) for v in steps for a in sorted({lvl, soft, 10 * soft})]
+            # (2026-11-29, Rindu: Drive at Fuzz 10) compression_ref {"steps", "db", "tol_db" (default 1.5), "source"}: compression
+            # judged against reference figures (the netlist's, measured the same way) at the reference's own steps, in place of
+            # the min-rise and no-fall rules; distortion keeps both. For a knob whose circuit expands by design (a starved,
+            # gated fuzz: soft notes sputter down while hard ones saturate, so compression is negative and deepens with Drive).
+            cref = sp.get("compression_ref"); csteps = list(cref.get("steps", [])) if cref else steps
+            jobs = [(i, v, a) for i in range(len(ctxs)) for v in sorted(set(steps) | set(csteps)) for a in sorted({lvl, soft, 10 * soft})]
             res = dict(pool.map(lambda j: ((j[0], j[1], j[2]), amp.render(sine(f, j[2]), dict(ctxs[j[0]], **{knob: j[1]}), cab=False)), jobs))
             for i, c in enumerate(ctxs):
                 dist = [harmonic_shares(res[(i, v, lvl)], f)[0] for v in steps]
-                comp = [20 - (fund_db(res[(i, v, 10 * soft)], f) - fund_db(res[(i, v, soft)], f)) for v in steps]
+                comp = [20 - (fund_db(res[(i, v, 10 * soft)], f) - fund_db(res[(i, v, soft)], f)) for v in csteps] if csteps else [0.0]
                 dd, dc = dist[-1] - dist[0], comp[-1] - comp[0]
-                back = [f"{nm} falls {a - b:.1f} dB from {knob} {steps[k]} to {steps[k + 1]}" for nm, xs in (("distortion", dist), ("compression", comp))
-                        for k, (a, b) in enumerate(zip(xs, xs[1:])) if b < a - 1.0]
+                back = [f"{nm} falls {a - b:.1f} dB from {knob} {st[k]} to {st[k + 1]}" for nm, xs, st in (("distortion", dist, steps), ("compression", comp, csteps))
+                        for k, (a, b) in enumerate(zip(xs, xs[1:])) if b < a - 1.0 and not (cref and nm == "compression")]
+                cmiss = []
+                if cref:
+                    cdb = cref.get("db"); ctol = cref.get("tol_db", 1.5)
+                    if not csteps or not isinstance(cdb, list) or len(cdb) != len(csteps) or any(not isinstance(x, (int, float)) for x in cdb):
+                        cmiss.append(f"compression_ref needs equal-length numeric steps and db (got steps {csteps}, db {cdb})")
+                    else:
+                        cmiss += [f"compression {x:.1f} dB at {knob} {v:g}, reference {t:g} +/- {ctol:g}" for v, x, t in zip(csteps, comp, cdb) if abs(x - t) > ctol]
                 # (round 2, Hanwell 6 / UH-20 6) the THD rise is at least min_distortion_db (now 3 by default), no 0.5 step takes
                 # more than max_step_share of it (default 0.3: a knob that does its work in one place), and, where the spec asks
                 # (max_level_change_db), the guitar DI's loudness stays within that across the travel (a level-held clipper)
@@ -480,10 +498,16 @@ def t_range(amp, R, pool, quick, di):
                 if "max_level_change_db" in sp:
                     lv = list(pool.map(lambda v: loud_level(amp.render(di[:int(9 * SR)], dict(c, **{knob: v}))), steps)); dlv = max(abs(x - lv[0]) for x in lv)
                     if dlv > sp["max_level_change_db"]: extra.append(f"loudness moves {dlv:.1f} dB across the travel (max {sp['max_level_change_db']})")
-                ok = dd >= sp.get("min_distortion_db", 3.0) and dc >= sp.get("min_compression_db", 4.0) and not back and not extra
+                if cref:
+                    ok = dd >= sp.get("min_distortion_db", 3.0) and not back and not extra and not cmiss
+                    ctxt = (f"compression {' / '.join(f'{x:.1f}' for x in comp)} dB at {knob} {'/'.join(f'{v:g}' for v in csteps)}, against the "
+                            f"reference-derived limit {' / '.join(f'{t:g}' if isinstance(t, (int, float)) else str(t) for t in (cref.get('db') or []))} +/- {cref.get('tol_db', 1.5):g} dB"
+                            + (f" ({cref['source']})" if cref.get("source") else "") + " (compression_ref: in place of the min-rise and no-fall rules)")
+                else:
+                    ok = dd >= sp.get("min_distortion_db", 3.0) and dc >= sp.get("min_compression_db", 4.0) and not back and not extra
+                    ctxt = f"compression {comp[0]:.1f} -> {comp[-1]:.1f} dB ({dc:+.1f}, min {sp.get('min_compression_db', 4.0):+.0f})"
                 R.check("range", f"{knob} ({ctxname(c)})", ok, f"distortion {dist[0]:.1f} -> {dist[-1]:.1f} dB re fundamental ({dd:+.1f}, min "
-                        f"{sp.get('min_distortion_db', 3.0):+.0f}), compression {comp[0]:.1f} -> {comp[-1]:.1f} dB ({dc:+.1f}, min "
-                        f"{sp.get('min_compression_db', 4.0):+.0f})" + ("; " + "; ".join(back + extra) if back or extra else ""))
+                        f"{sp.get('min_distortion_db', 3.0):+.0f}), " + ctxt + ("; " + "; ".join(cmiss + back + extra) if cmiss or back or extra else ""))
         elif meas == "supply":
             ch = held_chord(); sl = sp.get("soft_level", 0.03); steps = sp.get("steps", [0, 5, 10])
             jobs = [(i, v, w) for i in range(len(ctxs)) for v in steps for w in ("di", "chord", "soft")]
@@ -820,6 +844,28 @@ def blocking_dips(y, x, loud):
     runs = np.diff(np.flatnonzero(np.diff(np.concatenate([[0], bad.astype(int), [0]]))))[::2] if bad.any() else [0]
     return max(runs) * FL / SR * 1000
 
+LIMITS.update({"fuzz_silent_margin_db": 6.0})
+_LAWS = {}
+def level_laws(amp, x, fx_off):
+    """(cached per amp) each level knob's small-signal law: the fuzz signal's playing level at base with that knob at 0, 0.25, 0.5,
+    1, 1.5, 2, 3, 4, 6, 8, 10, relative to base (dB)"""
+    key = id(amp)
+    if key in _LAWS: return _LAWS[key]
+    ks = amp.s.get("level_knobs", amp.s.get("cliff_lu_exempt", [])); grid = [0, 0.25, 0.5, 1, 1.5, 2, 3, 4, 6, 8, 10]; n_play = int(4 * SR)
+    lv = lambda kn: db(np.mean(amp.render(x, dict(fx_off, **kn))[:n_play] ** 2))
+    ref = lv({}); laws = {k: (grid, [lv({k: v}) - ref for v in grid]) for k in ks if k in amp.s["knobs"]}
+    _LAWS[key] = laws; return laws
+
+def predicted_level(amp, kn, x, fx_off, ch=0):
+    """the setting's playing level as its level knobs predict it: rendered with them at base, plus each one's law at its value"""
+    laws = level_laws(amp, x, fx_off)
+    if not laws: return None
+    n_play = int(4 * SR); kb = dict(kn); base = {**amp.s.get("fixed", {}), **amp.s["base"]}
+    for k in laws: kb[k] = base.get(k, 5)
+    y = amp.render(x, kb, keep_channels=True); ref = db(np.mean(y[:n_play, min(ch, y.shape[1] - 1)] ** 2))
+    return ref + sum(float(np.interp(kn.get(k, base.get(k, 5)), g, l)) - float(np.interp(base.get(k, 5), g, l)) for k, (g, l) in laws.items())
+
+
 def fuzz_one(amp, kn, x, fx_off):
     """every per-setting check on one random setting; returns a list of problems"""
     bad = []; y = amp.render(x, kn, keep_channels=True); n_play = int(4 * SR)
@@ -830,7 +876,13 @@ def fuzz_one(amp, kn, x, fx_off):
         yc = y[:, c]; play, tail = yc[:n_play], yc[n_play:]
         rp = db(np.mean(play ** 2)); dc = 20 * np.log10(abs(yc.mean()) + 1e-12)
         if dc > LIMITS["fuzz_dc_dbfs"] and rp > -60: bad.append(f"ch{c + 1} DC {dc:.0f} dBFS")
-        if rp < LIMITS["fuzz_silent_dbfs"] and not mutes: bad.append(f"ch{c + 1} silent while playing ({rp:.0f} dBFS)")
+        if rp < LIMITS["fuzz_silent_dbfs"] and not mutes:
+            # (2026-11-29) not a fault when the level knobs (level_knobs, else cliff_lu_exempt) near their minimum predict it: the
+            # same setting with them at base, less each one's measured small-signal law from base to its value (level_laws),
+            # under the floor + fuzz_silent_margin_db. An amp the level knobs say should be heard, yet silent, is the bug
+            pred = predicted_level(amp, kn, x, fx_off, c)
+            if pred is None or pred >= LIMITS["fuzz_silent_dbfs"] + LIMITS["fuzz_silent_margin_db"]:
+                bad.append(f"ch{c + 1} silent while playing ({rp:.0f} dBFS" + (f"; the level knobs predict {pred:.0f}" if pred is not None else "") + ")")
         t1, tN = db(np.mean(tail[:SR] ** 2)), db(np.mean(tail[-SR:] ** 2))
         pk_play = 20 * np.log10(np.abs(play).max() + 1e-12); pk_tail = 20 * np.log10(np.abs(tail).max() + 1e-12)
         if tN > -70 and tN > t1 + LIMITS["fuzz_tail_grow_db"]: bad.append(f"ch{c + 1} tail grows {t1:.0f} -> {tN:.0f} dBFS (runaway)")
@@ -1174,8 +1226,9 @@ def t_cliffs(amp, R, pool, quick, di):
     loudness and drive) are judged on THD along their small-signal gain instead: per unit, the THD change over that unit's
     small-signal gain change (196 Hz at 0.003, cab off) at most knee_db dB per dB (the knee check, along the knob; a power
     knee rises 2-4 dB per dB, so a per-unit THD cap would ask for a nearly dead knob there), and the small-signal gain change per
-    unit within cliff_ratio times its median (a taper's kink still fails). They skip the absolute LU-per-unit limit and keep the
-    relative rule on loudness and shape; tone knobs and Clip keep every rule."""
+    unit within cliff_ratio times its median (a taper's kink still fails). They skip the absolute LU-per-unit limit and (2026-11-29)
+    the relative loudness rule too (a saturated context flattens loudness by physics, so its median is near zero), and keep the
+    shape rules; tone knobs and Clip keep every rule.""" 
     print("cliffs: every knob in half steps, no sudden jump in level, distortion or tone anywhere in its travel")
     clip = di[:int(9 * SR)]; vals = np.arange(0, 10.01, 1.0 if quick else 0.5); per = 1 if quick else 2
     ks = [k for k in amp.s["knobs"]]
@@ -1206,7 +1259,10 @@ def t_cliffs(amp, R, pool, quick, di):
                 if not live.any(): continue
                 med = float(np.median(d[live])); i = int(np.argmax(np.where(live, d, -1))); a, b = vals[i], vals[i + per]
                 # a gain or level knob (cliff_lu_exempt) is judged on THD along its gain (above), not per unit
-                rel = not (exempt and nm == "THD")
+                # (2026-11-29, Hanwell) nor on loudness relative to its own median: in a saturated context (lead at Master 9.5) the
+                # power stage flattens the loudness by physics, the median per-unit LU change is near zero and an ordinary 1 -> 2
+                # step reads 18-20x it; the small-signal gain rule above catches a taper's kink there
+                rel = not (exempt and nm in ("THD", "loudness"))
                 if rel and d[i] > LIMITS["cliff_ratio"] * med and d[i] > floor: bad.append(f"{nm} jumps {d[i]:.1f} from {a:g} to {b:g} ({d[i] / max(med, 1e-9):.1f}x its median {med:.1f})")
                 elif hard is not None and d[i] > hard: bad.append(f"{nm} moves {d[i]:.1f} from {a:g} to {b:g} (limit {hard})")
             if hs > LIMITS["tone_half_step_db"]: bad.append(f"shape moves {hs:.1f} dB in one half step (limit {LIMITS['tone_half_step_db']})")
@@ -1365,7 +1421,9 @@ def t_default_shape(amp, R, pool, quick, di):
 
 def t_dynamics(amp, R, pool, quick):
     """(Hanwell review 7) picking dynamics: at every preset and at each dynamics_contexts setting, a 15.6 dB pick difference
-    (196 Hz at 0.03 and 0.18) must come out at least dynamics_min_db apart"""
+    (196 Hz at 0.03 and 0.18) must come out at least dynamics_min_db apart (6 dB), or, where the spec's dynamics_min names the
+    context, at least that reference-derived floor (measured from the amp's netlist in ngspice there); dynamics_exempt (lead
+    presets) is unchanged"""
     cs = [(c.get("name", str(c["knobs"])), c["knobs"]) for c in amp.s.get("dynamics_contexts", [])] + [(p["name"], p["knobs"]) for p in amp.s.get("presets", [])]
     if not cs: return
     print("dynamics: a harder pick comes out louder")
@@ -1379,7 +1437,10 @@ def t_dynamics(amp, R, pool, quick):
         if n in ex:
             R.check("dynamics", n + " (exempt: clean-up)", cu[n] >= LIMITS["touch_db"], f"distortion falls {cu[n]:.1f} dB from hard to soft (min {LIMITS['touch_db']}); {d:.1f} dB out for 15.6 dB in")
             continue
-        R.check("dynamics", n, d >= LIMITS["dynamics_min_db"], f"{d:.1f} dB out for 15.6 dB in (min {LIMITS['dynamics_min_db']})")
+        # (2026-11-29) spec dynamics_min {context or preset name: dB}: a reference-derived floor (the amp's netlist in ngspice at
+        # that context, e.g. a Sag brown-out that compresses by design) overriding dynamics_min_db there only; say how in the spec
+        mn = float(amp.s.get("dynamics_min", {}).get(n, LIMITS["dynamics_min_db"]))
+        R.check("dynamics", n, d >= mn, f"{d:.1f} dB out for 15.6 dB in (min {mn:g}" + (", the netlist-derived floor for this context" if n in amp.s.get("dynamics_min", {}) else "") + ")")
 
 def t_knee(amp, R, pool, quick):
     """(Hanwell review 8) breakup knee: from -30 to -10 dBFS input in 1 dB steps, THD may rise at most knee_db per 1 dB, at each
@@ -2458,6 +2519,121 @@ def t_speaker_dc(amp, R, pool, quick):
             + "; ".join(f"{n}: {b[0]}" for n, b in fade_bad[:6])) if fade_bad else "all within the limits with the 10 ms stop too", warn_only=True)
 
 TESTS["speaker_dc"] = t_speaker_dc
+
+
+# ---------------------------------------------------------------- brief (2026-11-29): does the amp do what its brief says
+def stepped_thd(amp, kn, db_in, f0=220.0, harmonics=(2, 5), cab=True):
+    """THD (%) of a 220 Hz sine at db_in dBFS, 1 s from a fresh render, harmonics harmonics[0]..harmonics[1] over the fundamental
+    on the last 0.5 s (exact bins), cab on or off (default H2-H5 with the cab on: the measure Hanwell's --probe and capture-fit
+    scripts apply to its TONEX waypoint renders; the UH-20's references were measured H2-H15 with the cab off: spec
+    gain_map_measure)"""
+    t = np.arange(SR) / SR; y = amp.render(10 ** (db_in / 20) * np.sin(2 * np.pi * f0 * t), kn, cab=cab)
+    s = y[SR // 2:]; tt = t[SR // 2:]
+    h = {k: 2 * np.hypot(np.mean(s * np.cos(2 * np.pi * f0 * k * tt)), np.mean(s * np.sin(2 * np.pi * f0 * k * tt))) for k in [1] + list(range(harmonics[0], harmonics[1] + 1)) if f0 * k < SR / 2}
+    return 100 * float(np.sqrt(sum(v * v for k, v in h.items() if k > 1)) / max(h[1], 1e-15))
+
+def _pct_db(p): return 20 * np.log10(max(p, 1e-9) / 100)
+
+def t_brief(amp, R, pool, quick):
+    """(2026-11-29: Clay heard Hanwell's Gain top out "pretty modest" at 9, where its brief says Rectifier / Soundgarden; every
+    check passed because nothing encoded the brief) the brief, measured. Spec gain_map, either
+      {"points": [...], "tol_db" (default 3), "monotone": {...}}   or a plain list of points (the UH-20's form),
+    and spec gain_map_measure {"harmonics": [lo, hi] (default [2, 5]), "cab": true | false (default true)}: each map judged the way
+    its references were measured (Hanwell: H2-H5 with the cab on, as its waypoint renders; UH-20: H2-H15 with the cab off).
+    A point: {"name", "knobs" (on base; Clip as given, usually 0), "reference" or "ref", and one of
+      "thd36" / "thd18": [lo, hi] %  (a single figure [x, x]; "clean" [0, x]), widened by tol_db each way
+      "thd_db": {"-36": dB, "-18": dB} re the fundamental, within the point's tol_db (or the map's)
+      "thd_max_db": {"-36": dB, "-18": dB}: at most this;  "thd_min_db": the same, at least this
+      "mode": "at_least", "of": <another point's name>: at each level at least that point's measured figure, less at_least_tol_db (the point's
+              or the map's, default 0 dB; Hanwell 3), e.g.
+              Hanwell's Master 8 points against its Master 4 ones (Master drives the power section: the same targets there would
+              forbid what Master does; approved 2026-11-29)}: FAIL on a miss.
+    Monotone: along the knob at each context, THD at -36 dBFS may not fall by more than max_dip_db from one value to the next
+    where either is over min_thd_pct (0.5 %) (the map rises with gain at every Master): FAIL."""
+    gm = amp.s.get("gain_map")
+    if not gm:
+        R.check("brief", "gain map", False, "[not covered] no gain_map in the spec: the amp's gain range is not checked against its brief", warn_only=True); return
+    if isinstance(gm, list): gm = {"points": gm}
+    ms = amp.s.get("gain_map_measure", {}); hr = tuple(ms.get("harmonics", (2, 5))); cab = ms.get("cab", True)
+    meas = f"H{hr[0]}-H{hr[1]}, cab {'on' if cab else 'off'}"
+    print(f"brief: the gain map against the brief's targets (THD at -36 and -18 dBFS, stepped sines, {meas})")
+    tol0 = gm.get("tol_db", 3.0); pts = gm.get("points", [])
+    jobs = [(i, d) for i in range(len(pts)) for d in (-36, -18)]
+    res = dict(pool.map(lambda j: (j, stepped_thd(amp, pts[j[0]].get("knobs", {}), j[1], harmonics=hr, cab=cab)), jobs))
+    byname = {p["name"]: i for i, p in enumerate(pts)}
+    for i, p in enumerate(pts):
+        bad = []; got = {d: res[(i, d)] for d in (-36, -18)}; tol = p.get("tol_db", tol0)
+        # (2026-11-29) a point with no target form the check knows is a FAIL, never a silent pass (the UH-20's thd_min_db
+        # point passed unjudged until this)
+        forms = ("thd36", "thd18", "thd_db", "thd_max_db", "thd_min_db")
+        if not any(k in p for k in forms) and p.get("mode") != "at_least":
+            bad.append(f"no target form the check knows (one of {', '.join(forms)} or mode at_least; got keys {sorted(k for k in p if k not in ('name', 'knobs'))})")
+        for d in (-36, -18):
+            g, gdb = got[d], _pct_db(got[d]); key = "thd36" if d == -36 else "thd18"
+            if key in p:
+                lo, hi = p[key]
+                if not (lo / 10 ** (tol / 20) <= g <= hi * 10 ** (tol / 20)): bad.append(f"{g:.1f}% at {d} dBFS, target {lo:g}-{hi:g}% (+/-{tol:g} dB)")
+            if str(d) in p.get("thd_db", {}):
+                t = p["thd_db"][str(d)]
+                if abs(gdb - t) > tol: bad.append(f"{gdb:.1f} dB at {d} dBFS, target {t:g} +/- {tol:g} dB")
+            if str(d) in p.get("thd_max_db", {}):
+                t = p["thd_max_db"][str(d)]
+                if gdb > t: bad.append(f"{gdb:.1f} dB at {d} dBFS, at most {t:g} dB")
+            if str(d) in p.get("thd_min_db", {}):
+                t = p["thd_min_db"][str(d)]
+                if gdb < t: bad.append(f"{gdb:.1f} dB at {d} dBFS, at least {t:g} dB")
+            if p.get("mode") == "at_least":
+                j = byname.get(p.get("of"))
+                if j is None: bad.append(f"no point named {p.get('of')!r} to be at least"); break
+                r_ = res[(j, d)]
+                # (only where the reference is over at_least_floor_pct, 1 %: under it a clean point's THD is bias and noise, and
+                # what Master does to it means nothing for the brief)
+                # at_least_tol_db (the point's, else the map's; default 0): how far under the reference's figure the point may sit
+                # (2026-11-29: Hanwell uses 3; its power section stays nearly linear through Master 8 and its H2 partly cancels the
+                # preamp's, so THD dips about 2 dB as Master rises: circuit behaviour, not lost distortion)
+                alt = p.get("at_least_tol_db", gm.get("at_least_tol_db", 0.0))
+                if r_ > gm.get("at_least_floor_pct", 1.0) and _pct_db(g) < _pct_db(r_) - alt:
+                    bad.append(f"{g:.1f}% at {d} dBFS ({_pct_db(g) - _pct_db(r_):+.1f} dB), under the {r_:.1f}% of {p['of']} less {alt:g} dB")
+        R.check("brief", p["name"], not bad, ("; ".join(bad) + " | " if bad else "") + f"THD {got[-36]:.1f}% / {got[-18]:.1f}% ({_pct_db(got[-36]):.1f} / {_pct_db(got[-18]):.1f} dB) at -36 / -18 dBFS, {meas} ("
+                + (", ".join(f"{k} {v}" for k, v in p.get("knobs", {}).items()) or "base") + f"); reference: {p.get('reference', p.get('ref', '?'))}")
+    mo = gm.get("monotone")
+    if mo:
+        vals = mo["values"]; k = mo["knob"]; ctxs = mo.get("contexts", [{}])
+        mres = dict(pool.map(lambda j: (j, stepped_thd(amp, dict(ctxs[j[0]], **{k: j[1]}), -36, harmonics=hr, cab=cab)), [(ci, v) for ci in range(len(ctxs)) for v in vals]))
+        for ci, c in enumerate(ctxs):
+            # dips judged only where the higher of the two is over min_thd_pct (0.5 %: at clean settings THD is a few hundredths of
+            # a percent, the amp's bias asymmetry, and its ratios mean nothing)
+            th = [mres[(ci, v)] for v in vals]; fl = mo.get("min_thd_pct", 0.5)
+            dips = [(vals[i], vals[i + 1], 20 * np.log10(th[i] / max(th[i + 1], 1e-9)) if max(th[i], th[i + 1]) > fl else 0.0) for i in range(len(vals) - 1)]
+            worst = max(dips, key=lambda t: t[2]); nm = ", ".join(f"{a_} {b}" for a_, b in c.items()) or "base"
+            R.check("brief", f"{k} rises ({nm})", worst[2] <= mo.get("max_dip_db", 0.5), f"THD at -36 dBFS along {k} {'/'.join(f'{v:g}' for v in vals)}: " + " / ".join(f"{x:.1f}" for x in th)
+                    + f" %; worst step {k} {worst[0]:g} -> {worst[1]:g} {-worst[2]:+.1f} dB (a fall over {mo.get('max_dip_db', 0.5)} dB fails)")
+
+def t_capture_fit(amp, R, pool, quick):
+    """(2026-11-29) a capture fit may not hide a shifted gain map: the knob settings each fit landed on (spec capture_fits: {"glob":
+    files of fit results, JSON with "tag" and the fitted knobs, relative to the working directory; "ranges": {tag: {knob: [lo,
+    hi], "reference": text}}}) must lie inside the brief's range for that reference: FAIL; a fit whose tag has no range is a
+    WARN (say in the spec where that capture sits on the brief). No files: WARN [not covered] (fit results are often kept out of
+    the repo)."""
+    cf = amp.s.get("capture_fits")
+    if not cf: return
+    import glob as _g
+    files = sorted(_g.glob(os.path.expanduser(cf["glob"])))
+    if not files:
+        R.check("capture_fit", "fits", False, f"[not covered] no fit results at {cf['glob']}", warn_only=True); return
+    print(f"capture_fit: {len(files)} capture fits against the brief's knob ranges")
+    for f in files:
+        try: d = json.load(open(f))
+        except Exception as e: R.check("capture_fit", os.path.basename(f), False, f"unreadable: {e}"); continue
+        tag = d.get("tag", os.path.basename(f)); rg = cf.get("ranges", {}).get(tag)
+        got = {k: v for k, v in d.items() if isinstance(v, (int, float)) and k in amp.s["knobs"]}
+        if not rg:
+            R.check("capture_fit", f"{os.path.basename(f)} ({tag})", False, f"landed on {got}; no brief range for {tag} in capture_fits.ranges", warn_only=True); continue
+        bad = [f"{k} {got[k]:g} outside {lo:g}-{hi:g}" for k, (lo, hi) in ((k, v) for k, v in rg.items() if k != "reference") if k in got and not lo <= got[k] <= hi]
+        R.check("capture_fit", f"{os.path.basename(f)} ({tag})", not bad, ("; ".join(bad) + " | " if bad else "") + f"landed on {', '.join(f'{k} {v:g}' for k, v in got.items())}; brief range " + ", ".join(f"{k} {v[0]:g}-{v[1]:g}" for k, v in rg.items() if k != "reference") + f" ({rg.get('reference', '')})")
+
+TESTS["brief"] = t_brief
+TESTS["capture_fit"] = t_capture_fit
 
 
 def main():

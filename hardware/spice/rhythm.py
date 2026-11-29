@@ -169,19 +169,22 @@ BREF b1c 0 V=V(cl)*{(G / c["g0"]) ** (c["mkb"] + c["mkh"] * max(0.0, math.log(c[
 RREF b1 vrf 1Meg
 CREF vrf 0 10u
 BVR vref 0 V=V(vrf)"""
-PAD_VOL, PAD_VT, PAD_VSL, PAD_DRV, PAD_DT, PAD_DSL, PAD_EASE = 10.3, 7.0, -3.85, 2.33, 8.0, -3.19, 0.5
+PAD_VOL, PAD_VT, PAD_VSL, PAD_DRV, PAD_DT, PAD_DSL, PAD_EASE = 7.1, 7.5, -3.44, 2.33, 8.0, -3.19, 0.5
+PAD_STACK, PAD_DF = 2.4, 6.0
 def pad_ease(x): return 0.0 if x <= 0 else (x * x / (2 * PAD_EASE) if x < PAD_EASE else x - PAD_EASE / 2)
 def pad_term(k, rise, top, fall):
     t = rise * pad_ease(k - 5)
     if k > top: t -= (rise - fall) * pad_ease(k - top)
     return t
-def pad_b(volume, drive):
-    """(round 8) the Q2 -> Q3 pad's digital pot (the Volume and Drive pots' second gangs, set by the MCU), as the engine's padB: 0 at
-    Volume <= 5 and Drive <= 5; each knob's term eases in over half a unit past 5, rises to its target (Volume 7, Drive 8), then eases
-    into a falling slope; the larger term sets the pot, up to 100k"""
-    db = max(pad_term(volume, PAD_VOL, PAD_VT, PAD_VSL), pad_term(drive, PAD_DRV, PAD_DT, PAD_DSL))
-    if db <= 0: return 0.0
-    r = min(6.8 / 106.8 * 10 ** (db / 20), 106.8 / 206.8); return min(100e3, (106.8e3 * r - 6.8e3) / (1 - r))
+def pad_r(volume, drive):
+    """(round 8c) the Q2 -> Q3 pad's bottom leg, 1k + a 100k digital pot the MCU sets from the Volume and Drive pots' second gangs, as the
+    engine's padR: 6.8k at rest (Volume <= 5 and Drive <= 5); each knob's term eases in past 5, rises to its reference point (Volume 7.5,
+    Drive 8), then eases into a falling slope; the Volume term fades as Drive comes in (over 0..PAD_DF) and, stacked, Volume above 5
+    takes the pad below its rest by PAD_STACK dB per unit"""
+    f = min(max(drive / PAD_DF, 0.0), 1.0)
+    db = (1 - f) * pad_term(volume, PAD_VOL, PAD_VT, PAD_VSL) + pad_term(drive, PAD_DRV, PAD_DT, PAD_DSL) - PAD_STACK * f * pad_ease(volume - 5)
+    if db == 0: return 6800.0
+    r = 6.8 / 106.8 * 10 ** (db / 20); return min(max(100e3 * r / (1 - r), 1e3), 101e3)
 def drive_stage(dv, kn):
     d = {k: kn.get(k, v) for k, v in DRIVE.items()}; J, JM, LIB = jm(kn)
     dw = min(max(kn.get("drive", 0) / 10 / 0.3, 0), 1)   # the blend gang: a linear pot used as a pan over the first 30%
@@ -259,7 +262,7 @@ RS2 s2 0 2.2k
 CS2 s2 0 22u
 C3 d2 a3 22n
 R3 a3 g3 100k
-R3B g3 0 {6800 + pad_b(kn.get('volume', 5), kn.get('drive', 0)):.6g}
+R3B g3 0 {pad_r(kn.get('volume', 5), kn.get('drive', 0)):.6g}
 * Q3: 47k / 2.2k || 22u -> 100n -> 47k -> Master 1M log -> 0.1u -> LTP gate (1M)
 {J}3 d3 g3 s3 {JM}
 RD3 dd d3 47k

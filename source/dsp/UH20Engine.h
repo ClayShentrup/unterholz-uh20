@@ -285,27 +285,34 @@ public:
     jk::LongTailPair ltp;
     jk::Network<10> rN1;  // Q1 drain -> 4.7k -> A -> Mark III stack -> Volume (bright) -> 22n -> Q2 gate (1M); A -> 0.47u -> LEDs
     jk::Network<3> rN2;
-    // (round 8, Clay's ruling 2026-11-29: Volume about 7 = JTM45 crunch, ANTRIEB about 8 = a singing lead, the defaults unchanged) the
-    // Q2 -> Q3 pad's bottom leg is 6.8k plus a 100k digital pot the MCU sets from LAUT and ANTRIEB (the Volume pot's and the Drive pot's
-    // second gangs): 0 at Volume <= 5 and ANTRIEB <= 5 (the pad as before: the clean defaults and the puzzle untouched), above that the pad
-    // opens by PAD_VOL dB per Volume unit plus PAD_DRV dB per ANTRIEB unit, up to the pot's 100k (+19.5 dB)
-    // each term eases in over the first half unit past 5 (quadratic: C1 at 5, no slope step for a player moving the knob from 5) and
-    // rises linearly to its target (Volume 7: the crunch; ANTRIEB 8: the lead); past that it eases (over half a unit) into a falling
-    // slope that offsets most of the main pots' own 4 dB per unit, so the top of each knob adds only a few dB (the touch and the
-    // between-note noise kept: beyond that a JFET amp turns to fuzz); the larger of the two terms sets the pot
-    static constexpr double PAD_VOL = 10.3, PAD_VT = 7.0, PAD_VSL = -3.85, PAD_DRV = 2.33, PAD_DT = 8.0, PAD_DSL = -3.19, PAD_EASE = 0.5;
+    // (round 8, Clay's ruling 2026-11-29: a crunch at Volume about 7, a singing lead at ANTRIEB about 8, headroom above, the defaults
+    // unchanged; the gain staging was first set against JTM45 captures, a reference since withdrawn: see DESIGN.md round 8) the MCU sets a digital pot from LAUT and ANTRIEB (the Volume pot's and the Drive pot's second gangs, read by its ADC): the Q2 -> Q3
+    // pad's bottom leg, 1k plus a 100k digital pot, resting at 5.8k (6.8k: the pad as before, so the clean defaults and
+    // the puzzle are untouched at Volume <= 5 and ANTRIEB <= 5). Above 5 each knob's term eases in over the first half unit (quadratic:
+    // C1 at 5) and rises linearly to its point (round 8c: the crunch at Volume 7.5, the coordinator's ruling spreading round 8's
+    // Volume 5 -> 7 over 5 -> 7.5, so no unit jumps; the lead at ANTRIEB 8), then eases into a falling slope that offsets most of the
+    // main pots' own 4 dB per unit (Volume 7.5 -> 10 adds about 4 dB). The Volume term fades out as ANTRIEB comes in (over its first PAD_DF units) and, with the Drive stage in, Volume above
+    // 5 takes the pad below its rest by PAD_STACK dB per unit: stacked, the Drive stage's gain and the Volume pot's would otherwise
+    // multiply (Drive 10 + Volume 10: between-note hiss 5.5 dB under the playing; now about -24, as v0.4.1's -23)
+    static constexpr double PAD_VOL = 7.1, PAD_VT = 7.5, PAD_VSL = -3.44, PAD_DRV = 2.33, PAD_DT = 8.0, PAD_DSL = -3.19, PAD_EASE = 0.5;
+    static constexpr double PAD_STACK = 2.4, PAD_DF = 6.0;
     static double padEase(double x) { return x <= 0 ? 0 : (x < PAD_EASE ? x * x / (2 * PAD_EASE) : x - PAD_EASE / 2); }
     static double padTerm(double k, double rise, double top, double fall) {   // rise dB/unit from 5 to top, then easing into fall dB/unit
         double t = rise * padEase(k - 5);
         if (k > top) t -= (rise - fall) * padEase(k - top);
         return t;
     }
-    static double padB(const Params& q) {
-        const double db = std::max(padTerm(q.volume, PAD_VOL, PAD_VT, PAD_VSL), padTerm(q.drive, PAD_DRV, PAD_DT, PAD_DSL));
-        if (db <= 0) return 0;
-        const double r = std::min(6.8 / 106.8 * std::pow(10.0, db / 20), 106.8 / 206.8);
-        return std::min(100e3, (106.8e3 * r - 6.8e3) / (1 - r));
-    }   // Q2 drain -> 22n -> 100k -> Q3 gate (6.8k)
+    static double padDb(const Params& q) {
+        const double f = std::min(std::max(q.drive / PAD_DF, 0.0), 1.0);
+        return (1 - f) * padTerm(q.volume, PAD_VOL, PAD_VT, PAD_VSL) + padTerm(q.drive, PAD_DRV, PAD_DT, PAD_DSL) - PAD_STACK * f * padEase(q.volume - 5);
+    }
+    static double padR(const Params& q) {   // the pad's bottom leg (1k + the digital pot): 6.8k at rest
+        const double db = padDb(q);
+        if (db == 0) return 6800;
+        const double r = 6.8 / 106.8 * std::pow(10.0, db / 20);
+        return std::min(std::max(100e3 * r / (1 - r), 1e3), 101e3);
+    }
+    // Q2 drain -> 22n -> 100k -> Q3 gate (padR)
     jk::Network<5> rN3;   // Q3 follower -> 4.7k -> 1u -> 4.7k -> Master (100k, the level law) -> 1u -> LTP gate (100k)
     // DRIVE stage parts (v0.3.1): coupling cap, the resistors above and below the 100k pot, gate stopper, drain resistor and the
     // capacitor across it, source resistor and its (partial) bypass
@@ -637,7 +644,7 @@ public:
             n.out = 8; n.build(fs);
         }
         q2.Vdd = VPRE; q2.Rd = 47e3; q2.src.clear(); q2.src.R(0, -1, 2200); q2.src.C(0, -1, 22e-6); q2.build(fs);
-        { auto& n = rN2; n.clear(); n.rs = 1; n.inj = 2; n.C(0, 1, 22e-9); n.R(1, 2, 100e3); n.R(2, -1, 6800 + padB(p)); n.out = 2; n.build(fs); }
+        { auto& n = rN2; n.clear(); n.rs = 1; n.inj = 2; n.C(0, 1, 22e-9); n.R(1, 2, 100e3); n.R(2, -1, padR(p)); n.out = 2; n.build(fs); }
         q3.Vdd = VPRE; q3.Rd = 47e3; q3.src.clear(); q3.src.R(0, -1, 2200); q3.src.C(0, -1, 22e-6); q3.build(fs);
         // ---- CLIP (v0.5)
         con = p.clip >= 0.05;
