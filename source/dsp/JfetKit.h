@@ -149,13 +149,23 @@ struct Network {
 constexpr double VT = 0.025852;   // kT/q at 27 C
 
 // JK_LEVEL1=1: the vendor card's level-1 channel (Shichman-Hodges, v0.1-v0.4.1) with its closed forms, for A/B. Default: the
-// smooth-cutoff J201 (Rootstock's ParkerSkellern, card j201::kSmooth = ngspice NJF level 2 in hardware/spice/j201_ps.lib): level
+// smooth-cutoff J201 (Rootstock's ParkerSkellern = ngspice NJF level 2 in hardware/spice/j201_ps.lib, card below): level
 // 1's Beta, Vto and Lambda, so it is level 1 to 0.11% from a quarter of IDSS up, but with no curvature jump at Vto (it conducts on
 // below threshold at 60 mV/decade, as a real JFET does) and a knee rounded by Z = 0.01. Level 1's corner at Vto sprayed harmonics
 // falling only as 1/k^3 that folded back from far above any oversampled rate. Only the channel changed: the gate junction (ig, igd,
 // cj) is the vendor card's, as J201X in the netlist.
 #ifndef JK_LEVEL1
 #define JK_LEVEL1 0
+#endif
+// the card (v0.5 round 6): j201::Measured, the triode knee fitted to the Vishay datasheet's measured output curves (Z = 8: at Vds = Vgt
+// the current is 92% of saturated, where level 1's sharp knee gives 100%); bias and small-signal gain are kSmooth's to 1e-6.
+// JK_KNEE_SMOOTH=1: j201::Smooth (Z = 0.01, level 1's knee)
+#if JK_KNEE_SMOOTH
+#define JK_CARD rootstock::dsp::j201::Smooth
+#define JK_CARD_EXACT rootstock::dsp::j201::kSmooth
+#else
+#define JK_CARD rootstock::dsp::j201::Measured
+#define JK_CARD_EXACT rootstock::dsp::j201::kMeasured
 #endif
 struct J201 {
     static constexpr bool SquareLaw = JK_LEVEL1;   // the solvers may use the square law's closed forms (level 1 only)
@@ -176,14 +186,18 @@ struct J201 {
         if (vds >= vov) { const double q = Beta * vov * vov; gm = 2 * Beta * vov * cl; gds = q * Lambda; return q * cl; }
         const double t = vds * (2 * vov - vds); gm = 2 * Beta * vds * cl; gds = Beta * (2 * (vov - vds) * cl + t * Lambda); return Beta * t * cl;
     }
+    // (the smooth model's early-exit constants: unused here, where tickLin takes the square law's own)
+    static constexpr bool FastSat = false;
+    static double kneeEnd() { return 1e300; }
+    static constexpr double VstLn2 = 0, CurvSat = 2 * Beta;
 #else
     // Rootstock's fast path (v0.3.0): the same device from two tables built exactly at start-up (about 60 kB, one instance), within
     // 4.5e-7 of the exact model's current; gm and gds are the exact slopes of what it computes, so the Newtons see a consistent
     // Jacobian. JK_EXACT_JFET=1 evaluates the exact model (ParkerSkellern, ngspice's level 2) instead.
 #if JK_EXACT_JFET
-    static inline const rootstock::dsp::ParkerSkellern ps{rootstock::dsp::j201::kSmooth};
+    static inline const rootstock::dsp::ParkerSkellern ps{JK_CARD_EXACT};
 #else
-    static inline const rootstock::dsp::FastParkerSkellern<rootstock::dsp::j201::Smooth> ps{};
+    static inline const rootstock::dsp::FastParkerSkellern<JK_CARD> ps{};
 #endif
     // for tickLin's early exit: the saturated region of the fast path (exactly S^2 (1 + Lambda Vds) from a = Vds/Vsat = kneeEnd on)
 #if JK_EXACT_JFET
@@ -194,7 +208,7 @@ struct J201 {
     static inline const double kKneeEnd = ps.kneeEnd();   // after ps: inline statics of one class initialise in order
     static double kneeEnd() { return kKneeEnd; }
 #endif
-    static constexpr double VstLn2 = rootstock::dsp::j201::Smooth::vst * 0.69314718055994531;
+    static constexpr double VstLn2 = JK_CARD::vst * 0.69314718055994531;
     static constexpr double CurvSat = 2 * Beta * rootstock::dsp::ParkerSkellern::kCurvatureFactor;
     // drain current (any vds: reverse mode as SPICE), with no shortcuts: cutoff is no longer exactly zero
     static inline double id(double vgs, double vds) { return ps.id(vgs, vds); }

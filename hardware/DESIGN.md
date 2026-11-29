@@ -18,6 +18,37 @@ The deliverable is a schematic of ordinary parts. The plugin (`source/dsp/UH20En
 - First results: cold clipper 0.3%, gain stage 0.7%, input stage 1.0% of swing.
 - Interstage dividers are the tube divider × the next stage's input scale × the previous stage's output scale.
 
+## v0.5, round 6: the smooth-cutoff J201, gate currents, verified simplifications (2026-11-29)
+
+### The J201's channel: Parker-Skellern (ngspice NJF level 2)
+The vendor level-1 card stops dead at Vto: the current and its slope reach zero, but the curvature jumps from 2 Beta to 0, a corner a
+real JFET doesn't have (it conducts on below threshold at about 60 mV/decade). Both the netlist and the engine now use the smooth J201
+from Rootstock (`docs/techniques/smooth-jfet-cutoff.md`): level 1's Beta, Vto and Lambda, Vst = 2 kT/q, a knee rounded by Z = 0.01.
+The netlist includes `spice/j201_ps.lib` and uses its `J201X` subcircuit, which keeps the vendor card's gate junctions and
+capacitances. The engine uses Rootstock's `FastParkerSkellern` (tables within 4.5e-7 of the exact model; `JK_EXACT_JFET=1` for the
+exact model, `JK_LEVEL1=1` for the old card). `spice/stage_curves.py` shows the voicing kept: every stage's rest drain is within 6 mV,
+its gain at rest within 0.03 dB, and its fast and static transfer curves within 0.23% rms of the swing (the differences sit at the
+cutoff edge).
+
+### Gate currents reach the circuit
+A gate driven past its source conducts and charges its coupling capacitor, so the stage's bias shifts. The Drive stage has modelled
+this since v0.3.1. Q2's, Q3's and the pair's clamps held their gates but never put the current back into the gate networks, and the
+pair's first-gate current was missing from the tail's KCL. A check at Volume 10 / Master 10 showed it: in ngspice the pair's first gate
+sat about 1 V low, and engine against netlist was only -10 dB at the pair. Now each clamp's current is injected into its network (Q3's
+from a gate-current curve tabulated with its stage), and the pair's joins the tail inside the delay-free Newton. The same check
+(1 kHz, 0.1 V) gives -44.6 dB.
+
+### Verified simplification: no J201 junction capacitances in the engine
+The netlist's `J201X` carries the vendor card's depletion capacitances (Cgs0 3.0 pF, Cgd0 4.06 pF, M 0.3876). The engine leaves them
+out, and that's been measured to be harmless:
+- the small-signal response agrees with ngspice within 0.35 dB from 50 Hz to 16 kHz;
+- at the masked-aliasing probe's hardest condition (0.8 V at 2637 Hz, Volume 10), each node's 20-190 kHz content is the same in
+  ngspice and the engine (Q3 drain -17.6 / -17.6 dB, speaker -16.4 / -16.4 dB);
+- in ngspice at a 20 ns step, the 146th harmonic of that note (385 kHz, the line that folds to 1002 Hz at 384 kHz) changes by under
+  3.5 dB with the capacitances zeroed (speaker -81.4 / -84.9 dB re the fundamental).
+So they set neither the tone nor the aliasing. The engine's hot-corner aliasing is its own discrete-time cascade aliasing: its
+1002 Hz line is about 30 dB above the circuit's true 146th harmonic. The deep-tier `spice_null` check keeps guarding this.
+
 ## v0.5, round 4: Clip as a character knob, and every knob across its travel (2026-11-28)
 
 Clay's Clip spec: "hold the amount of apparent distortion fixed while changing the mix of how you get it". Gain sets how much; Clip

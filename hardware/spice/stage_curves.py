@@ -21,10 +21,12 @@ STAGES = [("Q1 (68k, 3.3k + 1.5k||0.68u)", 68e3, 18, 3.3e3, 1.5e3, -2.5, 0.8),
           ("Q2 (47k, 2.2k||22u)", 47e3, 18, 0.0, 2.2e3, -1.5, 0.8),
           ("Q3 (47k, 2.2k||22u)", 47e3, 18, 0.0, 2.2e3, -1.5, 0.8)]
 
-def dev(lib):   # the element for a card: the J201X subcircuit where the card has it (the vendor gate junctions), else J201
-    return ("X", "J201X") if "J201X" in open(lib).read() else ("J", "J201")
+def dev(lib):   # the element for a card (LIB or LIB:SUBCKT): the named subcircuit, else J201MX / J201X where the card has them, else J201
+    if ":" in lib: return ("X", lib.split(":")[1])
+    t = open(lib).read()
+    return ("X", "J201MX") if "J201MX" in t else (("X", "J201X") if "J201X" in t else ("J", "J201"))
 def run(net, lib):
-    x, m = dev(lib)
+    x, m = dev(lib); net = net.replace(".include " + lib, ".include " + lib.split(":")[0]); lib = lib.split(":")[0]
     net = net.replace("J1 ", x + "1 ").replace("JA ", x + "A ").replace("JB ", x + "B ").replace(" J201\n", " " + m + "\n")
     d = tempfile.mkdtemp(); cir, out = os.path.join(d, "s.cir"), os.path.join(d, "s.txt")
     open(cir, "w").write(net.replace("OUT", out)); subprocess.run(["ngspice", "-b", cir], capture_output=True, check=True)
@@ -116,7 +118,7 @@ def compare(name, x, ya, yb, qa=None, qb=None):
 
 if __name__ == "__main__":
     A = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.join(H, "j201_level1.lib")
-    B = os.path.abspath(sys.argv[2]) if len(sys.argv) > 2 else os.path.join(H, "j201_ps.lib")
+    B = os.path.abspath(sys.argv[2]) if len(sys.argv) > 2 else os.path.join(H, "j201_ps.lib")   # J201MX; "j201_ps.lib:J201X" for the Z = 0.01 knee
     print(f"A = {os.path.basename(A)}, B = {os.path.basename(B)}")
     worst = 0.0
     for fast in (True, False):

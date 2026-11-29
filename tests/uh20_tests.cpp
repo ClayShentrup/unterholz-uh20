@@ -101,6 +101,10 @@ static std::string goldenDir() {
 
 int main(int argc, char** argv) {
     const bool update = argc > 1 && !std::strcmp(argv[1], "--update");
+    // --puzzle: only the frozen v0.4.1 knob-mapping check (uh20_tests_level1, built with JK_LEVEL1=1: the v0.4.1 device, so the check
+    // still proves that v0.5's knob laws put the circuit where v0.4.1's did). The shipping build's J201 has a smooth cutoff (round 6),
+    // a device-model change: its budget against v0.4.1 is checked on the record's own DI by tools/puzzle_check.py
+    const bool puzzleOnly = argc > 1 && !std::strcmp(argv[1], "--puzzle");
     const std::vector<Golden> golden = {
         {"rhythm_clean", Params{}, 0.3, false},
         {"rhythm_clip", P({{"clip", 6}, {"sag", 5}}), 0.3, false},
@@ -121,8 +125,8 @@ int main(int argc, char** argv) {
         return 0;
     }
 
-    std::printf("golden input/output pairs (plucked strings; any change to the sound shows up here)\n");
-    for (auto& g : golden) {
+    if (!puzzleOnly) std::printf("golden input/output pairs (plucked strings; any change to the sound shows up here)\n");
+    if (!puzzleOnly) for (auto& g : golden) {
         FILE* h = std::fopen((goldenDir() + g.name + ".f32").c_str(), "rb");
         if (!h) { check(false, g.name, "missing golden file%.0f%.0f", 0, 0); continue; }
         std::vector<float> f; float t; while (std::fread(&t, 4, 1, h) == 1) f.push_back(t); std::fclose(h);
@@ -132,7 +136,7 @@ int main(int argc, char** argv) {
         check(db(e / s) < -100, (std::string("matches golden/") + g.name).c_str(), "%.1f dB (limit %.0f)", db(e / s), -100);
     }
 
-    {   // the puzzle remains, v0.4.1 against v0.5 at the same circuit positions (see the golden list's comment)
+    if (puzzleOnly || jk::J201::SquareLaw) {   // the puzzle remains, v0.4.1 against v0.5 at the same circuit positions (see the golden list's comment)
         FILE* h = std::fopen((goldenDir() + "v041_puzzle.f32").c_str(), "rb"); std::vector<float> f; float t;
         if (h) { while (std::fread(&t, 4, 1, h) == 1) f.push_back(t); std::fclose(h); }
         const Out o = render(P({{"volume", 5}, {"treble", 5.1139}, {"middle", 8.5884}, {"bass", 5.1160}, {"presence", 5}, {"master", 7.8410}}), plucks(0.6));
@@ -158,7 +162,8 @@ int main(int argc, char** argv) {
         double ra = 0, rb = 0; for (size_t i = 0; i < o.L.size() && i < f.size(); ++i) { ra += (double)f[i] * f[i]; rb += o.L[i] * o.L[i]; }
         check(db(e / s2) < -30, "the puzzle remains: v0.5 at the mapped knobs reproduces v0.4.1 (waveform)", "%.1f dB residual (limit %.0f)", db(e / s2), -30);
         check(std::abs(db(rb / ra)) < 0.1, "the puzzle remains: the same level", "%.3f dB (limit %.1f)", std::abs(db(rb / ra)), 0.1);
-    }
+    } else std::printf("the puzzle remains against v0.4.1: the knob mapping in uh20_tests_level1 --puzzle, the device change in tools/puzzle_check.py\n");
+    if (puzzleOnly) { std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures); return failures ? 1 : 0; }
 
     std::printf("every solver converges: a 1 ppm change at the input moves the output by about -120 dB\n");
     {

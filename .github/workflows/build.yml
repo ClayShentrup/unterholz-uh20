@@ -30,7 +30,7 @@ jobs:
         run: cmake --build build --config Release --parallel 4 --target UnterholzUH20_All UnterholzUH20_CLAP
       - name: Tests
         run: |
-          cmake --build build --config Release --target uh20_tests uh20_tests_reference
+          cmake --build build --config Release --target uh20_tests uh20_tests_reference uh20_tests_level1
           ctest --test-dir build -C Release --output-on-failure
       - name: pluginval (strictness 10, every host rate 44.1-192 kHz, block sizes 32-1024; state save and restore)
         if: runner.os == 'macOS'

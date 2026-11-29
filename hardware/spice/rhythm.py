@@ -33,8 +33,10 @@ def srail(x, lo, hi, k):
     (an output stage saturating smoothly, as the engine's buf() (k 0.25 V) and LM3886 (k 1 V) do; a hard clamp aliased)"""
     return f"(({x}) > {hi - k:.9g} ? {hi:.9g}-{k:g}*exp(-(({x})-{hi - k:.9g})/{k:g}) : (({x}) < {lo + k:.9g} ? {lo:.9g}+{k:g}*exp((({x})-{lo + k:.9g})/{k:g}) : ({x})))"
 def jm(kn):
-    """the J201: (element letter, model, card). Default the smooth-cutoff J201X (j201_ps.lib, as the engine); level1=1 the vendor level-1 card"""
-    return ("J", "J201", "j201_level1.lib") if kn.get("level1", 0) > 0.5 else ("X", "J201X", "j201_ps.lib")
+    """the J201: (element letter, model, card). Default J201MX (j201_ps.lib: the smooth cutoff with the knee fitted to the datasheet's
+    measured output curves, as the engine); smooth=1 J201X (level 1's knee); level1=1 the vendor level-1 card"""
+    if kn.get("level1", 0) > 0.5: return ("J", "J201", "j201_level1.lib")
+    return ("X", "J201X", "j201_ps.lib") if kn.get("smooth", 0) > 0.5 else ("X", "J201MX", "j201_ps.lib")
 def power(pres, rail, kn):
     """Long-tailed pair, LM3886 and feedback with Presence, from the pair's first gate lg1. Rails: fixed at +/-rail by default
     (an ideal supply); supply=rheo or supply=active with sag=S builds the real supply (supply.py) and limits the LM3886 at its live rails."""
