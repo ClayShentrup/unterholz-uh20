@@ -145,17 +145,19 @@ int main(int argc, char** argv) {
         // sample) and least-squares gain. On 30 s of the record's DI they agree to -54 dB, every third octave to 6.3 kHz within
         // 0.04 dB (hardware/DESIGN.md)
         double e = 1, s2 = 1;
+        // compared from 0.2 s: the two engines start differently (v0.5's half-band resamplers and coupling networks settle from their DC
+        // operating point in their own way), and the first 0.2 s of plucks is all start-up; from there on it is the knob mapping
         if (f.size() == o.L.size()) {
-            const int n = (int)f.size(), T = 32; double best = 1e300;
+            const int n = (int)f.size(), T = 32, n0 = std::max(4 * T, (int)(0.2 * 48000)); double best = 1e300;
             for (double dl = -4; dl <= 4.0001; dl += 0.05) {
                 double num = 0, den = 0, ff = 0; std::vector<double> sh((size_t)n, 0.0);
                 for (int i = T; i < n - T; ++i) { double acc = 0;
                     for (int k = -T + 1; k <= T; ++k) { const double x = k - (dl - std::floor(dl)), w = 0.5 + 0.5 * std::cos(kPi * x / T);
                         acc += o.L[(size_t)std::clamp(i - (int)std::floor(dl) - k, 0, n - 1)] * (std::abs(x) < 1e-12 ? 1.0 : std::sin(kPi * x) / (kPi * x)) * w; }
                     sh[(size_t)i] = acc; }
-                for (int i = 4 * T; i < n - 4 * T; ++i) { num += f[(size_t)i] * sh[(size_t)i]; den += sh[(size_t)i] * sh[(size_t)i]; ff += (double)f[(size_t)i] * f[(size_t)i]; }
+                for (int i = n0; i < n - 4 * T; ++i) { num += f[(size_t)i] * sh[(size_t)i]; den += sh[(size_t)i] * sh[(size_t)i]; ff += (double)f[(size_t)i] * f[(size_t)i]; }
                 const double g = den > 0 ? num / den : 0; double ee = 0;
-                for (int i = 4 * T; i < n - 4 * T; ++i) { const double d = f[(size_t)i] - g * sh[(size_t)i]; ee += d * d; }
+                for (int i = n0; i < n - 4 * T; ++i) { const double d = f[(size_t)i] - g * sh[(size_t)i]; ee += d * d; }
                 if (ee / ff < best) { best = ee / ff; e = ee; s2 = ff; }
             }
         }
