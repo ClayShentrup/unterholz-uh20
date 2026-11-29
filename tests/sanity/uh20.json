@@ -648,13 +648,34 @@
    },
    "ref": "full20s",
    "limits": {
-    "P1_fizz_-24_max": -63.0,
-    "P1_fizz_-12_max": -14.0,
-    "P1_rolloff_-12_max": -7.0,
-    "P2_spread_chord18_max": -13.0,
-    "P3_lows_max": -6.0,
-    "P3_sb165_max": -30.0,
-    "P4_tail_max": -12.0
+    "P1_fizz_-24_max": {
+     "ref": "full20s",
+     "margin_db": 10.3
+    },
+    "P1_fizz_-12_max": {
+     "ref": "full20s",
+     "margin_db": 4.4
+    },
+    "P1_rolloff_-12_max": {
+     "ref": "full20s",
+     "margin_db": 3.5
+    },
+    "P2_spread_chord18_max": {
+     "ref": "full20s",
+     "margin_db": 3.4
+    },
+    "P3_lows_max": {
+     "ref": "full20s",
+     "margin_db": 4.3
+    },
+    "P3_sb165_max": {
+     "ref": "full20s",
+     "margin_db": 11.4
+    },
+    "P4_tail_max": {
+     "ref": "full20s",
+     "margin_db": 4.0
+    }
    },
    "_limits_note": "full20s's figures with a margin (fizz -73.3/-18.4 +10/+4; roll-off -10.5 +3.5; spread -16.4 +3.4; lows -10.3 +4.3; sb165 -41.4 +11; tail -16.0 +4)"
   },
@@ -674,36 +695,86 @@
     ]
    },
    "limits": {
-    "P1_fizz_-12_max": -22.0,
-    "P2_odd_chord18_max": -8.0,
-    "P2_spread_chord18_max": -17.0,
-    "P4_tail_max": -15.0,
-    "P3_lows_max": -6.0
+    "P1_fizz_-12_max": {
+     "ref": "fresh_crunch",
+     "margin_db": 3.9
+    },
+    "P2_odd_chord18_max": {
+     "ref": "fresh_crunch",
+     "margin_db": 0.4
+    },
+    "P2_spread_chord18_max": {
+     "ref": "fresh_crunch",
+     "margin_db": 2.0
+    },
+    "P4_tail_max": {
+     "vs": "P4_sustain",
+     "log_x": true,
+     "points": {
+      "refs": [
+       "full20s",
+       "slo_punch54"
+      ],
+      "offset_db": -3.0
+     },
+     "clamp_max": -15.0,
+     "clamp_below_x": 1.4
+    },
+    "P3_lows_max": {
+     "ref": "full20s",
+     "margin_db": 4.3
+    }
    },
    "_limits_note": "continuous over the whole grid (no single-point checks): clarity from fresh_crunch (fizz at -12 -25.9, odd IMD -8.4, spread -19.0, tail -29.6, each with a margin), lows from full20s (fresh_crunch's -3.4 is looser than the brief)",
    "saturation": {
     "point": {
      "drive": 8
     },
+    "_note": "between fresh_crunch and slo_punch54",
     "thd_-24_between": [
-     -34.8,
-     -9.2
+     "fresh_crunch",
+     "slo_punch54"
     ],
     "sustain_between": [
-     1.4,
-     29.0
-    ],
-    "_note": "between fresh_crunch and slo_punch54"
+     "fresh_crunch",
+     "slo_punch54"
+    ]
    },
    "ceiling": {
     "point": {
      "drive": 10,
      "master": 9.5
     },
-    "sustain_max": 29.0,
-    "compression_-6_min_db": -15.1,
-    "_note": "no more saturated than slo_punch54 (its sustain x29; fresh_crunch's -15.1 dB compression at -6 dBFS as the floor of the output's fall... the suite agent to finalise the compression form)"
-   }
-  }
+    "_note": "no more saturated than slo_punch54: its sustain (x29.0) at most; compression at -6 dBFS (lead_targets.json's 'comp', the same measure: the 220 Hz fundamental out re in at that step, relative to the -36 step) between slo_punch54's -29.5 dB (the most compressed allowed) and fresh_crunch's -15.1 (the floor of the output's fall: at least the crunch's). Finalised by the QA owner 2026-11-29 from the builder's compression_-6_min_db -15.1",
+    "sustain_max": "slo_punch54",
+    "compression_-6_between": [
+     "slo_punch54",
+     "fresh_crunch"
+    ]
+   },
+   "_tail_note": "2026-11-29 (coordinator's ruling): the tail against the point's own measured sustain (a held note cannot also fall 15 dB in THD): the line through full20s (x1.1, -16.0) and slo_punch54 (x29, -1.2) in log sustain, 3 dB stricter, no looser than -15 at sustain <= x1.4 (fresh_crunch territory); replaces fresh_crunch's -29.6 + 14.6 and the Master interpolation for the tail only",
+   "limits_hi": {
+    "knob": "master",
+    "from": 7.5,
+    "to": 10.0,
+    "limits": {
+     "P1_fizz_-12_max": {
+      "ref": "full20s",
+      "margin_db": 1.0
+     },
+     "P2_odd_chord18_max": {
+      "ref": "full20s",
+      "margin_db": 0.4
+     },
+     "P2_spread_chord18_max": {
+      "ref": "full20s",
+      "margin_db": 1.0
+     },
+     "P3_lows_max": -6.0
+    }
+   },
+   "_limits_hi_note": "2026-11-29 (coordinator's ruling): Master is power-section drive; above Master 7.5 the clarity limits go linearly to full20s itself (a cranked 20/20 power section with this preamp's character) with margin <= 1 dB at Master 10 (fizz -17.4, odd -9.8, spread -15.4); lows keep the -6 floor"
+  },
+  "_mirror_note": "2026-11-29 (QA owner): mirrored from the UH-20 repo (5ad81f9), each limit as its reference capture's own figure plus the builder's margin (the suite analyses jfet-pre/targets/p_<tag>.wav itself), the ceiling's compression finalised as compression_-6_between"
  }
 }

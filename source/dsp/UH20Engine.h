@@ -20,6 +20,10 @@
 #ifndef UH20_LM_MACRO
 #define UH20_LM_MACRO 1   // (round 7) the LM3886 as the netlist's op-amp macro (gain-bandwidth, slew, rails); 0 = ideal (its output saturating smoothly)
 #endif
+#ifndef UH20_INV_AFTER
+#define UH20_INV_AFTER 1   // (round 9) the Drive path's unity inverter after the Drive stage (0: before it, as rounds 4-8), so the Drive stage's
+                           // even harmonics add to Q2's and Q3's instead of cancelling them (Drive 3-5 was cleaner than Drive 0)
+#endif
 #ifndef UH20_POWER_OS
 #define UH20_POWER_OS 1   // the power section's oversampling inside the 8x loop: 1, 2 or 4 (see PR below)
 #endif
@@ -159,8 +163,8 @@ public:
         for (auto* b : {&chp, &cp1, &cp2, &clp1, &clp2, &cdrv, &cmk, &ccin, &psh, &rsh}) b->reset();
         ledU1 = 0; ledH1 = ledTable().Hv(0);
         // DC operating point of every stage, then each network charged to it
-        q1.settle(); qd.settle(); q2.settle(); q3.settle(); ltp.settle();
-        rN1.initDC(q1.vd0); rN2.initDC(q2.vd0); rN3.initDC(q3.vd0); dN.initDC(q1.vd0); dL.initDC(qd.vd0);
+        q1.settle(); qd.settle(); q2.settle(); q3.settle(); ltp.settle(); limReset();
+        rN1.initDC(q1.vd0); rN2.initDC(q2.vd0); rN3.initDC(q3.vd0); dN.initDC(LREF); dL.initDC(qd.vd0);
         cpl.initDC(ltp.d20); fb.initDC(0); spk.initDC(0); dref.initDC(ltp.d1);
         vout = 0; ofade = 0; vposR = vnegR = railRest(); ph = 0; psin = 0; pcos = 1; xf = 0; isense = 0; dsag = 0; ltp.iinj = 0; ltp.Vp = LTP_V; ltp.Vn = -LTP_V;
     }
@@ -284,7 +288,7 @@ public:
     rootstock::dsp::DivergenceGuard guard;
     jk::JStage q1, qd, q2, q3;     // input stage, Drive stage, the two gain stages
     jk::LongTailPair ltp;
-    jk::Network<10> rN1;  // Q1 drain -> 4.7k -> A -> Mark III stack -> Volume (bright) -> 22n -> Q2 gate (1M); A -> 0.47u -> LEDs
+    jk::Network<11> rN1;  // Q1 drain -> 4.7k -> A -> Mark III stack -> Volume (bright) -> 22n -> Q2 gate (1M); A -> 0.47u -> LEDs
     jk::Network<3> rN2;
     // (round 8, 2026-11-29) the MCU sets a digital pot from LAUT and ANTRIEB (the Volume pot's and the Drive pot's second gangs, read by
     // its ADC): the Q2 -> Q3 pad's bottom leg, 1k plus a 100k digital pot, resting at 5.8k (6.8k: the pad as before, so the clean
@@ -295,17 +299,30 @@ public:
     // the playing; now about -24, as v0.4.1's -23). (round 8d, Clay's redirect: the crunch reference is the Studio Pre itself, TONEX
     // 'Full 20s', which the circuit meets at Volume 7.5 / Master 7.5 with the pad at rest (THD within 2 dB at -36..-6 dBFS, compression
     // within 0.7 dB), so Volume has no pad term of its own any more: round 8's Volume term was for a JTM45 crunch, now withdrawn)
-    static constexpr double PAD_DRV = 2.33, PAD_DT = 8.0, PAD_DSL = -3.19, PAD_EASE = 0.5;
+    static constexpr double BT_CA = 15e-9, BT_CB = 205e-9, BT_RMIN = 40, BT_RMAX = 1e6;   // the crunch's bass trim (see rN1)
+    static double bassTrimR(double volume) { const double t = clampd((volume - 5) / 2.5, 0, 1); return BT_RMIN + BT_RMAX * t * t * (3 - 2 * t); }
+#if UH20_TUNE
+    static inline double DOP_LEAD = std::getenv("DOPX") ? std::atof(std::getenv("DOPX")) : -5.0, DOP_BASE = std::getenv("DOPB") ? std::atof(std::getenv("DOPB")) : 2.0, DOP_LO = std::getenv("DOPLO") ? std::atof(std::getenv("DOPLO")) : 6.0, DOP_HI = std::getenv("DOPHI") ? std::atof(std::getenv("DOPHI")) : 10.0;
+    static inline double PAD_LEAD = std::getenv("PADX") ? std::atof(std::getenv("PADX")) : 0.0;
+    static constexpr double PAD_EASE = 0.5;
+#else
+    static constexpr double DOP_LEAD = -5.0, DOP_BASE = 2.0, DOP_LO = 6.0, DOP_HI = 10.0;
+    static constexpr double PAD_LEAD = 0.0, PAD_EASE = 0.5;
+#endif
+#if UH20_TUNE
+    static inline double PAD_STACK = std::getenv("PSTK") ? std::atof(std::getenv("PSTK")) : 2.4;
+    static constexpr double PAD_DF = 6.0;
+#else
     static constexpr double PAD_STACK = 2.4, PAD_DF = 6.0;
+#endif
     static double padEase(double x) { return x <= 0 ? 0 : (x < PAD_EASE ? x * x / (2 * PAD_EASE) : x - PAD_EASE / 2); }
-    static double padTerm(double k, double rise, double top, double fall) {   // rise dB/unit from 5 to top, then easing into fall dB/unit
-        double t = rise * padEase(k - 5);
-        if (k > top) t -= (rise - fall) * padEase(k - top);
-        return t;
-    }
     static double padDb(const Params& q) {
         const double f = std::min(std::max(q.drive / PAD_DF, 0.0), 1.0);
-        return padTerm(q.drive, PAD_DRV, PAD_DT, PAD_DSL) - PAD_STACK * f * padEase(q.volume - 5);
+        // (round 9) with the limiter holding the Drive stage's peaks, the lead's level into Q3 and the power section is set by the pad alone:
+        // ANTRIEB takes it PAD_LEAD dB below its rest, easing in from 5 to 8 (smoothstep), so the LM3886 has the headroom of the crunch at
+        // Master 9.5 (it clipped there by 4-5 dB before)
+        const double t = clampd((q.drive - 5) / 3, 0, 1);
+        return PAD_LEAD * t * t * (3 - 2 * t) - PAD_STACK * f * padEase(q.volume - 5);
     }
     static double padR(const Params& q) {   // the pad's bottom leg (1k + the digital pot): 6.8k at rest
         const double db = padDb(q);
@@ -314,13 +331,80 @@ public:
         return std::min(std::max(100e3 * r / (1 - r), 1e3), 101e3);
     }
     // Q2 drain -> 22n -> 100k -> Q3 gate (padR)
-    jk::Network<5> rN3;   // Q3 follower -> 4.7k -> 1u -> 4.7k -> Master (100k, the level law) -> 1u -> LTP gate (100k)
+    jk::Network<6> rN3;   // Q3 follower -> 4.7k -> 1u -> 4.7k -> Master (100k, the level law) -> 1u -> LTP gate (100k)
     // DRIVE stage parts (v0.3.1): coupling cap, the resistors above and below the 100k pot, gate stopper, drain resistor and the
     // capacitor across it, source resistor and its (partial) bypass
-    struct DriveParts { double Cc = 47e-9, Rtop = 39e3, Rbot = 3.3e3, Rstop = 47e3, Rd = 68e3, Cd = 1e-9, Rs = 1500, Cs = 2.2e-6; } dp;   // (round 8) Rtop 270k -> 39k, Rbot 10k -> 3.3k (about 1/43 just past the switch, 0.73 at 10), Cs 0.68u -> 2.2u: the singing lead at ANTRIEB 8
+    // (round 9, the pristine lead) the stage degenerated (its source bypass gone: Rs 6.2k unbypassed, so it saturates softly and odd, the
+    // glassy bite, and only on the peaks the limiter lets through), Rtop 150k / Rbot 33k (a gentler pot law: the limiter, not raw gain,
+    // carries the top of the knob), Cc 4.7n into the pot (a 120 Hz bass trim after the limiter, so the low strings drive the stage less)
+    struct DriveParts { double Cc = 3.3e-9, Rtop = 165e3, Rbot = 82e3, Rstop = 47e3, Rd = 68e3, Cd = 1e-9, Rs = 6200, Cs = 0;
+#if UH20_TUNE
+        DriveParts() { auto e = [](const char* k, double& v) { if (auto x = std::getenv(k)) v = std::atof(x); }; e("DCC", Cc); e("DRT", Rtop); e("DRB", Rbot); e("DRS", Rs); e("DCS", Cs); }
+#endif
+    } dp;
+    // (round 9) the DRIVE LIMITER: a discrete JFET-VCR limiter (the 1176's form) between Q1's follower and the inverting buffer that feeds
+    // the Drive pot, so the Drive stage is driven past its knee only as far as the pristine lead allows, and the Drive knob raises the
+    // gain into it (more sustain and compression) rather than how far the peaks overdrive the stage. The audio path: 3.3n -> Ra 390k ->
+    // node v (Rb 10k to the reference, and a J201's drain: its source on the reference) -> an op-amp at x G (1 + 39k / (1k + 47u)) -> the Drive pot.
+    // The J201's gate: 1M from the control voltage and 1M from its own drain (the half-drain feedback that cancels the channel's even
+    // order). The detector: a precision full-wave rectifier on the makeup amp's output -> an ideal-diode peak detector (Ratt into Ca, Rrel
+    // across it) -> a buffered RC (Rsm, Csm) -> the control amp, Vc = K (env - Vth) - Voff, held between VcMin and 0 V (diodes) so the gate
+    // never conducts; Vth = Thr (Rtop + 100k + Rbot) / (100k dv + Rbot): the threshold amp's input resistor is the Drive pot's third gang
+    // (its lower section, a rheostat, with Rbot in series), so the threshold referred to the Drive stage's gate is Thr at any setting.
+#if UH20_TUNE
+    static inline double PW_STOP = std::getenv("PWSTOP") ? std::atof(std::getenv("PWSTOP")) : 0.0, PW_FBR = std::getenv("PWFBR") ? std::atof(std::getenv("PWFBR")) : 100e3, PW_RT = std::getenv("PWRT") ? std::atof(std::getenv("PWRT")) : 30e3;
+#else
+    static constexpr double PW_STOP = 0.0, PW_FBR = 100e3, PW_RT = 30e3;
+#endif
+    static constexpr double LREF = VPRE / 2;
+    struct LimParts { double Cin = 3.3e-9, Ra = 390e3, Rb = 10e3, G = 69, Rg = 1e6, Ratt = 3.3e3, Rrel = 100e3, Ca = 1e-6, Rsm = 10e3, Csm = 1e-6,
+                      K = 4, Voff = 1.6, Thr = 1.49, VcMin = -6, VcMax = 0, Rgain = 1e3, Cgain = 47e-6, RbotT = 330e3;
+
+#if UH20_TUNE
+        LimParts() { auto e = [](const char* k, double& v) { if (auto x = std::getenv(k)) v = std::atof(x); };
+            e("LCIN", Cin); e("LRA", Ra); e("LRB", Rb); e("LG", G); e("LTA", Ratt); e("LTR", Rrel); e("LRSM", Rsm); e("LK", K); e("LVOFF", Voff); e("LTHR", Thr); e("LRBT", RbotT); }
+#endif
+    } lp;
+    jk::Network<3> lN;   // Q1 follower -> Cin -> Ra -> v (Rb): the limiter's divider
+    jk::JCap lgs, lgd;   // the VCR J201's junction capacitances
+    double lv = 0, lvg = 0, lenv = 0, lsm = 0, lVc = -6, lVth = 1, lT = 1 / 384000.0, lvP = 0, lhv = 0, lhpA = 0, lhpB = 1;
+    void limReset() { lN.initDC(q1.vd0); lv = lvg = lenv = lsm = lvP = lhv = 0; lVc = lp.VcMin; lgs.rest(lVc / 2); lgd.rest(lVc / 2); }
+    // one sample of the limiter: returns the makeup amp's output about the reference (LREF, the 18 V supply's mid-rail: a divider and a buffer)
+    inline double limiter(double b1) {
+        const double vth = lN.injV(b1), rth = lN.Zi, Rg = lp.Rg;
+        lgs.predict(); lgd.predict();
+        double v = lv, vg = lvg, iout = 0;
+        for (int pass = 0; pass < 6; ++pass) {
+            const double gS = lgs.g, hS = lgs.h, gD = lgd.g, hD = lgd.h, den = 2 / Rg + gS + gD;
+            const double A = (lVc / Rg - hS - hD) / den, B = (1 / Rg + gD) / den;
+            for (int it = 0; it < 30; ++it) {
+                double gm, gds; vg = A + B * v; const double id = jk::J201::idd(vg, v, gm, gds);
+                const double f = (vth - v) / rth + gD * (vg - v) + hD - id - (v - vg) / Rg;
+                const double fp = -1 / rth + gD * (B - 1) - gm * B - gds - (1 - B) / Rg, dv = -f / fp;
+                v += dv; if (std::abs(dv) < 1e-10) break;
+            }
+            vg = A + B * v; iout = jk::J201::id(vg, v) + (v - vg) / Rg - (gD * (vg - v) + hD);
+            if (lgs.near(vg) && lgd.near(vg - v)) break;
+            lgs.at(vg); lgd.at(vg - v);
+        }
+        lgs.commit(vg); lgd.commit(vg - v); lv = v; lvg = vg;
+        lN.process(b1, -iout);
+        // the makeup amp: x G in band, x 1 at DC (its 1k gain leg returns through Cg): the control voltage's DC through the half-drain
+        // feedback resistor (Vc / 2M into the divider, tens of mV at v) must not reach the detector
+        const double hv = lhpB * (v - lvP) + lhpA * lhv; lvP = v; lhv = hv;
+        const double m = softRail(v + (lp.G - 1) * hv, 0.02 - LREF, VPRE - 0.02 - LREF, RAILK);   // the makeup amp's swing about the mid-rail reference
+        // the detector (backward Euler): the peak detector's ideal diode conducts while the rectified signal is above its capacitor
+        const double a = std::abs(m), kT = lT / lp.Ca;
+        double e = (lenv + kT * a / lp.Ratt) / (1 + kT * (1 / lp.Ratt + 1 / lp.Rrel));
+        if (e > a) e = lenv / (1 + kT / lp.Rrel);
+        lenv = e; const double ks = lT / (lp.Rsm * lp.Csm); lsm = (lsm + ks * e) / (1 + ks);
+        lVc = clampd(lp.K * (lsm - lVth) - lp.Voff, lp.VcMin, lp.VcMax);
+        return m;
+    }
     jk::Network<5> dN;    // Drive: Q1 follower -> 1k -> 47n -> 39k -> 100k log pot (3.3k below it) -> 47k gate stopper -> Drive stage gate
     jk::Network<1> dL;    // Drive stage drain: 1 nF across its 68k drain resistor
     double dw = 1;        // the Drive blend gang: 0 = Q1's follower, 1 = the Drive stage
+    double dop = 1;       // (round 9) the Drive stage's output pad (the MCU's digital pot from ANTRIEB): DOP_LEAD dB, easing in over 5..8
     static constexpr double DBLEND = 0.3;
     jk::Network<2> cpl;   // LTP drain 2 -> 1u -> LM3886 + input (47k)
     jk::Network<5> fb;    // speaker -> 100k -> LTP gate 2 (4.7k; Presence: 0.1u + 5k)
@@ -398,7 +482,7 @@ public:
         return std::pow(clipGain(q) / G0T, MKB + MKH * std::max(0.0, std::log(MK_ON / std::max(on, ONSET_MIN))));
     }
 #if UH20_PROBE
-    double pr[8] = {};   // probe: Q2 drain, G3, Q3 gate in, Q3 drain, pair gate, pair out, speaker, first-stage out
+    double pr[10] = {};   // probe: Q2 drain, G3, Q3 gate in, Q3 drain, pair gate, pair out, speaker, first-stage out, Drive stage out, limiter out
 #endif
     double ledV = 0;   // the drive stage's output, the LEDs' open-circuit drive (tests read its peaks)
     Biquad cdrv, cmk, ccin, psh, rsh; bool pshelf = false;
@@ -583,15 +667,26 @@ public:
             // into the network, so the coupling capacitor charges (bias shift) as in the circuit
             // (v0.5 round 4) a unity inverting buffer about the follower's rest feeds the Drive pot, so the Drive stage's output has the
             // clean path's polarity (for the blend below) while every harmonic keeps its sign against the stages after it
-            const double bi = 2 * q1.vd0 - b1;
+#if UH20_INV_AFTER
+            const double bi = LREF + limiter(b1);   // (round 9) the limiter's makeup feeds the Drive pot directly; the inverter follows the Drive stage
+#else
+            const double bi = buf(LREF - limiter(b1));   // (round 9) the limiter, then the unity inverting buffer, about the mid-rail reference
+#endif
             const double bs = buf(qd.tickCap(dN.injV(bi), dN.Zi, dL.portG(), dL.portJ(), gcD));
+#if UH20_PROBE
+            pr[8] = bs; pr[9] = bi;
+#endif
             dN.process(bi, -qd.igate);
             dL.process(qd.vd);
             // (v0.5 round 4) a digital pot the MCU sets from the Drive pot blends: over the first DBLEND of its travel it pans from Q1's follower to the
             // Drive stage (fed through the inverting buffer above, so it is at the clean path's polarity), so just past the switch the amp
             // is the clean amp and the Drive stage's gain and voicing come in gradually (switched in at once, its own voicing moved
             // the spectrum 4-6 dB in the first unit of the knob)
+#if UH20_INV_AFTER
+            double ac = (1 - dw) * (b1 - q1.vd0) - dw * dop * (bs - qd.vd0);
+#else
             double ac = (1 - dw) * (b1 - q1.vd0) + dw * (bs - qd.vd0);
+#endif
             if (xf > 0) {   // the switch moving while playing: a short crossfade, so it neither clicks nor thumps
                 const double t = 1.0 - (double)--xf / XF, wa = std::min(1.0, 8 * t), on = don ? wa : 1 - wa;
                 ac = (1 - on) * (b1 - q1.vd0) + on * ac;
@@ -676,7 +771,10 @@ public:
                     const double rc = std::exp(std::log(1e9) * (1 - brightPos) + std::log(1.0) * brightPos);
                     n.C(3, 9, BRIGHT_C); n.R(9, 7, BRIGHT_R + rc);
                 }    // 7 = volume wiper
-            n.C(7, 8, 220e-9); n.R(8, -1, 100e3);     // 8 = Q2 gate
+            // (round 9) the crunch's bass trim, ahead of Q2 and Q3 (where the crunch's low E broke up as early as the high one: P3): Q2's
+            // coupling is 15n alone in parallel with 205n through a 100k digital pot the MCU sets from LAUT's gang (0 at Volume <= 5, so the
+            // clean keeps its 220n; rising smoothly to its top by Volume 7.5): a shelf that takes about 4 dB off the low E against the high E
+            n.C(7, 8, BT_CA); n.C(7, 10, BT_CB); n.R(10, 8, bassTrimR(p.volume)); n.R(8, -1, 100e3);     // 8 = Q2 gate
             n.out = 8; n.build(fs);
         }
         q2.Vdd = VPRE; q2.Rd = 47e3; q2.src.clear(); q2.src.R(0, -1, 2200); q2.src.C(0, -1, 22e-6); q2.build(fs);
@@ -692,7 +790,7 @@ public:
         }
         const double ma = clampd(levelLaw(p.master / 10), 0.0005, 0.9995);
         { auto& n = rN3; n.clear(); n.rs = 4700; n.inj = 4; n.C(0, 1, 1e-6); n.R(1, 2, 4700); n.R(2, -1, 1e9);   // Q3 follower, 47k / 10
-          n.R(2, 3, 100e3 * (1 - ma)); n.R(3, -1, 100e3 * ma); n.C(3, 4, 1e-6); n.R(4, -1, 100e3); n.out = 4; n.build(fs); }
+          n.R(2, 3, 100e3 * (1 - ma)); n.R(3, -1, 100e3 * ma); n.C(3, 4, 1e-6); n.R(4, -1, 100e3); if (PW_STOP > 0) { n.R(4, 5, PW_STOP); n.out = 5; n.inj = 5; } else n.out = 4; n.build(fs); }
         {   // Presence gang B: the treble shelf, (1 + s t A) / (1 + s t) above 5 (A = its gain at the top), the inverse below; t puts
             // the shelf's middle at PRES_FC
             const double db = PRES_DB * (clampd(p.presence, 0, 10) - 5) / 5, A = std::pow(10.0, std::abs(db) / 20), t = 1 / (2 * kPi * PRES_FC * std::sqrt(A)), K = 2 * fs;
@@ -713,23 +811,28 @@ public:
         const bool donNew = p.drive >= 0.05;
         // the blend gang (linear pot, a pan); switched out, it keeps its last setting while the stage fades away
         if (donNew || first) dw = clampd(p.drive / 10 / DBLEND, 0, 1);
+        if (donNew || first) { const double t = clampd((p.drive - DOP_LO) / (DOP_HI - DOP_LO), 0, 1); dop = std::pow(10.0, (DOP_BASE + DOP_LEAD * t * t * (3 - 2 * t)) / 20); }
 
-        qd.Vdd = VPRE; qd.Rd = dp.Rd; qd.src.clear(); qd.src.R(0, -1, dp.Rs); qd.src.C(0, -1, dp.Cs); qd.build(fs);
+        qd.Vdd = VPRE; qd.Rd = dp.Rd; qd.src.clear(); qd.src.R(0, -1, dp.Rs); if (dp.Cs > 0) qd.src.C(0, -1, dp.Cs); qd.build(fs);
         { auto& n = dL; n.clear(); n.rs = 1; n.C(0, -1, dp.Cd); n.out = 0; n.build(fs); }   // Vdd is AC ground: the cap sits across Rd
         if (donNew || first) {   // switched out, the stage keeps its last pot setting while it fades away
             const double dv = clampd(levelLaw(p.drive / 10), 0.0005, 0.9995);
             auto& n = dN; n.clear(); n.rs = 1000; n.inj = 4; n.C(0, 1, dp.Cc); n.R(1, 2, dp.Rtop); n.R(2, 3, 100e3 * (1 - dv)); n.R(3, -1, 100e3 * dv + dp.Rbot);
             n.R(3, 4, dp.Rstop); n.out = 4; n.build(fs);
+            { const double rbt = lp.RbotT > 0 ? lp.RbotT : dp.Rbot; lVth = lp.Thr * (dp.Rtop + 100e3 + rbt) / (100e3 * dv + rbt); }   // the threshold amp's gain: the third gang
         }
+        { auto& n = lN; n.clear(); n.rs = 1; n.inj = 2; n.C(0, 1, lp.Cin); n.R(1, 2, lp.Ra); n.R(2, -1, lp.Rb); n.out = 2; n.build(fs); }
+        lgs.prepare(jk::J201::Cgs0, fs); lgd.prepare(jk::J201::Cgd0, fs); lT = 1 / fs;
+        { const double K = 2 * fs, tc = lp.Rgain * lp.Cgain; lhpB = K * tc / (1 + K * tc); lhpA = (K * tc - 1) / (K * tc + 1); }   // the gain leg's corner (bilinear high-pass)
         if (donNew != don && !first) {
-            if (donNew && xf == 0) { qd.settle(); dN.initDC(q1.vd0); dL.initDC(qd.vd0); }   // switching the stage in: it starts at its operating point
+            if (donNew && xf == 0) { qd.settle(); dN.initDC(LREF); dL.initDC(qd.vd0); limReset(); }   // switching the stage in: it starts at its operating point
             xf = XF - xf;                                                  // a reversal mid-fade continues from where it is
         }
         don = donNew;
         // Miller input capacitance of each J201 at its operating point, at its gate node
         // ---- power: long-tailed pair (J201 x2, 22k drains, 30k tail, +/-15 V), coupling into the LM3886, feedback with Presence
         const double fsP = fs * PR;   // the power section's own rate
-        ltp.prepareCaps(fsP); ltp.lm.macro = UH20_LM_MACRO; ltp.lm.T = 1 / fsP;
+        ltp.Rt = PW_RT; ltp.prepareCaps(fsP); ltp.lm.macro = UH20_LM_MACRO; ltp.lm.T = 1 / fsP;
         if (first) { auto& n = spk; n.clear(); n.rs = SPK_RE; n.L(0, 1, SPK_LE); n.R(1, -1, SPK_RES); n.L(1, -1, SPK_LCES); n.C(1, -1, SPK_CMES); n.out = 0; n.build(fsP); }
 #if UH20_DIFF
         { auto& n = cpl; n.clear(); n.rs = 1; n.C(0, -1, CCOMP); n.C(0, 1, 1e-6); n.R(1, -1, 47e3); n.out = 1; n.build(fsP); }   // drain 2's load: CCOMP and 1u / 47k
@@ -740,7 +843,7 @@ public:
         // TIEF's second pole (v0.5 round 4): DEEP_R || DEEP_C in series with the feedback's 100k, so the power section gets less
         // feedback, and so more gain and looser lows, below about 1 / (2 pi DEEP_R DEEP_C) (a depth network, as in a Mark-style
         // power section); out, the switch shorts it (1 ohm) and the capacitor rests discharged
-        { auto& n = fb; n.clear(); n.rs = 100e3; n.inj = 1; n.R(0, 1, std::exp(std::log(1.0) * (1 - shiftPos) + std::log(DEEP_R) * shiftPos)); n.C(0, 1, DEEP_C); if (UH20_FB_DC > 0) {   // 4.7k -> the DC block -> (round 7c) TIEF's second contact: shorted out, open in it puts TIEF_C in series
+        { auto& n = fb; n.clear(); n.rs = PW_FBR; n.inj = 1; n.R(0, 1, std::exp(std::log(1.0) * (1 - shiftPos) + std::log(DEEP_R) * shiftPos)); n.C(0, 1, DEEP_C); if (UH20_FB_DC > 0) {   // 4.7k -> the DC block -> (round 7c) TIEF's second contact: shorted out, open in it puts TIEF_C in series
               n.R(1, 3, 4700); n.C(3, 4, UH20_FB_DC); n.R(4, -1, std::exp(std::log(1.0) * (1 - shiftPos) + std::log(1e9) * shiftPos)); n.C(4, -1, TIEF_C);
           } else n.R(1, -1, 4700); n.C(1, 2, 0.1e-6); n.R(2, -1, presenceR(p.presence)); n.out = 1; n.build(fsP); }
         rsup = 0.3; grsup = 1 / rsup; kres = 1 / (CRES * fsP); ksense = 1 / (SAG_TS * fsP);

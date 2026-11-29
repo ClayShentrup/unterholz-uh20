@@ -126,12 +126,21 @@ CPR lg2 pn 0.1u
 RPR pn 0 {presenceR(pres):.9g}
 """
 # DRIVE stage parts (v0.3.1): kn may override them (dcc, drtop, drbot, drstop, drs, dcs, dcd) to try alternatives
-DRIVE = dict(dcc=47e-9, drtop=39e3, drbot=3.3e3, drstop=47e3, drs=1.5e3, dcs=2.2e-6, dcd=1e-9)   # (round 8) 270k / 10k / 0.68u -> 39k / 3.3k / 2.2u
+DRIVE = dict(dcc=3.3e-9, drtop=165e3, drbot=82e3, drstop=47e3, drs=6.2e3, dcs=0.0, dcd=1e-9)   # (round 9) degenerated (no bypass), 165k / 82k, 3.3n
+# (round 9) the Drive limiter (the engine's LimParts): a J201 VCR shunt in Ra / Rb, the half-drain feedback 1M / 1M, makeup x G, peak
+# detector (ideal diode into Ca through Ratt, Rrel across it), buffered RC (Rsm, Csm), control Vc = K (env - Vth) - Voff in [VcMin, 0]
+LIM = dict(cin=3.3e-9, ra=390e3, rb=10e3, g=69.0, rg=1e6, ratt=3.3e3, rrel=100e3, ca=1e-6, rsm=10e3, csm=1e-6, k=4.0, voff=1.6, thr=1.49, vcmin=-6.0, vcmax=0.0, rgain=1e3, cgain=47e-6, rbott=330e3)
+# (round 9) the crunch's bass trim at Q2's coupling (the engine's BT_*): 15n || (205n + a 100k digital pot from LAUT's gang)
+# (round 9) the Drive branch in the blend summer: +2 dB (an op-amp summer), and the MCU's digital pot from ANTRIEB easing in -5 dB over 6..10
+DOP = dict(base=2.0, lead=-5.0, lo=6.0, hi=10.0)
+BT = dict(ca=15e-9, cb=205e-9, rmin=40.0, rmax=1e6)   # a 1M digital pot (X9C105-type)
+def bass_trim_r(volume):
+    t = min(max((volume - 5) / 2.5, 0.0), 1.0); return BT["rmin"] + BT["rmax"] * t * t * (3 - 2 * t)
 # SAG parts (v0.5), as SagParts in the engine
 SAG = dict(law=0.75, reff=50.0, ra=33e3, rr=100e3, c=1e-6, kl=0.5, kp=22e3 / (2 * 30e3), dmax=17.0)
 # CLIP parts (v0.5, the character Clip), as ClipParts and clipGain in the engine: the MCU's law from its ONSET table
 # (source/dsp/UH20Onset.inc), the two PGA2311 channels as gain blocks (the plug-in, like this netlist, moves the gain continuously)
-CLIP = dict(rs=4.7e3, vsat=13.5, vk=1.45, g0=0.2, gmax=101, cpow=0.35, k_lo=3.9, k_hi=1.0, km_lo=3.0, km_hi=9.5, onset_clean=1.05, onset_hot=0.2, hot_pow=0.3, mkb=0.09, mkh=0.09, mk_on=0.5)
+CLIP = dict(rs=4.7e3, vsat=13.5, vk=1.45, g0=0.2, gmax=101, cpow=0.35, k_lo=3.9, k_hi=1.0, km_lo=3.0, km_hi=9.5, onset_clean=1.05, onset_hot=0.2, hot_pow=0.3, mkb=0.09, mkh=0.0, mk_on=0.5)   # mkh 0 as the engine since 6bac2b7 (alias_music)
 def onset_table():
     import re
     src = open(os.path.join(H, "../../source/dsp/UH20Onset.inc")).read()
@@ -169,32 +178,52 @@ BREF b1c 0 V=V(cl)*{(G / c["g0"]) ** (c["mkb"] + c["mkh"] * max(0.0, math.log(c[
 RREF b1 vrf 1Meg
 CREF vrf 0 10u
 BVR vref 0 V=V(vrf)"""
-PAD_DRV, PAD_DT, PAD_DSL, PAD_EASE = 2.33, 8.0, -3.19, 0.5
+PAD_LEAD, PAD_EASE = 0.0, 0.5   # (round 9) the lead's level is set at the Drive branch (DOP) instead
 PAD_STACK, PAD_DF = 2.4, 6.0
 def pad_ease(x): return 0.0 if x <= 0 else (x * x / (2 * PAD_EASE) if x < PAD_EASE else x - PAD_EASE / 2)
-def pad_term(k, rise, top, fall):
-    t = rise * pad_ease(k - 5)
-    if k > top: t -= (rise - fall) * pad_ease(k - top)
-    return t
 def pad_r(volume, drive):
-    """(round 8c) the Q2 -> Q3 pad's bottom leg, 1k + a 100k digital pot the MCU sets from the Volume and Drive pots' second gangs, as the
-    engine's padR: 6.8k at rest (Volume <= 5 and Drive <= 5); each knob's term eases in past 5, rises to its reference point (Volume 7.5,
-    Drive 8), then eases into a falling slope; the Volume term fades as Drive comes in (over 0..PAD_DF) and, stacked, Volume above 5
-    takes the pad below its rest by PAD_STACK dB per unit"""
-    f = min(max(drive / PAD_DF, 0.0), 1.0)
-    db = pad_term(drive, PAD_DRV, PAD_DT, PAD_DSL) - PAD_STACK * f * pad_ease(volume - 5)
+    """the Q2 -> Q3 pad's bottom leg, 1k + a 100k digital pot the MCU sets from the Volume and Drive pots' second gangs, as the engine's
+    padR: 6.8k at rest (Drive <= 5); (round 9) ANTRIEB takes it PAD_LEAD dB below its rest, easing in from 5 to 8 (smoothstep); stacked,
+    Volume above 5 takes it below its rest by PAD_STACK dB per unit (fading in with Drive over 0..PAD_DF)"""
+    f = min(max(drive / PAD_DF, 0.0), 1.0); t = min(max((drive - 5) / 3, 0.0), 1.0)
+    db = PAD_LEAD * t * t * (3 - 2 * t) - PAD_STACK * f * pad_ease(volume - 5)
     if db == 0: return 6800.0
     r = 6.8 / 106.8 * 10 ** (db / 20); return min(max(100e3 * r / (1 - r), 1e3), 101e3)
 def drive_stage(dv, kn):
     d = {k: kn.get(k, v) for k, v in DRIVE.items()}; J, JM, LIB = jm(kn)
     dw = min(max(kn.get("drive", 0) / 10 / 0.3, 0), 1)   # the blend gang: a linear pot used as a pan over the first 30%
+    L = {k: kn.get("lim_" + k, v) for k, v in LIM.items()}
+    tq = min(max((kn.get("drive", 0) - DOP["lo"]) / (DOP["hi"] - DOP["lo"]), 0.0), 1.0); dop = 10 ** ((DOP["base"] + DOP["lead"] * tq * tq * (3 - 2 * tq)) / 20)
+    vth = L["thr"] * (d["drtop"] + 100e3 + L["rbott"]) / (100e3 * dv + L["rbott"])
     return f"""* DRIVE: Q1 follower -> 1k -> {d['dcc']:.3g} -> {d['drtop']:.3g} -> 100k log pot ({d['drbot']:.3g} below) -> {d['drstop']:.3g} gate stopper
 *   -> cascaded J201 (68k || {d['dcd']:.3g}, {d['drs']:.3g} || {d['dcs']:.3g}) -> its follower
-* the unity inverting buffer about the follower's rest (v0.5 round 4), so the Drive stage's output has the clean path's polarity
-BINV b1i 0 V=2*V(rfi)-V(b1c)
-RRFI b1c rfi 1Meg
-CRFI rfi 0 10u
-RDS b1i dn0 1k
+* the limiter's reference: the 18 V supply's mid-rail (a divider and a buffer)
+VLREF lref 0 DC 9
+* (round 9) the DRIVE LIMITER (a JFET-VCR limiter, the 1176's form): b1c -> {L['cin']:.3g} -> {L['ra']:.3g} -> lv ({L['rb']:.3g} and a J201 to the reference);
+*   the J201's gate: 1M from the control voltage, 1M from its drain; makeup x{L['g']:g}; detector on the makeup's output
+CLIN b1c lci {L['cin']:.6g}
+RLA lci lv {L['ra']:.6g}
+RLB lv lref {L['rb']:.6g}
+{J}L lv lgt lref {JM}
+RLG1 lvc lgt {L['rg']:.6g}
+RLG2 lv lgt {L['rg']:.6g}
+* the makeup amp: x G in band, x 1 at DC (its gain leg {L['rgain']:.3g} returns through {L['cgain']:.3g}), so the control voltage's DC through RLG2 stays off the detector
+RLMF lm lmf {(L['g'] - 1) * L['rgain']:.6g}
+RLMG lmf lmc {L['rgain']:.6g}
+CLMG lmc lref {L['cgain']:.6g}
+{opamp('BLMK', 'lv', "V(lmf)", 'lm', OPA['gbw'], OPA['sr'], 0.02, 17.98, 0.25, None, None)}
+* precision full-wave rectifier, ideal-diode peak detector, buffered smoothing RC, control amp held within [VcMin, 0] by diodes;
+*   the threshold amp's input resistor is the Drive pot's third gang: Vth = {L['thr']:g} x ({d['drtop']:.3g} + 100k + {L['rbott']:.3g}) / (100k dv + {L['rbott']:.3g}) = {vth:.6g} V
+BREC lrc 0 V=abs(V(lm)-V(lref))
+BPK 0 lenv I=max(V(lrc)-V(lenv),0)/{L['ratt']:.6g}
+CLA lenv 0 {L['ca']:.6g}
+RLR lenv 0 {L['rrel']:.6g}
+BLSB lsb 0 V=V(lenv)
+RLS lsb lsm {L['rsm']:.6g}
+CLS lsm 0 {L['csm']:.6g}
+BLVC lvc 0 V=V(lref)+min(max({L['k']:.9g}*(V(lsm)-{vth:.9g})-{L['voff']:.9g},{L['vcmin']:.9g}),{L['vcmax']:.9g})
+* (round 9) the makeup amp drives the Drive pot; the unity inverter follows the Drive stage (in the blend below)
+RDS lm dn0 1k
 CDR dn0 dtop {d['dcc']:.6g}
 RTOP dtop dp {d['drtop']:.6g}
 RP1 dp dw {100e3*(1-dv):.6g}
@@ -205,7 +234,7 @@ RSTOP dw dg {d['drstop']:.6g}
 RDQ dd dq 68k
 CDQ dd dq {d['dcd']:.6g}
 RSQ sd 0 {d['drs']:.6g}
-CSQ sd 0 {d['dcs']:.6g}
+{f"CSQ sd 0 {d['dcs']:.6g}" if d['dcs'] > 0 else "* (round 9) no source bypass: the stage degenerated"}
 {opamp('BUFD', 'dq', 'V(bd)', 'bd', OPA['gbw'], OPA['sr'], 0.02, 17.98, 0.25, srail('V(dq)', 0.02, 17.98, 0.25), kn)}
 * the Drive pot's second gang (v0.5 round 4): a pan from the clean follower (b1c) to the Drive stage (fed inverted, so at the
 *   clean path's polarity); the pan is {dw:.6f} of the way to the Drive stage
@@ -213,7 +242,7 @@ RRF1 b1c rf1 1Meg
 CRF1 rf1 0 10u
 RRFD bd rfd 1Meg
 CRFD rfd 0 10u
-BBLD bdx 0 V=V(rf1)+{1 - dw:.9g}*(V(b1c)-V(rf1))+{dw:.9g}*(V(bd)-V(rfd))
+BBLD bdx 0 V=V(rf1)+{1 - dw:.9g}*(V(b1c)-V(rf1))-{dw * dop:.9g}*(V(bd)-V(rfd))
 RTH1 bdx d1b 6.8k"""
 def netlist(amp, kn, out):
     J, JM, LIB = jm(kn)
@@ -253,7 +282,10 @@ RM mt 0 {2.5e3*m:.6g}
 RV1 w vw {100e3*(1-vv):.6g}
 RV2 vw 0 {100e3*vv:.6g}
 {"* HELL (bright): 390p + 33k from the Volume pot's top to its wiper" + chr(10) + "CBR w nbr 390p" + chr(10) + "RBR nbr vw 33k" if kn.get("bright", 0) > 0.5 else ""}
-C2 vw g2 220n
+* (round 9) the bass trim: 15n || (205n + the LAUT-ganged digital pot)
+C2A vw g2 {BT['ca']:.6g}
+C2B vw nbt {BT['cb']:.6g}
+RBT nbt g2 {bass_trim_r(kn['volume']):.6g}
 RG2 g2 0 100k
 * Q2: 47k / 2.2k || 22u -> 22n -> 100k / 6.8k
 {J}2 d2 g2 s2 {JM}
