@@ -157,6 +157,7 @@ public:
         prUp.reset(); prDn.reset();
 #endif
         for (auto* b : {&chp, &cp1, &cp2, &clp1, &clp2, &cdrv, &cmk, &ccin, &psh, &rsh}) b->reset();
+        ledU1 = 0; ledH1 = ledTable().Hv(0);
         // DC operating point of every stage, then each network charged to it
         q1.settle(); qd.settle(); q2.settle(); q3.settle(); ltp.settle();
         rN1.initDC(q1.vd0); rN2.initDC(q2.vd0); rN3.initDC(q3.vd0); dN.initDC(q1.vd0); dL.initDC(qd.vd0);
@@ -374,7 +375,10 @@ public:
     double MKH = std::getenv("MKH") ? std::atof(std::getenv("MKH")) : 0.09, MK_ON = std::getenv("MKON") ? std::atof(std::getenv("MKON")) : 0.5;
 #else
     static constexpr double G0T = UH20_G0, ONSET_CLEAN = 1.05, MKB = 0.09, ONSET_HOT = 0.2, HOT_POW = 0.3;   // (round 7) retuned with the new ONSET table
-    static constexpr double MKH = 0.09, MK_ON = 0.5;
+    // (alias_music, 2026-11-29) MKH 0.09 -> 0: the high-gain makeup ((G / G0)^(0.09 ln(0.5 / onset)), up to +11 dB at all gain 10) drove the
+    // stages after the LEDs hard enough that they aliased into the band below 200 Hz (8x against 32x: -74 dBFS on the Red Rocks riff's
+    // empty low band; -97 without it, as at b7ed1cc's -96); Clip's loudness at high gain is retuned with the onset table (clip_tune)
+    static constexpr double MKH = 0.0, MK_ON = 0.5;
     static constexpr double KAPPA_LO = 3.9, KAPPA_HI = 1.0, KM_LO = 3.0, KM_HI = 9.5, CPOW = 0.35;
 #endif
     double clipGain(const Params& q) const {
@@ -444,6 +448,30 @@ public:
 #else
     static constexpr double RAILK = 0.25, LMK = 1.0;
 #endif
+    // the Clip stage's memoryless part, h(u) = the voltage after Rs for the drive u (the op-amp's rails, then the LED string through Rs),
+    // tabulated with its antiderivative on a 1 mV grid over the rails' span (+/-15 V; outside it h is constant), for ledAdaa
+    struct LedTable {
+        static constexpr double U0 = 15.0, D = 1e-3; static constexpr int N = 30001;
+        std::vector<double> h, H;
+        LedTable(double Rs, double Vsat, double isUp, double nvtUp, double isDn, double nvtDn) : h(N), H(N) {
+            for (int i = 0; i < N; ++i) { const double u = -U0 + i * D, v = softRail(u, -Vsat, Vsat, 0.5); h[i] = v - jk::diodeString(v, Rs, isUp, nvtUp, isDn, nvtDn) * Rs; }
+            H[0] = 0; for (int i = 1; i < N; ++i) H[i] = H[i - 1] + 0.5 * D * (h[i - 1] + h[i]);   // exact for the piecewise-linear h
+        }
+        double hv(double u) const { const double x = (std::min(std::max(u, -U0), U0) + U0) / D; const int i = std::min((int)x, N - 2); const double t = x - i; return h[i] + (h[i + 1] - h[i]) * t; }
+        double Hv(double u) const {
+            if (u <= -U0) return H[0] + h[0] * (u + U0);
+            if (u >= U0) return H[N - 1] + h[N - 1] * (u - U0);
+            const double x = (u + U0) / D; const int i = std::min((int)x, N - 2); const double t = (x - i) * D;
+            return H[i] + h[i] * t + (h[i + 1] - h[i]) * t * t / (2 * D);
+        }
+    };
+    const LedTable& ledTable() const { static const LedTable T(cp.Rs, cp.Vsat, ISLED2, NVT2, ISLED, NVT1); return T; }
+    double ledU1 = 0, ledH1 = 0;
+    double ledAdaa(double u) {
+        const LedTable& T = ledTable(); const double Hu = T.Hv(u), du = u - ledU1;
+        const double y = std::abs(du) > 1e-6 ? (Hu - ledH1) / du : T.hv(0.5 * (u + ledU1));
+        ledU1 = u; ledH1 = Hu; return y;
+    }
     static double softRail(double v, double lo, double hi, double k) {
         if (v > hi - k) return hi - k * std::exp(-(v - (hi - k)) / k);
         if (v < lo + k) return lo + k * std::exp((v - (lo + k)) / k);
@@ -536,10 +564,18 @@ public:
 #endif
         if (con) {   // CLIP: Q1's follower -> 10 uF -> drive stage (G) -> Rs -> the LEDs -> buffer -> 1 / G -> buffer, back at the follower's level
             // (the op-amp's output saturates smoothly within 0.5 V of its swing, as an output stage does: a hard clamp aliased)
-            const double v = softRail(cdrv.process(ccin.process(b1 - q1.vd0)), -cp.Vsat, cp.Vsat, 0.5); ledV = v;
+            const double u = cdrv.process(ccin.process(b1 - q1.vd0)), v = softRail(u, -cp.Vsat, cp.Vsat, 0.5); ledV = v;
             // the LEDs: two in series conduct on the positive swing, one on the negative
-            double il; if constexpr (kRef) il = jk::diodeString(v, cp.Rs, ISLED2, NVT2, ISLED, NVT1); else il = led.solve(v, cp.Rs, ISLED2, NVT2, ISLED, NVT1);
-            b1 = q1.vd0 + cmk.process(v - il * cp.Rs);
+            if constexpr (kRef) {
+                const double il = jk::diodeString(v, cp.Rs, ISLED2, NVT2, ISLED, NVT1);
+                b1 = q1.vd0 + cmk.process(v - il * cp.Rs);
+            } else {
+                // (alias_music, 2026-11-29) the op-amp's rails and the LEDs are memoryless together (the voltage after Rs as a function
+                // of the drive u), so they run with first-order antiderivative anti-aliasing over an exact table of that function and its
+                // integral (ledTable: the diode string solved exactly): at Clip 10 and high gain the drive G is large and the LEDs' knee,
+                // sampled at the inner rate, aliased into the band below 200 Hz (8x against 32x: -72 dBFS where the riff leaves it empty)
+                b1 = q1.vd0 + cmk.process(ledAdaa(u));
+            }
         }
         UH20_LAP(2);
         if (don || xf > 0) {   // DRIVE: Q1's follower -> Drive pot -> the cascaded J201 -> its own follower, in place of Q1's
