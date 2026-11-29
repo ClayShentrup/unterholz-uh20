@@ -69,63 +69,8 @@ struct Biquad {
 };
 
 
-// (round 5) resampling: a cascade of polyphase IIR half-band filters (two parallel chains of first-order allpasses in z^-2, the
-// structure of Valenzuela & Constantinides 1983 and of Laurent de Soras' HIIR), one per factor of 2, each designed for its rate:
-// flat to 20 kHz and -110 dB from (low rate - 20 kHz) up (Kahles, Esqueda & Valimaki, "Oversampling for nonlinear waveshaping:
-// choosing the right filters", JAES 67(6), 2019). The 8th-order Butterworth they replace (v0.3-v0.5) let 28-43 kHz through
-// 30-60 dB down, and the decimator folded it onto 5-20 kHz.
-struct HalfBand {
-    int n = 0; double a[16] = {}, x1[16] = {}, y1[16] = {}; double held = 0;
-    void design(double tw, double attDb) {   // tw: transition band over the high rate
-        const double kPi_ = 3.14159265358979323846;
-        double k = std::tan((1 - tw * 2) * kPi_ / 4); k *= k;
-        const double kk = std::pow(1 - k * k, 0.25), e = 0.5 * (1 - kk) / (1 + kk), e2 = e * e, e4 = e2 * e2;
-        const double q = e * (1 + e4 * (2 + e4 * (15 + 150 * e4)));
-        double at = std::pow(10.0, -attDb / 10); at = at / (1 - at);
-        int order = (int)std::ceil(std::log(at * at / 16) / std::log(q)); if (order % 2 == 0) ++order;
-        n = std::min(16, (order - 1) / 2);
-        for (int i = 0; i < n; ++i) {
-            const int c = i + 1; double num = 0, den = 0;
-            for (int m = 0, sg = 1; m < 64; ++m, sg = -sg) { const double t = std::pow(q, m * (m + 1)) * std::sin((m * 2 + 1) * c * kPi_ / order) * sg; num += t; if (std::abs(t) < 1e-100) break; }
-            for (int m = 1, sg = -1; m < 64; ++m, sg = -sg) { const double t = std::pow(q, m * m) * std::cos(m * 2 * c * kPi_ / order) * sg; den += t; if (std::abs(t) < 1e-100) break; }
-            num *= std::pow(q, 0.25); den += 0.5;
-            const double ww = num / den, w2 = ww * ww, x = std::sqrt((1 - w2 * k) * (1 - w2 / k)) / (1 + w2);
-            a[i] = (1 - x) / (1 + x);
-        }
-        reset();
-    }
-    void reset() { for (int i = 0; i < 16; ++i) x1[i] = y1[i] = 0; held = 0; }
-    // the two branches: the even-indexed sections (branch 0) and the odd ones (branch 1), each a cascade of (a + z^-1) / (1 + a z^-1)
-    inline double branch(int b, double x) {
-        for (int i = b; i < n; i += 2) { const double y = a[i] * (x - y1[i]) + x1[i]; x1[i] = x; y1[i] = y; x = y; }
-        return x;
-    }
-    // x2 up: one low-rate sample in, two high-rate samples out (times 2: the zero-stuffing's gain)
-    inline void up(double x, double& e, double& o) { e = branch(0, x); o = branch(1, x); }
-    // /2 down: two high-rate samples in (x[2m], x[2m+1]), one out: 0.5 (A0(x[2m]) + A1(x[2m - 1]))
-    inline double down(double x0, double x1_) { const double y = 0.5 * (branch(0, x0) + held); held = branch(1, x1_); return y; }
-};
-struct Resampler {   // the cascade for an oversampling factor of 1, 2, 4, 8 or 16
-    int st = 0; HalfBand up[4], dn[4];
-    void design(double hostRate, int os) {
-        st = os >= 16 ? 4 : os >= 8 ? 3 : os >= 4 ? 2 : os >= 2 ? 1 : 0;
-        for (int i = 0; i < st; ++i) { const double lo = hostRate * (1 << i), tw = std::max(0.01, (lo / 2 - 20000) / (2 * lo)); up[i].design(tw, 110); dn[i].design(tw, 110); }
-    }
-    void reset() { for (auto& h : up) h.reset(); for (auto& h : dn) h.reset(); }
-    // one host sample -> os internal samples (out), and os internal samples -> one host sample
-    inline void upsample(double x, double* out) {
-        double b0[16], b1[16]; b0[0] = x; int m = 1; double* src = b0; double* dst = b1;
-        for (int i = 0; i < st; ++i) { for (int j = 0; j < m; ++j) up[i].up(src[j], dst[2 * j], dst[2 * j + 1]); m *= 2; std::swap(src, dst); }
-        for (int j = 0; j < m; ++j) out[j] = src[j];
-    }
-    inline double downsample(const double* in) {
-        double b0[16], b1[16]; int m = 1 << st; for (int j = 0; j < m; ++j) b0[j] = in[j]; double* src = b0; double* dst = b1;
-        for (int i = st - 1; i >= 0; --i) { m /= 2; for (int j = 0; j < m; ++j) dst[j] = dn[i].down(src[2 * j], src[2 * j + 1]); std::swap(src, dst); }
-        return src[0];
-    }
-};
-
-// 8th-order Butterworth low-pass (v0.3-v0.5's oversampling filters, kept for the record)
+// 8th-order Butterworth low-pass (oversampling filters; to be replaced by Rootstock's polyphase IIR half-bands, Kahles, Esqueda &
+// Valimaki, JAES 2019, when that framework's v0.1.0 lands)
 struct Butter8 {
     Biquad s[4];
     void set(double f, double fs) { s[0].lp2(f, 0.5098, fs); s[1].lp2(f, 0.6013, fs); s[2].lp2(f, 0.9000, fs); s[3].lp2(f, 2.5629, fs); }
@@ -191,11 +136,11 @@ public:
 #endif
         srate = sampleRate; OS = osFor(srate); FSI = srate * OS;
         XF = kRef ? 32768 : (int)std::lround(32768 * FSI / 384000);
-        rs.design(srate, OS);
+        aaup.set(18000, FSI); aadn.set(18000, FSI);
         built = false; brightPos = tgt.bright ? 1.0 : 0.0; shiftPos = tgt.shift ? 1.0 : 0.0; update(tgt, true); reset(); gliding = false;
     }
     void reset() {
-        rs.reset();
+        aaup.reset(); aadn.reset();
         for (auto* b : {&chp, &cp1, &cp2, &clp1, &clp2, &cdrv, &cmk, &ccin, &psh, &rsh}) b->reset();
         // DC operating point of every stage, then each network charged to it
         q1.settle(); qd.settle(); q2.settle(); q3.settle(); ltp.settle();
@@ -219,14 +164,17 @@ public:
         // the input calibration and the output trim follow their settings per sample (10 ms), so a jump does not step or zipper
         ivs += (p.inputVolts - ivs) * kgain; gcur += (gout - gcur) * kgain;
         const double xin = in * ivs;
-        double ub[16], ab[16];
-        UH20_LAP(0);
-        rs.upsample(xin, ub);
-        UH20_LAP(1);
-        for (int k = 0; k < OS; ++k) ab[k] = amp(ub[k]);
-        UH20_LAP(12);
-        const double ydec = rs.downsample(ab);
-        UH20_LAP(13);
+        double ydec = 0;
+        for (int k = 0; k < OS; ++k) {
+            UH20_LAP(0);
+            const double u = aaup.process(k == 0 ? xin * OS : 0.0);
+            UH20_LAP(1);
+            const double a = amp(u);
+            UH20_LAP(12);
+            const double z = aadn.process(a);
+            UH20_LAP(13);
+            if (k == 0) ydec = z;
+        }
         if (!std::isfinite(ydec)) { reset(); return 0; }   // and should anything inside ever diverge, start again from rest
         return ydec * gcur;
     }
@@ -309,17 +257,17 @@ public:
     }
     Params p;
     double srate = 48000, FSI = 384000;
-    Resampler rs;
+    Butter8 aaup, aadn;
     jk::JStage q1, qd, q2, q3;     // input stage, Drive stage, the two gain stages
     jk::LongTailPair ltp;
     jk::Network<10> rN1;  // Q1 drain -> 4.7k -> A -> Mark III stack -> Volume (bright) -> 22n -> Q2 gate (1M); A -> 0.47u -> LEDs
     jk::Network<3> rN2;   // Q2 drain -> 22n -> 100k -> Q3 gate (6.8k)
-    jk::Network<5> rN3;   // Q3 drain -> 100n -> 47k -> Master (1M log) -> 0.1u -> LTP gate (1M)
+    jk::Network<5> rN3;   // Q3 follower -> 4.7k -> 1u -> 4.7k -> Master (100k, the level law) -> 1u -> LTP gate (100k)
     // DRIVE stage parts (v0.3.1): coupling cap, the resistors above and below the 100k pot, gate stopper, drain resistor and the
     // capacitor across it, source resistor and its (partial) bypass
-    struct DriveParts { double Cc = 47e-9, Rtop = 220e3, Rbot = 9100, Rstop = 47e3, Rd = 68e3, Cd = 680e-12, Rs = 1500, Cs = 0.68e-6; } dp;
+    struct DriveParts { double Cc = 47e-9, Rtop = 270e3, Rbot = 10e3, Rstop = 47e3, Rd = 68e3, Cd = 1e-9, Rs = 1500, Cs = 0.68e-6; } dp;
     jk::Network<5> dN;    // Drive: Q1 follower -> 1k -> 47n -> 100k -> 100k log pot (3.3k below it) -> 47k gate stopper -> Drive stage gate
-    jk::Network<1> dL;    // Drive stage drain: 470p across its 68k drain resistor
+    jk::Network<1> dL;    // Drive stage drain: 1 nF across its 68k drain resistor
     double dw = 1;        // the Drive blend gang: 0 = Q1's follower, 1 = the Drive stage
     static constexpr double DBLEND = 0.3;
     jk::Network<2> cpl;   // LTP drain 2 -> 1u -> LM3886 + input (47k)
@@ -335,13 +283,14 @@ public:
     // together the drive G -> Rs 4.7k -> the LEDs (two red LEDs in series on the positive swing, one on the negative) -> buffer ->
     // 1/4 -> channel 2 of the PGA2311 at 1 / G (times the makeup MK) -> x4 -> a buffer referenced to the follower's resting voltage
     // (the follower's output through 1M / 10 uF, buffered) -> the Drive stage and the stack, as the follower drives them at Clip 0.
-    // The two channels are the Clip pot's two gangs, set by the head's MCU: G = G0^(1 - c) (VK / (KAPPA ONSET))^c, c = Clip / 10,
-    // where ONSET is the amplitude at this node where the stages after it begin to squash (measured from this circuit at Clip 0
-    // over ANTRIEB, LAUT and SUMME by tools/uh20_onset, the table below, which the MCU holds). At 10 the LEDs' knee, referred back
-    // through 1 / G, sits KAPPA times the onset, so the LEDs take the peaks that the stages used to squash and the stages are
-    // driven only KAPPA past their onset; at 0 (G0) the knee is above anything the follower can swing. The small-signal gain is
-    // MK^c at every setting: the clean tone does not move. Where nothing after the node squashes (a clean setting, VK / (KAPPA
-    // ONSET) under G0) G stays at G0 and Clip does nothing, as the spec says: there is no distortion to convert.
+    // The two channels are the Clip pot's two gangs, set by the head's MCU (see clipGain and hardware/DESIGN.md): G = G0^(1 - c)
+    // (VK / (KAPPA ONSET))^c, c = (Clip / 10)^CPOW, where ONSET is the amplitude at this node where the stages after it begin to
+    // squash (measured from this circuit at Clip 0 over ANTRIEB, LAUT and SUMME by tools/uh20_onset, the table below, which the MCU
+    // holds). At 10 the LEDs' knee, referred back through 1 / G, sits KAPPA times the onset, so the LEDs take the peaks that the
+    // stages used to squash and the stages are driven only KAPPA past their onset; at 0 (G0) the knee is above anything the follower
+    // swings but its hardest picks. The return channel's makeup is 1 where the LEDs take nothing over and a fraction of a dB where
+    // they take over most. Where nothing after the node squashes (a clean setting) G stays near G0 and Clip does little, as the
+    // spec says: there is little distortion to convert.
     struct ClipParts { double Rs = 4.7e3, Vsat = 13.5, VK = 1.45, G0 = UH20_G0, Gmax = 101; } cp;
     static constexpr double ONSET_MIN = 1e-3;
 #include "UH20Onset.inc"
@@ -364,23 +313,27 @@ public:
         return std::exp(std::log(KAPPA_LO) + (std::log(KAPPA_HI) - std::log(KAPPA_LO)) * t);
     }
 #if UH20_TUNE
-    double KAPPA_LO = std::getenv("K_LO") ? std::atof(std::getenv("K_LO")) : 3.5, KAPPA_HI = std::getenv("K_HI") ? std::atof(std::getenv("K_HI")) : 1.2;
+    double KAPPA_LO = std::getenv("K_LO") ? std::atof(std::getenv("K_LO")) : 3.9, KAPPA_HI = std::getenv("K_HI") ? std::atof(std::getenv("K_HI")) : 1.0;
     double KM_LO = std::getenv("KM_LO") ? std::atof(std::getenv("KM_LO")) : 3.0, KM_HI = std::getenv("KM_HI") ? std::atof(std::getenv("KM_HI")) : 9.5;
     double CPOW = std::getenv("CPOW") ? std::atof(std::getenv("CPOW")) : 0.4;
     double G0T = std::getenv("G0") ? std::atof(std::getenv("G0")) : UH20_G0;
-    double ONSET_CLEAN = std::getenv("OCLEAN") ? std::atof(std::getenv("OCLEAN")) : 0.7;
+    double ONSET_CLEAN = std::getenv("OCLEAN") ? std::atof(std::getenv("OCLEAN")) : 1.1, MKB = std::getenv("MKB") ? std::atof(std::getenv("MKB")) : 0.07;
+    double ONSET_HOT = std::getenv("OHI") ? std::atof(std::getenv("OHI")) : 0.2, HOT_POW = std::getenv("OG") ? std::atof(std::getenv("OG")) : 0.3;
 #else
-    static constexpr double G0T = UH20_G0, ONSET_CLEAN = 0.7;
-    static constexpr double KAPPA_LO = 3.5, KAPPA_HI = 1.2, KM_LO = 3.0, KM_HI = 9.5, CPOW = 0.4;
+    static constexpr double G0T = UH20_G0, ONSET_CLEAN = 1.1, MKB = 0.07, ONSET_HOT = 0.2, HOT_POW = 0.3;
+    static constexpr double KAPPA_LO = 3.9, KAPPA_HI = 1.0, KM_LO = 3.0, KM_HI = 9.5, CPOW = 0.4;
 #endif
     double clipGain(const Params& q) const {
         const double on = onsetAt(q.drive, q.volume, q.master), c = std::pow(clampd(q.clip / 10, 0, 1), CPOW);
         // (round 5) where the stages only begin to squash on the hardest picks (an onset above ONSET_CLEAN at the node), the knee moves
         // out with the onset, so a clean setting keeps its few squashed peaks as they were (Clip is subtle there, as the spec says)
-        const double g10 = cp.VK / (kappaAt(q.master) * std::max(1.0, on / ONSET_CLEAN) * on);
+        const double g10 = cp.VK / (kappaAt(q.master) * std::max(1.0, on / ONSET_CLEAN) * std::pow(std::max(1.0, ONSET_HOT / on), HOT_POW) * on);
         // the PGA2311 steps its gain in 0.5 dB steps at zero crossings; the plug-in moves it continuously (the steps ticked)
         return clampd(std::pow(G0T, 1 - c) * std::pow(std::max(g10, G0T), c), G0T, cp.Gmax);
     }
+    // the makeup on the return channel, (G / G0)^MKB: 1 (exactly) where the LEDs have nothing to take over, a fraction of a dB where they
+    // take over most of the squashing, which holds the loudness there
+    double clipMakeup(const Params& q) const { return std::pow(clipGain(q) / G0T, MKB); }
 #if UH20_PROBE
     double pr[8] = {};   // probe: Q2 drain, G3, Q3 gate in, Q3 drain, pair gate, pair out, speaker, first-stage out
 #endif
@@ -445,8 +398,9 @@ public:
     }
 
     inline double amp(double vin) {
+        // Q1: while its gate conducts, the clamp and the stage are solved together for this sample's source voltage (round 5)
         const double g1 = gate(vin, 1e3, q1.vs, gc1);
-        const double d1 = stage(q1, g1, 0, 0);   // drain drives an op-amp follower only
+        const double d1 = g1 != vin ? q1.tickLinGate(vin, 1e3, 0, 0) : stage(q1, g1, 0, 0);   // drain drives an op-amp follower only
         double b1 = buf(d1);
 #if UH20_PROBE
         pr[7] = b1;
@@ -605,7 +559,7 @@ public:
         {
             // the drive G and the return 1 / G (flat across the audio band: the op-amps' own bandwidth is far above it)
             const double G = clipGain(p), K = 2 * fs;
-            cdrv.set(G, 0, 0, 0, 0); cmk.set(1 / G, 0, 0, 0, 0);
+            cdrv.set(G, 0, 0, 0, 0); cmk.set(clipMakeup(p) / G, 0, 0, 0, 0);
             ccin.firstOrder(0, 10e-6 * 100e3, 1, 10e-6 * 100e3, K);   // 10 uF into the op-amp's 100k bias resistor: 0.16 Hz
         }
         const double ma = clampd(levelLaw(p.master / 10), 0.0005, 0.9995);
@@ -622,12 +576,12 @@ public:
             if (dr > 0) rsh.firstOrder(hr, hr * tr * Ar, 1, tr, K); else rsh.firstOrder(1 / hr, tr / hr, 1, tr * Ar, K);
         }
 
-        // ---- DRIVE: a cascaded J201 of the same family (Rd 68k || 470p, Rs 1.5k || 0.68u), fed through 47n and a 100k log pot with
-        // 100k above it and 3.3k below it (so the stage's input runs from 1/60 of Q1's output just past the switch to 1/2 at 10: the low
-        // end starts just above the clean tone's level, the top is the most gain the design allows), into the gate through a 47k stopper; at 0 a switch takes the
-        // stage out (Q1 drives the stack, as v0.2). The stopper limits the gate current when the gate conducts and the small coupling
-        // capacitor lets the bias recover in milliseconds, so a hard pick cannot block the stage; the partial bypass trims the lows
-        // ahead of the clipping and the 470p the fizz after it.
+        // ---- DRIVE: a cascaded J201 of the same family (Rd 68k || 1n, Rs 1.5k || 0.68u), fed from an inverting buffer through 47n and
+        // a 100k log pot with 270k above it and 10k below it (the stage's input runs from about 1/37 of the follower's swing just past
+        // the switch to about 0.29 at 10), into the gate through a 47k stopper; at 0 a switch takes the stage out (Q1 drives the stack),
+        // and a digital pot blends it in over the first 30% of the travel. The stopper limits the gate current when the gate conducts and
+        // the small coupling capacitor lets the bias recover in milliseconds, so a hard pick cannot block the stage; the partial bypass
+        // trims the lows ahead of the clipping and the 1 nF the fizz (and the hiss at the top of the knob) after it.
         const bool donNew = p.drive >= 0.05;
         // the blend gang (linear pot, a pan); switched out, it keeps its last setting while the stage fades away
         if (donNew || first) dw = clampd(p.drive / 10 / DBLEND, 0, 1);

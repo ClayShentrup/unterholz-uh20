@@ -81,12 +81,12 @@ CPR lg2 pn 0.1u
 RPR pn 0 {presenceR(pres):.9g}
 """
 # DRIVE stage parts (v0.3.1): kn may override them (dcc, drtop, drbot, drstop, drs, dcs, dcd) to try alternatives
-DRIVE = dict(dcc=47e-9, drtop=220e3, drbot=9.1e3, drstop=47e3, drs=1.5e3, dcs=0.68e-6, dcd=680e-12)
+DRIVE = dict(dcc=47e-9, drtop=270e3, drbot=10e3, drstop=47e3, drs=1.5e3, dcs=0.68e-6, dcd=1e-9)
 # SAG parts (v0.5), as SagParts in the engine
 SAG = dict(law=0.75, reff=50.0, ra=33e3, rr=100e3, c=1e-6, kl=0.5, kp=22e3 / (2 * 30e3), dmax=17.0)
 # CLIP parts (v0.5, the character Clip), as ClipParts and clipGain in the engine: the MCU's law from its ONSET table
 # (source/dsp/UH20Onset.inc), the two PGA2311 channels as gain blocks (the plug-in, like this netlist, moves the gain continuously)
-CLIP = dict(rs=4.7e3, vsat=13.5, vk=1.45, g0=0.2, gmax=101, cpow=0.4, k_lo=3.5, k_hi=1.2, km_lo=3.0, km_hi=9.5, onset_clean=0.7)
+CLIP = dict(rs=4.7e3, vsat=13.5, vk=1.45, g0=0.2, gmax=101, cpow=0.4, k_lo=3.9, k_hi=1.0, km_lo=3.0, km_hi=9.5, onset_clean=1.1, onset_hot=0.2, hot_pow=0.3, mkb=0.07)
 def onset_table():
     import re
     src = open(os.path.join(H, "../../source/dsp/UH20Onset.inc")).read()
@@ -104,7 +104,7 @@ def kappa_at(master):
     return math.exp(math.log(c["k_lo"]) + (math.log(c["k_hi"]) - math.log(c["k_lo"])) * t)
 def clip_gain(clip, drive, volume, master):
     c = CLIP; on = onset_at(drive, volume, master); x = min(max(clip / 10, 0), 1) ** c["cpow"]
-    g10 = c["vk"] / (kappa_at(master) * max(1.0, on / c["onset_clean"]) * on)
+    g10 = c["vk"] / (kappa_at(master) * max(1.0, on / c["onset_clean"]) * max(1.0, c["onset_hot"] / on) ** c["hot_pow"] * on)
     return min(max(c["g0"] ** (1 - x) * max(g10, c["g0"]) ** x, c["g0"]), c["gmax"])
 def clip_stage(jub, kn):
     """CLIP at Q1's follower (node b1 -> b1c): 10u into the drive (PGA2311 channel 1 with its x1/4 and x4: a gain block G), Rs, the
@@ -119,7 +119,7 @@ RCS co cl {c['rs']:.6g}
 DC1 cl cl2 LED
 DC2 cl2 0 LED
 DC3 0 cl LED
-BREF b1c 0 V=V(cl)/{G:.9g}+V(vref)
+BREF b1c 0 V=V(cl)*{(G / c["g0"]) ** c["mkb"] / G:.9g}+V(vref)
 * the rest reference: the follower's resting voltage, low-passed far below audio (a buffered RC from the follower)
 RREF b1 vrf 1Meg
 CREF vrf 0 10u

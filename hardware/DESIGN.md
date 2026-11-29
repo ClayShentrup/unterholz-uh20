@@ -35,15 +35,17 @@ distortion" with a perceptual model (Rnonlin, Tan, Moore, Zacharov & Mattila 200
   OPA2134 at ×4 on ±15 V: together the drive G -> 4.7k -> the LEDs (two red LEDs in series on the positive swing, one on the
   negative) -> buffer -> 1/4 -> channel 2 at MK / G -> ×4 -> a buffer referenced to the follower's resting voltage (1M / 10 µF from
   the follower, buffered). The two channels are the knob's two gangs; the small-signal gain is MK, the makeup, at every setting.
-- **Law (the head's MCU).** G = G0^(1 - c) (VK / (KAPPA ONSET))^c with c = (Clip / 10)^0.5, quantised to the PGA2311's 0.5 dB steps;
-  G0 = 0.25 (the LEDs' knee, 1.45 V, sits at 5.8 V on the follower: only the hardest picks reach it); VK = 1.45 V. ONSET is the
-  follower amplitude where the stages after it reach -35 dB THD (196 Hz, Clip 0), measured from this circuit over ANTRIEB, LAUT and
-  SUMME 0-10 (`tools/uh20_onset`, `source/dsp/UH20Onset.inc`, 1331 values the MCU holds; trilinear in the log). KAPPA, how far past
-  the onset the LEDs' knee lands at Clip 10, runs from 3.8 at SUMME 3 to 1.4 at 9.5 (log-linear): where the power section after the
-  LEDs squashes too (high SUMME) the knee must sit closer to the onset to be heard, and where nothing after the preamp hides the
-  LEDs' edge (low SUMME) further past it, or the amount of distortion rises. MK = (G / G0)^0.05: a fraction of a dB where the LEDs
-  take over a lot, which holds the loudness. Where the stages after the node never squash (VK / (KAPPA ONSET) under G0), G stays at
-  G0 and Clip does nothing, as the spec says: there is little distortion to convert at clean settings.
+- **Law (the head's MCU).** G = G0^(1 - c) (VK / (KAPPA ONSET))^c with c = (Clip / 10)^0.4; G0 = 0.2 (the LEDs' knee, 1.45 V,
+  sits at 7.3 V on the follower: only the very hardest picks reach it); VK = 1.45 V. ONSET is the follower amplitude where the stages
+  after it reach -35 dB THD (196 Hz, Clip 0, the reference clean tone), measured from this circuit over ANTRIEB, LAUT and SUMME 0-10
+  (`tools/uh20_onset`, `source/dsp/UH20Onset.inc`, 1331 values the MCU holds; trilinear in the log). KAPPA, how far past the onset
+  the LEDs' knee lands at Clip 10, runs from 3.9 at SUMME 3 to 1.0 at 9.5 (log-linear): where the power section after the LEDs
+  squashes too (high SUMME) the knee must sit closer to the onset to be heard, and where nothing after the preamp hides the LEDs' edge
+  (low SUMME) further past it, or the amount of distortion rises. It is also moved out by (ONSET / 1.1 V) where the onset is above
+  1.1 V (a clean setting: only the hardest picks squash) and by (0.2 V / ONSET)^0.3 where it is under 0.2 V (high gain, where the
+  LEDs would otherwise take the level down). The return channel adds MK = (G / G0)^0.07: exactly 1 where the LEDs have nothing to
+  take over, up to about 1.5 dB at Drive 8 and Clip 10, which holds the loudness. Where VK / (KAPPA ONSET) is under G0, G stays G0
+  and Clip does nothing.
 - **Verified.** `clip_character` (cab on, the suite's guitar DI): see the suite results in the release notes for the numbers per
   context. ngspice (`spice/rhythm.py`, the same law from the same table) against the engine: see `verify/README.md`.
 
@@ -54,8 +56,8 @@ distortion" with a perceptual model (Rnonlin, Tan, Moore, Zacharov & Mattila 200
   Drive stage's own voicing moved the spectrum 4-6 dB in the knob's first unit ("less than off" in the review); now 0.3 dB at 0.5,
   1.2 at 1. The inverter keeps every harmonic's sign against the stages after it (with the inversion after the stage instead, its
   second harmonic cancelled Q2's: 14-19 dB less low-level distortion).
-- **Quieter top.** 220k above the pot and 9.1k below (was 100k / 5.6k: the same minimum divider), 680 pF across the drain (was
-  470 pF): hiss between notes at Drive 10 + Volume 10 -21.6 dB re the playing on the suite's synthetic DI, whose pickup noise is
+- **Quieter top.** 270k above the pot and 10k below (was 100k / 5.6k: about the same minimum divider), 1 nF across the drain (was
+  470 pF): hiss between notes at Drive 10 + Volume 10 -21.9 dB re the playing on the suite's synthetic DI (at the reference tone), whose pickup noise is
   -78 dBFS (was -16.9; the suite's limit at a hot setting -20). A real DI's gaps (the puzzle lead's sit at -65 dBFS) still come out
   only 2-3 dB under the playing with Volume, Drive and Master at 10, as in v0.4.1: at that much gain the room noise is part of the
   sound, as on any high-gain amp.
@@ -63,11 +65,18 @@ distortion" with a perceptual model (Rnonlin, Tan, Moore, Zacharov & Mattila 200
 ### Tone stack tapers (from the stock stack in ngspice)
 
 `spice/stack_bass.py` (with `midlaw.py`, `trelaw.py`) runs the stock Mark III-style stack (250k treble, 250k bass, 25k mid, 250 pF,
-100k slope, 0.1 µF, 0.047 µF; 68k source, 1M Volume) and finds the pot positions where its response moves in four equal steps:
-- Bass (100 Hz): 6.4 dB in all, 97% of it by 29% of the 25k pot, nothing after. Now a 7.5k "A" pot (20% at half); quarters 21 /
-  29 / 30 / 17%. The suite's small-signal floor for Bass is this stack's 6.4 dB less a margin: 6.0 dB (tests/sanity/uh20.json).
-- Middle (500 Hz): 18.5 dB from 0 to the 5k top; a linear pot did 12 of it by 7. Now a 5k audio pot, 2 (14.3^x - 1) / 13.3.
+100k slope, 0.1 µF, 0.047 µF; 68k source, 1M Volume) and finds the pot positions where its response moves in equal steps:
+- Bass: at 63 Hz 9.4 dB, complete by about 60% of the 25k pot; at 100 Hz 6.4 dB, complete by 29%. Now a 15k audio pot,
+  0.6 (28^x - 1) / 27 of 25k. The suite's small-signal floor for Bass is the stock stack's 9.4 dB at 63 Hz less a margin: 8.5 dB.
+- Middle (500 Hz): 14.3 dB over the stock 2.5k pot (round 4's 5k top made Middle's top half a gain and boom control, the review
+  found); now the stock 2.5k pot on an audio taper, (9^x - 1) / 8.
 - Treble (4 kHz re 500 Hz): 11.9 dB; a linear pot did half of it in the first 30%. Now a 25k audio pot, (6^x - 1) / 5.
+- At lead the stack fades, as on any amp whose stack sits ahead of the gain. The suite's per-quarter floors there come from the
+  reference: the same engine with the stock pots (`UH20_STOCK_TAPERS`), whose Treble quarters sum to 3.1 / 3.0 dB at Drive 8 / Drive 8
+  Master 9.5 and Bass's to 3.3 / 2.6 dB; the floor is 80% of an even split (tests/sanity/uh20.json `quarter_floors`). Middle's
+  reference sums to 7.2-7.7 dB, so its floor stays the suite's.
+- The reference clean tone (v0.4.1's Treble 3, Middle 7, Bass 5) is Treble 5.11, Middle 8.59, Bass 5.12 on these laws: the
+  plug-in's defaults.
 
 ### TIEF
 
@@ -84,13 +93,38 @@ recovery, 1 µF (90% of the droop in 56 ms; at 10 ms the droop fell mostly insid
 went under the suite's floor in every quarter). Brown-out at Sag 10: -6.3 dB at Master 10, -3.7 dB at Master 6.5 (Clay accepted about
 6 dB together with the level-matched effect rule).
 
+### Round 5: the review's findings and the audit's
+
+- **The power section's loop, delay-free.** The pair, the coupling into the LM3886, the LM3886 (smooth at its rails) and the global
+  feedback are solved together each sample (`LongTailPair::tickZdf`: a two-dimensional Newton in the tail voltage and side 2's
+  current, with a trust region and a bracketed nested fallback, about 1 call in 2500 at the hottest settings). v0.3-v0.5 round 4
+  took gate 2 from the last sample's speaker voltage: a one-sample loop delay (+0.26 dB at 18 kHz at Presence 0). Gate 1's clamp is
+  evaluated at the tail voltage being solved for. Against ngspice: levels within 0.03 dB at every node (Presence 0, 15 kHz: -0.01 dB).
+- **The supply current is the speaker's.** A 12-inch driver's impedance (Re 6.4 Ω, Le 0.6 mH, motional resonance 85 Hz, Qms 5,
+  Qes 0.6) instead of an 8 Ω resistor: the current the rails deliver and Sag senses, lower at resonance.
+- **Robustness.** A NaN or Inf input sample is treated as silence (one used to poison the upsampling filter and silence the amp
+  until reload), and the engine restarts from rest should its output ever diverge. The input calibration and the output trim follow
+  their settings per sample (10 ms), TIEF's depth network glides like HELL's contact, and Presence gang B saturates smoothly.
+- **Clip.** No makeup gain (the small-signal gain is exactly 1 at every setting now) and no 0.5 dB grid (the steps ticked when the
+  knob turned; a PGA2311 steps at zero crossings, the plug-in moves continuously). Where the stages only begin to squash on the hardest
+  picks (an onset above 0.7 V at the node), the knee moves out with the onset, so a clean setting keeps its few squashed peaks.
+- **Aliasing at the hottest corners** (Volume and Master at 10, more so with Treble, Presence and Bright at 10): the energy that folds
+  back comes from the power section. Probed at the 384 kHz internal rate, the pair's gate and output carry -31 and -38 dB of their
+  energy above 100 kHz (Q3's drain -43 dB); at Master 5 with everything else at 10 the aliasing is -76 / -64 dB (0.3 / 0.5 of full
+  scale), at Master 10 -40 / -38 dB. Gate conduction is not the cause (switching it off changes nothing); the pair's steering is. Its
+  fix (anti-aliasing for an implicit solve inside a feedback loop) waits for the shared Rootstock framework.
+- **Resampling** stays the 8th-order Butterworth until Rootstock's polyphase IIR half-bands land (a cascade tried here kept the
+  REC aliasing as it was and moved the phase above 10 kHz).
+
 ### Other
 
 - Presence's REC-output shelf (gang C) is a level-neutral tilt: at Presence 10 the hottest settings peaked at +0.9 dBFS; -1.7 now.
 - Bright's contact glides over 40 ms (10 ms left an HF burst 44 dB under the note).
 - The default SUMME is 7.8: v0.4.1's 6.5 on the smooth level law.
-- The puzzle remains (v0.4.1: Volume 5, Treble 3, Middle 7, Bass 5, Presence 6, Master 6.5) is Volume 5, Treble 5.11, Middle 6.51,
-  Bass 6.46, Presence 5, Master 7.84 here: -60.9 dB residual on the unit tests' plucks, -56.8 dB on 30 s of the lead DI.
+- The puzzle remains (v0.4.1: Volume 5, Treble 3, Middle 7, Bass 5, Presence 6, Master 6.5) is Volume 5, Treble 5.11, Middle 8.59,
+  Bass 5.12, Presence 5, Master 7.84 here, the defaults: on 30 s of the record's DI, the same loudness (0.00 LU), every third octave
+  within 0.07 dB and a -47 dB waveform residual, which is the delay-free power-section loop's phase in the top octaves (before it,
+  -61 dB).
 
 ## v0.5 (branch `ranges`, not released): a Clip that works at every gain, a Sag that behaves like a supply (2026-11-28)
 

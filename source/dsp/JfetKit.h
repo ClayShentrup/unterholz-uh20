@@ -451,6 +451,25 @@ struct JStage {
     // current: Newton with the model's own slope, from last sample's current, inside a bracket (the residual falls as the current
     // rises). It stops after a step under 1e-14 A (quadratic convergence: the root is then exact to rounding); the general
     // solver below is the fallback.
+    // (round 5) the same stage with its gate clamp solved in the same step: the gate's Thevenin source vth through rth, the gate
+    // voltage the clamp's for this sample's source voltage (v0.3-v0.5 round 4 used the last sample's). Only called while the gate
+    // conducts; Newton in the current with the clamp's slope (dvg/dvs = g' / (1/rth + g'), g' the junction's conductance), bracketed.
+    inline double tickLinGate(double vth, double rth, double G, double J) {
+        if (G != gLast) { gLast = G; igdC = 1 / (1 / Rd + G); }
+        const double s0 = src.injV(0), z = src.Zi, igd = igdC, vdk = (Vdd / Rd + J) * igd, dvds = igd + z;
+        double lo = 0, hi = IMAX, I = std::clamp(id, lo, hi);
+        for (int it = 0; it < 60; ++it) {
+            const double sv = s0 + z * I, vg = gateClamp(vth, rth, sv);
+            double sl; J201::igd(vg - sv, sl); const double kg = sl / (1 / rth + sl);
+            double gm, gds; const double vgs = vg - sv, vds = vdk - I * igd - sv, f = J201::idd(vgs, vds, gm, gds) - I;
+            if (f > 0) lo = I; else hi = I;
+            const double df = -gm * z * (1 - kg) - gds * dvds - 1;
+            double n = I - f / df; if (!(n >= lo && n <= hi)) n = 0.5 * (lo + hi);
+            if (std::abs(n - I) < TOL_I || hi - lo < TOL_I) { I = n; break; }
+            I = n;
+        }
+        idPrev2 = idPrev; idPrev = id; id = I; vd = vdk - I * igd; vs = s0 + z * I; src.process(0, id); return vd;
+    }
     inline double tickLin(double vg, double G, double J) {
         if (G != gLast) { gLast = G; igdC = 1 / (1 / Rd + G); }   // the load's conductance changes only when a knob moves
         const double s0 = src.injV(0), z = src.Zi, igd = igdC, vdk = (Vdd / Rd + J) * igd;
@@ -579,16 +598,17 @@ struct LongTailPair {
             d = 1; return v;
         };
         double a = i1, b = i2, g2 = 0, sv = 0; bool conv = false;
-        for (int it = 0; it < 30; ++it) {
+        for (int it = 0; it < 16; ++it) {
             const double d2v = A2 - B2 * x2, u = K * (cD * d2v + cS); double sl; sv = rail(u, sl);
             g2 = fbD * sv + fbS; const double dg2di = fbD * sl * K * cD * (-B2);
             double d1, dt2, c1, c2, m1, m2, dg1, dg2;
-            const double g1 = g1of(t);
+            const double g1 = g1of(t), g1d = (g1of(t + 1e-7) - g1) * 1e7;   // gate 1 follows t while its gate conducts
             a = side(g1, t, Vp, Rd, i1, d1, c1, m1, dg1); b = side(g2, t, A2, B2, x2, dt2, c2, m2, dg2);
             const double F1 = a + x2 - (t - Vn) * irt + iinj, F2 = b - x2;
-            const double J11 = d1 - irt, J12 = 1, J21 = dt2, J22 = dg2 * dg2di - 1, det = J11 * J22 - J12 * J21;
+            const double J11 = d1 + dg1 * g1d - irt, J12 = 1, J21 = dt2, J22 = dg2 * dg2di - 1, det = J11 * J22 - J12 * J21;
             double dt = (-F1 * J22 + J12 * F2) / det, di = (-J11 * F2 + J21 * F1) / det;
             if (!std::isfinite(dt) || !std::isfinite(di)) { dt = 0; di = 0; }
+            { const double lim = std::max(std::abs(dt) / 0.5, std::abs(di) / 5e-4); if (lim > 1) { dt /= lim; di /= lim; } }   // a trust region
             const double tn = std::clamp(t + dt, Vn, Vp), xn = std::clamp(x2 + di, 0.0, 4e-3);
             const bool done = std::abs(tn - t) < 1e-11 && std::abs(xn - x2) < 1e-14;
             t = tn; x2 = xn; i1 = a;
@@ -613,8 +633,8 @@ struct LongTailPair {
             };
             double tlo = Vn, thi = Vp;
             for (int k = 0; k < 80; ++k) {
-                double d1, c1, m1, dg1, dti; const double xi = solveI2(t, dti), aa = side(g1of(t), t, Vp, Rd, i1, d1, c1, m1, dg1);
-                const double F = aa + xi - (t - Vn) * irt + iinj, dF = d1 + dti - irt;
+                double d1, c1, m1, dg1, dti; const double gg1 = g1of(t), g1d = (g1of(t + 1e-7) - gg1) * 1e7, xi = solveI2(t, dti), aa = side(gg1, t, Vp, Rd, i1, d1, c1, m1, dg1);
+                const double F = aa + xi - (t - Vn) * irt + iinj, dF = d1 + dg1 * g1d + dti - irt;
                 if (F > 0) tlo = t; else thi = t;
                 double tn = t - F / dF; if (!(tn >= tlo && tn <= thi)) tn = 0.5 * (tlo + thi);
                 const bool fin = std::abs(tn - t) < 1e-11 || thi - tlo < 1e-11; t = tn; x2 = xi; i1 = aa;
