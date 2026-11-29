@@ -18,6 +18,71 @@ The deliverable is a schematic of ordinary parts. The plugin (`source/dsp/UH20En
 - First results: cold clipper 0.3%, gain stage 0.7%, input stage 1.0% of swing.
 - Interstage dividers are the tube divider × the next stage's input scale × the previous stage's output scale.
 
+## v0.5, round 7: the J201 junction capacitances, the LM3886 macro, and a DC-coupled power stage (2026-11-29)
+
+### The junction capacitances, in the engine as in the netlist
+Round 6 left the J201's gate junctions out of the engine as a "verified simplification". That was wrong: behind a high-impedance gate
+they shape the response in band. In ngspice (J201MX with and without them, Drive 5, the Drive stage's 47k stopper) they move the
+speaker by -3.5 degrees and -0.27 dB at 2 kHz and by -7 to -8.4 degrees and -0.7 dB at 12.7-16 kHz, which was all of the engine's
+remaining in-band disagreement with its netlist. Every J201 in the engine (Q1, the Drive stage, Q2, Q3, both sides of the pair) now
+carries the J201MX card's two depletion charges (SPICE's diode law: Cjo 3.002 pF gate-source and 4.06 pF gate-drain, M 0.3876, Vj
+0.5 V, Fc 0.5; `jk::Junction`, a Hermite table within 1e-9 Cjo V of the exact charge). They are integrated by BDF2 (Gear-2): L-stable
+like backward Euler, so a junction behind a stiff source (Q1's Cgs behind 1k: 3 ns against a 2.6 us sample) settles in a sample instead
+of ringing at Nyquist as the trapezoidal companion would, and second-order accurate in band, where backward Euler's damping error
+would be about 0.2 dB at 16 kHz on the Drive stage's gate. Each solve linearizes the charge about a predicted voltage and
+re-linearizes about its solution until it moves less than 1 mV (Newton on the charge, `jk::JCap`), and each junction's current goes
+back into its gate's network. With both junctions as companions, a stage's gate, source and drain voltages are linear in its channel
+current and its gate junction's current, so `JStage::tickCap` is still one equation in the current (the gate clamp nested while the
+gate conducts). `LongTailPair::tickZdfCap` solves the pair with its four junctions, its tail, drain 2, the global loop and the LM3886
+together. Q3's memoryless table and its ADAA had to go (a stage with memory); Q3 is solved like the others. Q1's gate also gets the
+netlist's 1M leak.
+
+Measured against ngspice (small signal at the speaker, `scratchpad` ph_engine.py):
+
+| | 2 kHz | 8 kHz | 12.7 kHz | 16 kHz |
+|---|---|---|---|---|
+| Drive 5, round 6 (no junctions) | +3.58 deg, +0.31 dB | +5.30 deg, +0.69 dB | +7.07 deg, +0.69 dB | +8.47 deg, +0.66 dB |
+| Drive 5, round 7 | +0.04 deg, +0.03 dB | +0.07 deg, +0.01 dB | +0.05 deg, -0.04 dB | -0.01 deg, -0.09 dB |
+| Drive 0, round 7 | +0.03 deg, +0.03 dB | +0.06 deg, +0.01 dB | +0.03 deg, -0.01 dB | -0.04 deg, -0.04 dB |
+
+A unit test holds `tickCap` to a general Newton on every node with the exact charge law (8.8e-8 V). Masked aliasing is unchanged or a
+little lower (alias_probe: Volume 10 +36.0 vs +39.1, Drive 10 +20.1 vs +22.4; the other corners within 0.4 dB): the junctions don't set it.
+The cost: the engine takes about 60% more CPU (puzzle DI, defaults 2583 -> 4146 ns per output sample; Drive 8 / Master 9 3771 -> 5542),
+nearly all of it the solves' extra structure (a junction lookup is 2.6 ns).
+
+### The LM3886 as its macro
+The netlist's LM3886 is an op-amp macro (8 MHz gain-bandwidth, 19 V/us slew, its output stage saturating smoothly at its rails, held
+from wind-up). The engine now has the same: an integrator solved by backward Euler as a fifth unknown in the pair's Newton (its
+closed-loop pole, about 1.4 MHz, is stiff at the sample rate, where Euler is L-stable and its in-band error is under 0.01 dB). It took
+the last +0.3 degrees of phase lead at 16 kHz out of the comparison above, and costs 4.3% of the CPU at defaults, 1.9% at Drive 8 /
+Master 9 (UH20_LM_MACRO=0: the ideal stage). The rail-to-rail followers stay ideal: at 384 kHz an 18 V step in one sample is 7 V/us,
+under their 20 V/us, and their 10 MHz is -0.00002 dB at 20 kHz.
+
+### Speaker DC: the LM3886 DC-coupled as a servoed difference stage
+Round 6 AC-coupled the pair's drain 2 into the LM3886 (1u / 47k) inside the global feedback loop. A coupling capacitor inside a loop
+makes a slow mode (its 47 ms times the loop gain): after hard playing at Volume 8 / Master 10 the speaker carried +0.7 V of DC for about a
+second, and in ngspice the pair's operating point drifted the same way. LM3886 designs keep speaker DC to tens of millivolts. A DC block
+in the feedback's ground leg alone didn't cure it: with the coupling still in the loop, the slow mode only got slower (the pair's bias
+still 30 mV off after 12 s). So the coupling moved out of the loop:
+- the LM3886 is a difference amplifier, gain R2 / R1 = 1 + 22k / 5.6k (R2 = 22k + 5.6k, so the same gain as before), on (drain 2 - ref);
+- ref is drain 1 through 1M / 1 uF (0.16 Hz); drain 2 and ref are each buffered by an OPA2197 follower on the 18 V supply (drain 2
+  stays within 2.9-15 V, nowhere near their rails, so the engine treats them as ideal);
+- in band that is drain 2 alone, as before (round 6's 1u / 47k stays on drain 2 as its load); at DC it is the pair's differential output;
+- the feedback's 4.7k returns through 3.3 uF: unity gain at DC, full feedback from 10.3 Hz up (the LM3886 datasheet's own kind of
+  corner). At the speaker it is -0.02 dB at 82 Hz and -0.2 dB at 41 Hz, and it doubles as a subsonic filter (closed loop -6 dB at
+  10 Hz, -15 dB at 2 Hz).
+
+Nothing AC-couples the loop, so the speaker's held DC is the pair's mismatch alone. In ngspice the loop gain (voltage injection in the
+feedback, Middlebrook) has one crossover, at 501 Hz with 147 degrees of margin, 28 dB at 1 Hz and 42 dB at 0.01 Hz; the closed loop has no
+LF peaking, and a step settles with no zero crossing at unity DC gain (the same at Volume 8 / Master 10). Smaller DC blocks gave longer
+transients after hard playing: 47 uF (0.72 Hz) left +1.3 V for over a second. Engine against the new netlist: clean -51.4 dB at the
+speaker, Drive 5 -49.6, Sag 10 -52.9, Volume 10 / Master 10 at 1 kHz -64.5 (it was -44.3).
+
+After hard playing a short LF transient is left: the asymmetric clipping of Q3's follower at Master 10 (it rests at 11.9 V on the
+18 V rail) is stored as its mean on the coupling capacitors ahead of the pair and released as an LF step when the playing stops, with
+the amp linear again (ngspice, a 0.3 V burst at Volume 8 / Master 10: -1.9 V in the first 0.1 s, then +0.42 V, under 20 mV from 0.4 s).
+It is the circuit's own behaviour (round 6 had -4.8 V and +0.84 V); a real asymmetric-clipping amp does the same.
+
 ## v0.5, round 6: the smooth-cutoff J201, gate currents, verified simplifications (2026-11-29)
 
 ### The J201's channel: Parker-Skellern (ngspice NJF level 2)
@@ -49,7 +114,7 @@ The Clip's PGA2311 and x4 op-amp have more than 1 MHz of bandwidth. Engine again
 / Master 10 (1 kHz, 0.1 V) -44.3 dB, the hottest drive (0.8 V at 2637 Hz, Volume 10 / Master 10) -25.1 dB (-27.6 against the ideal
 netlist: the LM3886's slew on full-swing edges).
 
-### Open: the J201 junction capacitances (in the netlist, not yet in the engine)
+### Open: the J201 junction capacitances (in the netlist, not yet in the engine; round 7 put them in)
 The netlist's `J201MX` carries the vendor card's depletion capacitances (Cgs0 3.0 pF, Cgd0 4.06 pF, M 0.3876); the engine does not
 yet. They don't set the hot-corner aliasing: at the masked-aliasing probe's hardest condition (0.8 V at 2637 Hz, Volume 10) each node's
 20-190 kHz content is the same with and without them, and in ngspice the 146th harmonic of that note (the line that folds to 1002 Hz
