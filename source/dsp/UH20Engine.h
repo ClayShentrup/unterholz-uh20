@@ -11,6 +11,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include <cmath>
+#ifndef UH20_DIFF
+#define UH20_DIFF 1   // (round 7b) the LM3886 as a difference amplifier between the pair's drains, DC-coupled (0: drain 2 through 1u / 47k)
+#endif
+#ifndef UH20_FB_DC
+#define UH20_FB_DC 3.3e-6   // (round 7b) the DC block in the global feedback's ground leg (0: none)
+#endif
 #ifndef UH20_LM_MACRO
 #define UH20_LM_MACRO 1   // (round 7) the LM3886 as the netlist's op-amp macro (gain-bandwidth, slew, rails); 0 = ideal (its output saturating smoothly)
 #endif
@@ -154,7 +160,7 @@ public:
         // DC operating point of every stage, then each network charged to it
         q1.settle(); qd.settle(); q2.settle(); q3.settle(); ltp.settle();
         rN1.initDC(q1.vd0); rN2.initDC(q2.vd0); rN3.initDC(q3.vd0); dN.initDC(q1.vd0); dL.initDC(qd.vd0);
-        cpl.initDC(ltp.d20); fb.initDC(0); spk.initDC(0);
+        cpl.initDC(ltp.d20); fb.initDC(0); spk.initDC(0); dref.initDC(ltp.d1);
         vout = 0; ofade = 0; vposR = vnegR = railRest(); ph = 0; psin = 0; pcos = 1; xf = 0; isense = 0; dsag = 0; ltp.iinj = 0; ltp.Vp = LTP_V; ltp.Vn = -LTP_V;
     }
     // A new setting glides there (v0.5): the continuous knobs move toward it with a 10 ms time constant, the circuit rebuilt every
@@ -217,7 +223,13 @@ public:
     jk::Network<3> spk;
     inline double spkI(double v) { const double v0 = spk.process(v); return (v - v0) * (1 / SPK_RE); }
     static constexpr double SPK_RE = 6.4, SPK_LE = 0.6e-3, SPK_RES = 53.0, SPK_LCES = 19.9e-3, SPK_CMES = 176e-6;
-    static constexpr double GLM = 1 + 22e3 / 5.6e3;   // LM3886 non-inverting gain
+    static constexpr double GLM = 1 + 22e3 / 5.6e3;   // LM3886 non-inverting gain (v0.5 round 6 and before)
+    // (round 7b) the LM3886 as a difference amplifier, gain R2 / R1 = 1 + 22k / 5.6k (R2 = 22k + 5.6k), on (drain 2 - ref), both
+    // buffered (an OPA2134: drain 2 and ref); ref is drain 1 through 1M / 1 uF (0.16 Hz). At DC that is the pair's two drains, so the
+    // speaker's DC is servoed by the global loop (unity gain at DC); in band it is drain 2 alone, as v0.5 round 6's 1u / 47k coupling
+    // gave (which stays on drain 2 as its load). Nothing AC-couples the loop.
+    static constexpr double DIFF_R1 = 5.6e3, DIFF_R2 = 27.6e3, REF_R = 1e6, REF_C = 1e-6;
+    jk::Network<1> dref;   // drain 1 -> 1M -> ref (1 uF)
     static constexpr double KREC = 1.0 / 20;   // speaker output to the cab simulator's input (19.1k/1k divider)
     // The output's calibration, not a part of the circuit: the plug-in reads the REC or AMP jack as an interface would, 2.4 V peak
     // = 0 dBFS (the output's counterpart of the input's 1.6 V, Params::inputVolts). The REC jack's ceiling, the LM3886 clipping
@@ -278,7 +290,7 @@ public:
     double dw = 1;        // the Drive blend gang: 0 = Q1's follower, 1 = the Drive stage
     static constexpr double DBLEND = 0.3;
     jk::Network<2> cpl;   // LTP drain 2 -> 1u -> LM3886 + input (47k)
-    jk::Network<3> fb;    // speaker -> 100k -> LTP gate 2 (4.7k; Presence: 0.1u + 5k)
+    jk::Network<4> fb;    // speaker -> 100k -> LTP gate 2 (4.7k; Presence: 0.1u + 5k)
     Biquad chp, cp1, cp2, clp1, clp2;
     double a1 = 0, a2 = 0, csc = 4.12 / 14.12, gout = 1;
     bool con = false, don = false, built = false; int xf = 0, XF = 32768;   // Drive switch fade: ~85 ms
@@ -414,7 +426,15 @@ public:
         double vnew = 0;
         // (round 7) with the pair's four junction capacitances: gate 1's current (junction and capacitances) goes back into its network,
         // gate 2's into the feedback network
-        const double dp = ltp.tickZdfCap(g1raw, g1rout, gcL, cpl.portG(), cpl.portJ(), fbD, fbS, fb.Zi, cD, cS, GLM, -(vnegR - DROP), vposR - DROP, LMK, vnew);
+#if UH20_DIFF
+        (void)cS; (void)cD;   // (round 7b) the LM3886 as a difference amplifier between drain 2 and drain 1's reference (DC-coupled)
+        const double rS = dref.outV(0), rD = dref.outV(1) - rS, k2 = DIFF_R2 / (DIFF_R1 + DIFF_R2);
+        const double dp = ltp.tickZdfCap(g1raw, g1rout, gcL, cpl.portG(), cpl.portJ(), fbD, fbS, fb.Zi, dref.portG(), dref.portJ(), k2, -k2 * rD, -k2 * rS,
+                                         DIFF_R1 / (DIFF_R1 + DIFF_R2), -(vnegR - DROP), vposR - DROP, LMK, vnew);
+        dref.process(ltp.d1);
+#else
+        const double dp = ltp.tickZdfCap(g1raw, g1rout, gcL, cpl.portG(), cpl.portJ(), fbD, fbS, fb.Zi, 0.0, 0.0, cD, 0.0, cS, 1 / GLM, -(vnegR - DROP), vposR - DROP, LMK, vnew);
+#endif
         igL += ltp.igate1;
 #if UH20_PROBE
         pr[4] = ltp.vt;
@@ -635,11 +655,16 @@ public:
         const double fsP = fs * PR;   // the power section's own rate
         ltp.prepareCaps(fsP); ltp.lm.macro = UH20_LM_MACRO; ltp.lm.T = 1 / fsP;
         if (first) { auto& n = spk; n.clear(); n.rs = SPK_RE; n.L(0, 1, SPK_LE); n.R(1, -1, SPK_RES); n.L(1, -1, SPK_LCES); n.C(1, -1, SPK_CMES); n.out = 0; n.build(fsP); }
+#if UH20_DIFF
+        { auto& n = cpl; n.clear(); n.rs = 1; n.C(0, -1, CCOMP); n.C(0, 1, 1e-6); n.R(1, -1, 47e3); n.out = 1; n.build(fsP); }   // drain 2's load: CCOMP and 1u / 47k
+        { auto& n = dref; n.clear(); n.rs = REF_R; n.C(0, -1, REF_C); n.out = 0; n.build(fsP); }
+#else
         { auto& n = cpl; n.clear(); n.rs = 1; n.C(0, -1, CCOMP); n.C(0, 1, 1e-6); n.R(1, -1, 47e3); n.out = 1; n.build(fsP); }   // CCOMP: dominant-pole compensation at the pair's output
+#endif   // CCOMP: dominant-pole compensation at the pair's output
         // TIEF's second pole (v0.5 round 4): DEEP_R || DEEP_C in series with the feedback's 100k, so the power section gets less
         // feedback, and so more gain and looser lows, below about 1 / (2 pi DEEP_R DEEP_C) (a depth network, as in a Mark-style
         // power section); out, the switch shorts it (1 ohm) and the capacitor rests discharged
-        { auto& n = fb; n.clear(); n.rs = 100e3; n.inj = 1; n.R(0, 1, std::exp(std::log(1.0) * (1 - shiftPos) + std::log(DEEP_R) * shiftPos)); n.C(0, 1, DEEP_C); n.R(1, -1, 4700); n.C(1, 2, 0.1e-6); n.R(2, -1, presenceR(p.presence)); n.out = 1; n.build(fsP); }
+        { auto& n = fb; n.clear(); n.rs = 100e3; n.inj = 1; n.R(0, 1, std::exp(std::log(1.0) * (1 - shiftPos) + std::log(DEEP_R) * shiftPos)); n.C(0, 1, DEEP_C); if (UH20_FB_DC > 0) { n.R(1, 3, 4700); n.C(3, -1, UH20_FB_DC); } else n.R(1, -1, 4700); n.C(1, 2, 0.1e-6); n.R(2, -1, presenceR(p.presence)); n.out = 1; n.build(fsP); }
         rsup = 0.3; grsup = 1 / rsup; kres = 1 / (CRES * fsP); ksense = 1 / (SAG_TS * fsP);
         krt = 1 / (sp.Rr * sp.C * fsP); kat = krt + 1 / (sp.Ra * sp.C * fsP);
         rsin = std::sin(2 * kPi * 60.0 / fsP); rcos = std::cos(2 * kPi * 60.0 / fsP);

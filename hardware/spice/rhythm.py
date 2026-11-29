@@ -46,7 +46,8 @@ def opamp(nm, inp, fb, out, gbw, sr, lo, hi, k, ideal_expr=None, kn=None):
             f"B{nm}W x{nm} 0 I={gaw:g}*(V(x{nm})-{srail(f'V(x{nm})', lo, hi, k)})\n"
             f"B{nm} {out} 0 V={srail(f'V(x{nm})', lo, hi, k)}")
 OPA = dict(gbw=10e6, sr=20e6)      # OPA2197 (the rail-to-rail followers): 10 MHz, 20 V/us
-LM3886 = dict(gbw=8e6, sr=19e6)    # LM3886: 8 MHz gain-bandwidth, 19 V/us; its own 22k / 5.6k feedback (gain 4.93)
+LM3886 = dict(gbw=8e6, sr=19e6)
+DIFF = dict(r1=5.6e3, r2=27.6e3)   # (round 7b) the difference amplifier: R2 = 22k + 5.6k, gain 1 + 22k / 5.6k as round 6's LM3886 stage    # LM3886: 8 MHz gain-bandwidth, 19 V/us; its own 22k / 5.6k feedback (gain 4.93)
 def jm(kn):
     """the J201: (element letter, model, card). Default J201MX (j201_ps.lib: the smooth cutoff with the knee fitted to the datasheet's
     measured output curves, as the engine); smooth=1 J201X (level 1's knee); level1=1 the vendor level-1 card"""
@@ -62,13 +63,31 @@ RDA vp pa 22k
 RDB vp pb 22k
 RTL tail vn 30k
 CCMP pb 0 220p
-C6 pb pin 1u
-RPIN pin 0 47k
+"""
+    if kn.get("ac", 0) > 0.5:   # (round 6 and before) drain 2 AC-coupled into the LM3886's + input, inside the global loop
+        t += "C6 pb pin 1u\nRPIN pin 0 47k\n"
+    else:   # (round 7b) DC-coupled: the LM3886 as a difference amplifier on (drain 2 - ref), ref = drain 1 below 0.16 Hz; both buffered
+        d = DIFF
+        t += f"""* the LM3886 as a difference amplifier (round 7b, DC-coupled): gain {d['r2'] / d['r1']:.6g} on (drain 2 - ref), ref = drain 1 through 1M / 1u
+*   (0.16 Hz), both buffered (OPA2197 followers on the 18 V supply); drain 2 keeps round 6's 1u / 47k as its load
+C6 pb p6 1u
+RPIN p6 0 47k
+RRFA pa rfa 1Meg
+CRFA rfa 0 1u
+{opamp('BD2', 'pb', 'V(bd2)', 'bd2', OPA['gbw'], OPA['sr'], 0.02, 17.98, 0.25, 'V(pb)', kn)}
+{opamp('BRF', 'rfa', 'V(brf)', 'brf', OPA['gbw'], OPA['sr'], 0.02, 17.98, 0.25, 'V(rfa)', kn)}
+RDP bd2 pin {d['r1']:g}
+RDG pin 0 {d['r2']:g}
+RDM brf pinm {d['r1']:g}
+RDF pinm out {d['r2']:g}
 """
     t = t.replace("@A", jm(kn)[0] + "A").replace("@B", jm(kn)[0] + "B").replace("@M", jm(kn)[1])
     kind = kn.get("supply", "ideal")
     if kind == "ideal":
-        t += opamp('OUT', 'pin', f'V(out)*{5.6 / 27.6:.9g}', 'out', LM3886['gbw'], LM3886['sr'], -rail, rail, 1.0, srail(f'{1 + 22 / 5.6:.9g}*V(pin)', -rail, rail, 1.0), kn) + "\n"
+        if kn.get("ac", 0) > 0.5:
+            t += opamp('OUT', 'pin', f'V(out)*{5.6 / 27.6:.9g}', 'out', LM3886['gbw'], LM3886['sr'], -rail, rail, 1.0, srail(f'{1 + 22 / 5.6:.9g}*V(pin)', -rail, rail, 1.0), kn) + "\n"
+        else:
+            t += opamp('OUT', 'pin', 'V(pinm)', 'out', LM3886['gbw'], LM3886['sr'], -rail, rail, 1.0, srail(f'{DIFF["r2"] / DIFF["r1"]:.9g}*(V(bd2)-V(brf))', -rail, rail, 1.0), kn) + "\n"
         t += f"* the speaker (round 5): Re 6.4, Le 0.6m, motional 85 Hz resonance (Res 53, Lces 19.9m, Cmes 176u); VSPK senses its current\nVSPK out sp1 0\nRSPK sp1 sp2 6.4\nLSPK sp2 sp3 0.6m\nRESP sp3 0 53\nLCES sp3 0 19.9m\nCMES sp3 0 176u\n"
         g = min(max(kn.get("sag1", 0) / 10, 0), 1)
         if g > 0: t += f"""* SAG (v0.3.1 to v0.4.1, sag1=S): speaker current (0.1 ohm sense in the speaker's return, precision full-wave rectifier, 1 V/A) -> 2k / 1u (2 ms)
@@ -102,7 +121,7 @@ CRS dsg 0 {S['c']:.6g}
         t += supply.MODELS + supply.supply(kind, kn.get("sag", 0), kn.get("soft", 0) > 0) + supply.lm3886(1 + 22 / 5.6)
     return t + f"""* feedback: 100k to the pair's second gate, 4.7k down; Presence: 0.1u + 5k pot
 {"RNF out nfb 100k" + chr(10) + "RDEEP nfb lg2 68k" + chr(10) + "CDEEP nfb lg2 10n" + chr(10) + "* TIEF (shift=1): the depth network, 68k || 10n in series with the feedback's 100k" if kn.get("shift", 0) > 0.5 else "RNF out lg2 100k"}
-RFB lg2 0 4.7k
+{"RFB lg2 0 4.7k" if kn.get("fbdc", 1) < 0.5 else "RFB lg2 fbc 4.7k" + chr(10) + "CFB fbc 0 3.3u" + chr(10) + "* (round 7b) the DC block in the feedback's ground leg: unity gain at DC, full feedback from 10.3 Hz up"}
 CPR lg2 pn 0.1u
 RPR pn 0 {presenceR(pres):.9g}
 """

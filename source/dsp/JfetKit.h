@@ -751,79 +751,95 @@ struct LongTailPair {
     // (t, y), gate 2 follows from the loop (the LM3886's smooth rail) and its linear equation. Residuals: the two channels, the tail's KCL
     // (both channels, gate 1's junction, both Cgs), and drain 2's KCL (with Cgd2); the Jacobian's sparsity gives the step in closed
     // form. Then the charges are re-linearized about the solution until it stays put. Returns d2; vo is the speaker voltage.
-    // LM: the power amp after the pair (the LM3886, a non-inverting stage of gain K = 1 + 22k / 5.6k). LM.macro false: ideal, its
-    // output K vp saturating smoothly at its rails (softRail, knee kr). LM.macro true (round 7): the netlist's op-amp macro (rhythm.py
-    // opamp()): an integrator x' = SR tanh(2 pi GBW e / SR) - W (x - rail(x)), e = vp - vo / K, vo = rail(x): its gain-bandwidth and
-    // slew rate, the output stage saturating at the rails with the integrator held there (W = 1/ns: no wind-up); backward Euler in
-    // the same Newton (the closed loop's pole, GBW / K = 1.6 MHz, is stiff at the sample rate: Euler's L-stability, and its
-    // in-band error is under 0.01 dB). x is the fifth unknown.
+    // LM: the power amp after the pair, the LM3886 as the netlist's op-amp macro (rhythm.py opamp()): an integrator
+    // x' = SR tanh(2 pi GBW e / SR) - W (x - rail(x)), vo = rail(x), its gain-bandwidth and slew rate, the output stage saturating
+    // smoothly at the rails (softRail, knee kr) with the integrator held there (W = 1/ns: no wind-up); backward Euler in the pair's
+    // Newton (the closed loop's pole is stiff at the sample rate: Euler's L-stability, and its in-band error is under 0.01 dB).
+    // Its differential input e = kY d2 + kD1 d1 + c0 - kO vo (round 7b: a difference amplifier between drain 2 and a reference that
+    // follows drain 1 below a fraction of a hertz, so the coupling is DC; see the engine); drain 1 carries a linear load i = G1 d1 - J1.
+    // lm.macro false: the ideal stage, vo = rail((kY d2 + c0) / kO) (only where kD1 = 0).
+    struct LmMacro { bool macro = false; double T = 0, SR = 19e6, GBW = 8e6, W = 1e9, xa = 0, xb = 0, xc = 0; };
+    LmMacro lm;
     // tanh, by its Taylor series (to u^15) where |u| < 1/8 (the remainder is under 1e-18 there: exact to rounding), else std::tanh
     static inline double tanhExact(double u) {
         if (std::abs(u) >= 0.125) return std::tanh(u);
         const double w = u * u;
         return u * (1 + w * (-1.0 / 3 + w * (2.0 / 15 + w * (-17.0 / 315 + w * (62.0 / 2835 + w * (-1382.0 / 155925 + w * (21844.0 / 6081075 + w * (-929569.0 / 638512875))))))));
     }
-    struct LmMacro { bool macro = false; double T = 0, SR = 19e6, GBW = 8e6, W = 1e9, xa = 0, xb = 0, xc = 0; };
-    LmMacro lm;
+    // (round 7) the pair with its four junction capacitances and the power amp, delay-free. Gate 1 is fed by its network's Thevenin
+    // (vth1, r1) and clamped by its junction (gc1); gate 2 by the feedback network (fbD vo + fbS, plus Zf times the current injected
+    // there); drain 1 is Rd to Vp (and gL1 to vo), drain 2 Rd to Vp loaded by i = G d2 - J. Each capacitance is a conductance and a
+    // current this sample (JCap). Unknowns: the tail voltage t, the two channel currents, drain 2's voltage y and the power amp's
+    // integrator x. Given (t, i1, x), gate 1 and drain 1 follow from their linear equations and the clamp (an equivalent Thevenin,
+    // veq / req); given (t, y, x), gate 2 from its own. Residuals: the two channels (R1, R2), the tail's KCL (R3: both channels, gate
+    // 1's junction, both Cgs), drain 2's KCL (R4, with Cgd2) and the integrator (R5). R1 and R2 give di1 and di2 in closed form, the
+    // rest is 3x3 (Cramer). Then the charges are re-linearized about the solution until it stays put. Returns d2; vo is the output.
     template <class GC>
-    inline double tickZdfCap(double vth1, double r1, GC& gc1, double G, double J, double fbD, double fbS, double Zf, double cD, double cS, double K,
-                             double lo, double hi, double kr, double& vo) {
+    inline double tickZdfCap(double vth1, double r1, GC& gc1, double G, double J, double fbD, double fbS, double Zf,
+                             double G1, double J1, double kY, double kD1, double c0, double kO, double lo, double hi, double kr, double& vo) {
         const double gd = 1 / Rd + G, A2 = (Vp / Rd + J) / gd, B2 = 1 / gd, irt = 1 / Rt;
         auto rail = [&](double v, double& d) {   // softRail and its slope
             if (v > hi - kr) { const double e = std::exp(-(v - (hi - kr)) / kr); d = e; return hi - kr * e; }
             if (v < lo + kr) { const double e = std::exp((v - (lo + kr)) / kr); d = e; return lo + kr * e; }
             d = 1; return v;
         };
-        const bool mac = lm.macro; const double ta = 2 * 3.14159265358979323846 * lm.GBW / lm.SR, tS = lm.T * lm.SR, tW = lm.T * lm.W, bet = 1 / K;
+        const bool mac = lm.macro; const double ta = 2 * 3.14159265358979323846 * lm.GBW / lm.SR, tS = lm.T * lm.SR, tW = lm.T * lm.W;
         c1s.predict(); c1d.predict(); c2s.predict(); c2d.predict();
         double t = std::clamp(3 * (vt - vtPrev) + vtPrev2, Vn, Vp), x1 = std::clamp(i1, 0.0, 4e-3), x2 = std::clamp(i2, 0.0, 4e-3), y = A2 - B2 * x2;
-        double xo = 3 * (lm.xa - lm.xb) + lm.xc;   // the LM3886 integrator (macro), extrapolated (quadratic)
+        double xo = 3 * (lm.xa - lm.xb) + lm.xc;   // the integrator, extrapolated (quadratic)
         double g1 = 0, dd1 = 0, g2 = 0, ig1 = 0;
         bool conv = false;
         JK_COUNT(3);
         for (int pass = 0; pass < 8; ++pass) {
             const double gS1 = c1s.g, hS1 = c1s.h, gD1 = c1d.g, hD1 = c1d.h, gS2 = c2s.g, hS2 = c2s.h, gD2 = c2d.g, hD2 = c2d.h;
-            const double e1 = 1 / (1 + Rd * gD1), be = Rd * gD1 * e1, geq = 1 / r1 + gS1 + gD1 * (1 - be), req = 1 / geq, E2 = 1 / (1 + Zf * (gS2 + gD2));
-            const double dal = -Rd * e1, dveqI = gD1 * dal * req, dveqT = gS1 * req, dg2T = Zf * gS2 * E2;
-            // the nodes for (t, x1, y, xo): gate 1 (clamped), drain 1, the speaker voltage, gate 2; k = the clamp's slope against t at its
-            // equivalent Thevenin; sl = the output stage's slope (against K vp, or against x with the macro)
+            // drain 1 = al + be g1, al = (Vp / Rd + J1 + hD1 - i1) / Y1; gate 1's equivalent Thevenin veq / req
+            const double iY1 = 1 / (1 / Rd + G1 + gD1), be = gD1 * iY1, geq = 1 / r1 + gS1 + gD1 * (1 - be), req = 1 / geq, E2 = 1 / (1 + Zf * (gS2 + gD2));
+            const double dalI = -iY1, dveqI = gD1 * dalI * req, dveqT = gS1 * req, dg2T = Zf * gS2 * E2;
+            // the nodes for (t, x1, y, xo); k = the clamp's slope against t at its equivalent Thevenin; sl = the output stage's slope
             auto nodes = [&](double tt, double xx1, double yy, double xx, double& k, double& sl) {
-                const double al = (Vp - Rd * xx1 + Rd * hD1) * e1, veq = (vth1 / r1 + gS1 * tt - hS1 + gD1 * al - hD1) * req;
+                vo = mac ? rail(xx, sl) : rail((kY * yy + c0) / kO, sl);
+                const double al = (Vp / Rd + J1 + hD1 - xx1) * iY1, veq = (vth1 / r1 + gS1 * tt - hS1 + gD1 * al - hD1) * req;
                 g1 = gc1(veq, req, tt); k = gc1.dvs; ig1 = (veq - g1) * geq; dd1 = al + be * g1;
-                vo = rail(mac ? xx : K * (cD * yy + cS), sl);
                 g2 = (fbD * vo + fbS + Zf * (gS2 * tt + gD2 * yy - hS2 - hD2)) * E2;
             };
             conv = false;
             for (int it = 0; it < 24; ++it) {
                 JK_COUNT(4);
                 double k, sl; nodes(t, x1, y, xo, k, sl);
-                const double dg1T = (1 - k) * dveqT + k, dg1I = (1 - k) * dveqI, dig1T = geq * (dveqT - dg1T), dig1I = geq * (dveqI - dg1I);
-                const double dd1T = be * dg1T, dd1I = dal + be * dg1I;
-                // gate 2 against y and x: through the feedback (the output stage) and through Cgd2
-                const double dg2Y = ((mac ? 0 : fbD * sl * K * cD) + Zf * gD2) * E2, dg2X = mac ? fbD * sl * E2 : 0;
+                // vo's slopes: against x (macro) or y (ideal)
+                const double voX = mac ? sl : 0, voY = mac ? 0 : sl * kY / kO;
+                const double dalX = 0, dalY = 0;   // drain 1 does not see vo
+                const double dg1T = (1 - k) * dveqT + k, dg1I = (1 - k) * dveqI, dg1X = (1 - k) * gD1 * dalX * req, dg1Y = (1 - k) * gD1 * dalY * req;
+                const double dig1T = geq * (dveqT - dg1T), dig1I = geq * (dveqI - dg1I), dig1X = geq * (gD1 * dalX * req - dg1X), dig1Y = geq * (gD1 * dalY * req - dg1Y);
+                const double dd1T = be * dg1T, dd1I = dalI + be * dg1I, dd1X = dalX + be * dg1X, dd1Y = dalY + be * dg1Y;
+                const double dg2Y = (fbD * voY + Zf * gD2) * E2, dg2X = fbD * voX * E2;
                 double gm1, gds1, gm2, gds2;
                 const double R1 = J201::idd(g1 - t, dd1 - t, gm1, gds1) - x1, R2 = J201::idd(g2 - t, y - t, gm2, gds2) - x2;
                 const double i1s = gS1 * (g1 - t) + hS1, i2s = gS2 * (g2 - t) + hS2, i2d = gD2 * (g2 - y) + hD2;
                 const double R3 = x1 + x2 + ig1 + i1s + i2s - (t - Vn) * irt + iinj, R4 = y - A2 + B2 * x2 - B2 * i2d;
-                const double R1t = gm1 * (dg1T - 1) + gds1 * (dd1T - 1), R1i = gm1 * dg1I + gds1 * dd1I - 1;
+                const double R1t = gm1 * (dg1T - 1) + gds1 * (dd1T - 1), R1i = gm1 * dg1I + gds1 * dd1I - 1, R1x = gm1 * dg1X + gds1 * dd1X, R1y = gm1 * dg1Y + gds1 * dd1Y;
                 const double R2t = gm2 * (dg2T - 1) - gds2, R2y = gm2 * dg2Y + gds2, R2x = gm2 * dg2X;
-                const double R3t = dig1T + gS1 * (dg1T - 1) + gS2 * (dg2T - 1) - irt, R3i = 1 + dig1I + gS1 * dg1I, R3y = gS2 * dg2Y, R3x = gS2 * dg2X;
+                const double R3t = dig1T + gS1 * (dg1T - 1) + gS2 * (dg2T - 1) - irt, R3i = 1 + dig1I + gS1 * dg1I;
+                const double R3y = dig1Y + gS1 * dg1Y + gS2 * dg2Y, R3x = dig1X + gS1 * dg1X + gS2 * dg2X;
                 const double R4t = -B2 * gD2 * dg2T, R4y = 1 - B2 * gD2 * (dg2Y - 1), R4x = -B2 * gD2 * dg2X;
-                // the macro's integrator: R5 = x - xa - T SR tanh(a (vp - vo / K)) + T W (x - vo), vp = cD y + cS; dx = r0 + r1 dy
-                double r0 = 0, r1 = 0, R5 = 0;
+                // R5 = x - xa - T SR tanh(a e) + T W (x - vo), e = kY y + kD1 d1 + c0 - kO vo
+                double R5 = 0, R5t = 0, R5i = 0, R5y = 0, R5x = 1;
                 if (mac) {
-                    const double th = tanhExact(ta * (cD * y + cS - bet * vo)), sech2 = 1 - th * th;
+                    const double th = tanhExact(ta * (kY * y + kD1 * dd1 + c0 - kO * vo)), q = tS * ta * (1 - th * th);
                     R5 = xo - lm.xa - tS * th + tW * (xo - vo);
-                    const double R5x = 1 + tS * ta * bet * sech2 * sl + tW * (1 - sl), R5y = -tS * ta * sech2 * cD;
-                    r0 = -R5 / R5x; r1 = -R5y / R5x;
+                    R5t = -q * kD1 * dd1T; R5i = -q * kD1 * dd1I; R5y = -q * (kY + kD1 * dd1Y); R5x = 1 - q * (kD1 * dd1X - kO * voX) + tW * (1 - voX);
                 }
-                // di1 = u0 + u1 dt; di2 = R2 + R2t dt + R2y dy + R2x dx; dy = p0 + p1 dt (drain 2's KCL); then the tail's
-                const double R2y_ = R2y + R2x * r1, R2c = R2 + R2x * r0, R4y_ = R4y + R4x * r1, R4c = R4 + R4x * r0;
-                const double q = 1 / (R4y_ + B2 * R2y_), p0 = -(R4c + B2 * R2c) * q, p1 = -(R4t + B2 * R2t) * q;
-                const double u0 = -R1 / R1i, u1 = -R1t / R1i, w0 = R2c + R2y_ * p0, w1 = R2t + R2y_ * p1;
-                const double R3y_ = R3y + R3x * r1, R3c = R3 + R3x * r0;
-                double dt = -(R3c + R3i * u0 + w0 + R3y_ * p0) / (R3t + R3i * u1 + w1 + R3y_ * p1);
-                double d1 = u0 + u1 * dt, d2_ = w0 + w1 * dt, dy = p0 + p1 * dt, dx = r0 + r1 * dy;
+                // di1 = u0 + ut dt + uy dy + ux dx (R1); di2 = R2 + R2t dt + R2y dy + R2x dx (R2); then R3, R4, R5 in (dt, dy, dx)
+                const double iR1 = -1 / R1i, u0 = R1 * iR1, ut = R1t * iR1, uy = R1y * iR1, ux = R1x * iR1;
+                const double a11 = R3t + R3i * ut + R2t, a12 = R3y + R3i * uy + R2y, a13 = R3x + R3i * ux + R2x, b1 = -(R3 + R3i * u0 + R2);
+                const double a21 = R4t + B2 * R2t, a22 = R4y + B2 * R2y, a23 = R4x + B2 * R2x, b2 = -(R4 + B2 * R2);
+                const double a31 = R5t + R5i * ut, a32 = R5y + R5i * uy, a33 = R5x + R5i * ux, b3 = -(R5 + R5i * u0);
+                const double c11 = a22 * a33 - a23 * a32, c12 = a23 * a31 - a21 * a33, c13 = a21 * a32 - a22 * a31, idt = 1 / (a11 * c11 + a12 * c12 + a13 * c13);
+                double dt = (b1 * c11 + a12 * (a23 * b3 - b2 * a33) + a13 * (b2 * a32 - a22 * b3)) * idt;
+                double dy = (a11 * (b2 * a33 - a23 * b3) + b1 * c12 + a13 * (a21 * b3 - b2 * a31)) * idt;
+                double dx = (a11 * (a22 * b3 - b2 * a32) + a12 * (b2 * a31 - a21 * b3) + b1 * c13) * idt;
+                if (!mac) dx = 0;
+                double d1 = u0 + ut * dt + uy * dy + ux * dx, d2_ = R2 + R2t * dt + R2y * dy + R2x * dx;
                 if (!std::isfinite(dt) || !std::isfinite(d1) || !std::isfinite(d2_) || !std::isfinite(dy) || !std::isfinite(dx)) { dt = d1 = d2_ = dy = dx = 0; }
                 { const double lim = std::max(std::max(std::abs(dt) / 0.5, std::max(std::abs(dy), std::abs(dx)) / 2.0), std::max(std::abs(d1), std::abs(d2_)) / 5e-4); if (lim > 1) { dt /= lim; d1 /= lim; d2_ /= lim; dy /= lim; dx /= lim; } }   // a trust region
                 const double tn = std::clamp(t + dt, Vn, Vp), x1n = std::clamp(x1 + d1, 0.0, 4e-3), x2n = std::clamp(x2 + d2_, 0.0, 4e-3), yn = y + dy, xn = xo + dx;
