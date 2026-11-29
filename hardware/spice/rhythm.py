@@ -68,11 +68,11 @@ CCMP pb 0 220p
         t += "C6 pb pin 1u\nRPIN pin 0 47k\n"
     else:   # (round 7b) DC-coupled: the LM3886 as a difference amplifier on (drain 2 - ref), ref = drain 1 below 0.16 Hz; both buffered
         d = DIFF
-        t += f"""* the LM3886 as a difference amplifier (round 7b, DC-coupled): gain {d['r2'] / d['r1']:.6g} on (drain 2 - ref), ref = drain 1 through 1M / 1u
+        t += f"""* the LM3886 as a difference amplifier (round 7b, DC-coupled): gain {d['r2'] / d['r1']:.6g} on (drain 2 - ref), ref = drain 1 through 10M / 1u
 *   (0.16 Hz), both buffered (OPA2197 followers on the 18 V supply); drain 2 keeps round 6's 1u / 47k as its load
 C6 pb p6 1u
 RPIN p6 0 47k
-RRFA pa rfa 1Meg
+RRFA pa rfa 10Meg
 CRFA rfa 0 1u
 {opamp('BD2', 'pb', 'V(bd2)', 'bd2', OPA['gbw'], OPA['sr'], 0.02, 17.98, 0.25, 'V(pb)', kn)}
 {opamp('BRF', 'rfa', 'V(brf)', 'brf', OPA['gbw'], OPA['sr'], 0.02, 17.98, 0.25, 'V(rfa)', kn)}
@@ -152,12 +152,12 @@ def clip_gain(clip, drive, volume, master):
     g10 = c["vk"] / (kappa_at(master) * max(1.0, on / c["onset_clean"]) * max(1.0, c["onset_hot"] / on) ** c["hot_pow"] * on)
     return min(max(c["g0"] ** (1 - x) * max(g10, c["g0"]) ** x, c["g0"]), c["gmax"])
 def clip_stage(jub, kn):
-    """CLIP at Q1's follower (node b1 -> b1c): 10u into the drive (PGA2311 channel 1 with its x1/4 and x4: a gain block G), Rs, the
+    """CLIP at Q1's follower (node b1 -> b1c): 2.2u into the drive (PGA2311 channel 1 with its x1/4 and x4: a gain block G), Rs, the
     LEDs (two in series +, one -), buffer, channel 2 at 1/G, a buffer referenced to the follower's resting voltage"""
     c = CLIP; G = clip_gain(jub, kn.get("drive", 0), kn["volume"], kn["master"])
     return f"""* CLIP (v0.5, character): b1 -> 10u -> drive G = {G:.6f} (op-amp output, saturating smoothly within 0.5 V of +/-{c['vsat']:g} V, as the engine's softRail) -> Rs {c['rs']:.3g} -> LEDs
 *   (two red in series on the positive swing, one on the negative) -> buffer -> 1/G -> buffer at the follower's rest -> b1c
-CCIN b1 cip 10u
+CCIN b1 cip 2.2u
 RCIB cip 0 100k
 BCL co 0 V=({G:.9g}*V(cip) > {c['vsat'] - 0.5:g}) ? {c['vsat']:g} - 0.5*exp(-({G:.9g}*V(cip) - {c['vsat'] - 0.5:g})/0.5) : (({G:.9g}*V(cip) < -{c['vsat'] - 0.5:g}) ? -{c['vsat']:g} + 0.5*exp(({G:.9g}*V(cip) + {c['vsat'] - 0.5:g})/0.5) : {G:.9g}*V(cip))
 RCS co cl {c['rs']:.6g}

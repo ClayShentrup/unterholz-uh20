@@ -225,10 +225,10 @@ public:
     static constexpr double SPK_RE = 6.4, SPK_LE = 0.6e-3, SPK_RES = 53.0, SPK_LCES = 19.9e-3, SPK_CMES = 176e-6;
     static constexpr double GLM = 1 + 22e3 / 5.6e3;   // LM3886 non-inverting gain (v0.5 round 6 and before)
     // (round 7b) the LM3886 as a difference amplifier, gain R2 / R1 = 1 + 22k / 5.6k (R2 = 22k + 5.6k), on (drain 2 - ref), both
-    // buffered (an OPA2134: drain 2 and ref); ref is drain 1 through 1M / 1 uF (0.16 Hz). At DC that is the pair's two drains, so the
+    // buffered (an OPA2134: drain 2 and ref); ref is drain 1 through 10M / 1 uF (0.016 Hz). At DC that is the pair's two drains, so the
     // speaker's DC is servoed by the global loop (unity gain at DC); in band it is drain 2 alone, as v0.5 round 6's 1u / 47k coupling
     // gave (which stays on drain 2 as its load). Nothing AC-couples the loop.
-    static constexpr double DIFF_R1 = 5.6e3, DIFF_R2 = 27.6e3, REF_R = 1e6, REF_C = 1e-6;
+    static constexpr double DIFF_R1 = 5.6e3, DIFF_R2 = 27.6e3, REF_R = 10e6, REF_C = 1e-6;
     jk::Network<1> dref;   // drain 1 -> 1M -> ref (1 uF)
     static constexpr double KREC = 1.0 / 20;   // speaker output to the cab simulator's input (19.1k/1k divider)
     // The output's calibration, not a part of the circuit: the plug-in reads the REC or AMP jack as an interface would, 2.4 V peak
@@ -301,7 +301,7 @@ public:
     double rsup = 0.3, vout = 0, vposR = 30, vnegR = 30, ph = 0;
     // CLIP (v0.5, a character knob: Clay, 2026-11-28, "hold the amount of apparent distortion fixed while changing the mix of how
     // you get it"). The LEDs sit at Q1's follower, ahead of the Drive stage and the tone stack (where the Jubilee's diodes sit: the
-    // stack shapes their edge), and every JFET stage after them is what squashes at Clip 0. The circuit: Q1's follower -> 10 uF ->
+    // stack shapes their edge), and every JFET stage after them is what squashes at Clip 0. The circuit: Q1's follower -> 2.2 uF ->
     // a 1/4 divider -> channel 1 of a PGA2311 (a dual digitally set gain, 0.5 dB steps, on +/-5 V) -> an OPA2134 at x4 on +/-15 V:
     // together the drive G -> Rs 4.7k -> the LEDs (two red LEDs in series on the positive swing, one on the negative) -> buffer ->
     // 1/4 -> channel 2 of the PGA2311 at 1 / G (times the makeup MK) -> x4 -> a buffer referenced to the follower's resting voltage
@@ -315,6 +315,7 @@ public:
     // they take over most. Where nothing after the node squashes (a clean setting) G stays near G0 and Clip does little, as the
     // spec says: there is little distortion to convert.
     struct ClipParts { double Rs = 4.7e3, Vsat = 13.5, VK = 1.45, G0 = UH20_G0, Gmax = 101; } cp;
+    static constexpr double CLIP_CIN = 2.2e-6;
     static constexpr double ONSET_MIN = 1e-3;
 #include "UH20Onset.inc"
     static double onsetAt(double drive, double volume, double master) {   // trilinear in the log of the table
@@ -623,7 +624,7 @@ public:
             // the drive G and the return 1 / G (flat across the audio band: the op-amps' own bandwidth is far above it)
             const double G = clipGain(p), K = 2 * fs;
             cdrv.set(G, 0, 0, 0, 0); cmk.set(clipMakeup(p) / G, 0, 0, 0, 0);
-            ccin.firstOrder(0, 10e-6 * 100e3, 1, 10e-6 * 100e3, K);   // 10 uF into the op-amp's 100k bias resistor: 0.16 Hz
+            ccin.firstOrder(0, CLIP_CIN * 100e3, 1, CLIP_CIN * 100e3, K);   // (round 7) 2.2 uF into the op-amp's 100k bias resistor: 0.72 Hz (10 uF stored the LEDs' asymmetric mean for seconds after hard playing)
         }
         const double ma = clampd(levelLaw(p.master / 10), 0.0005, 0.9995);
         { auto& n = rN3; n.clear(); n.rs = 4700; n.inj = 4; n.C(0, 1, 1e-6); n.R(1, 2, 4700); n.R(2, -1, 1e9);   // Q3 follower, 47k / 10
