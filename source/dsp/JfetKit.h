@@ -6,6 +6,7 @@
 #include <vector>
 #include <algorithm>
 #include <rootstock/dsp/jfet.h>
+#include <rootstock/dsp/junction.h>
 
 namespace jk {
 
@@ -240,61 +241,17 @@ struct J201 {
 
 // ---------------------------------------------------------------- junction capacitances (v0.5 round 7)
 // The J201's two gate junctions carry the vendor card's depletion charge, as the netlist's J201MX does with its diodes Dgs and Dgd
-// (hardware/spice/j201_ps.lib: Cjo 3.002 pF gate-source and 4.06 pF gate-drain, M 0.3876, Vj 0.5 V, Fc 0.5): SPICE's diode charge,
-//   q(v) = Cjo Vj (1 - (1 - v/Vj)^(1-M)) / (1 - M)                          v <  Fc Vj   (C = Cjo (1 - v/Vj)^-M)
-//   q(v) = q(Fc Vj) + Cjo (F3 (v - Fc Vj) + M (v^2 - (Fc Vj)^2) / (2 Vj)) / F2   v >= Fc Vj   (C = Cjo (F3 + M v/Vj) / F2)
-// with F2 = (1 - Fc)^(1+M), F3 = 1 - Fc (1 + M). Per unit Cjo here; c returns dq/dv.
-struct Junction {
-    static constexpr double M = J201::M, Vj = J201::Pb, Fc = J201::Fc, VF = Fc * Vj;
-    static inline const double F2 = std::pow(1 - Fc, 1 + M), F3 = 1 - Fc * (1 + M), QF = Vj * (1 - std::pow(1 - Fc, 1 - M)) / (1 - M);
-    static inline double exact(double v, double& c) noexcept {
-        if (v < VF) { const double u = 1 - v / Vj, p = std::pow(u, -M); c = p; return Vj * (1 - u * p) / (1 - M); }
-        c = (F3 + M * v / Vj) / F2;
-        return QF + (F3 * (v - VF) + M / (2 * Vj) * (v * v - VF * VF)) / F2;
-    }
-    // the same charge between V0 and Fc Vj from a table (cubic Hermite on the exact charge and capacitance at its knots: 1/16 V apart
-    // below V1, 1/128 V above, about 18 kB), its capacitance the interpolant's own derivative (so the solves' Jacobian is consistent
-    // with the charge they integrate); within 1e-9 Cjo V of the exact charge (tests/uh20_tests.cpp). Outside, the exact form.
-    static constexpr double V0 = -40, V1 = -4, H1 = 1.0 / 16, H2 = 1.0 / 128;
-    static constexpr int N1 = (int)((V1 - V0) / H1 + 0.5), N2 = (int)((VF - V1) / H2 + 0.5), N = N1 + N2;
-    struct Table { double q[N + 1], c[N + 1]; Table() { for (int i = 0; i <= N; ++i) { const double v = i <= N1 ? V0 + i * H1 : V1 + (i - N1) * H2; q[i] = exact(v, c[i]); } } };
-    static inline const Table tab{};
-    static inline double q(double v, double& c) noexcept {
-        if (!(v > V0 && v < VF)) return exact(v, c);
-        double x, h, ih; int i;
-        if (v < V1) { x = (v - V0) * (1 / H1); i = std::min((int)x, N1 - 1); x -= i; h = H1; ih = 1 / H1; }
-        else { x = (v - V1) * (1 / H2); i = std::min((int)x, N2 - 1); x -= i; i += N1; h = H2; ih = 1 / H2; }
-        const double t = x, q0 = tab.q[i], q1 = tab.q[i + 1], m0 = tab.c[i] * h, m1 = tab.c[i + 1] * h, dq = q1 - q0;
-        const double a2 = 3 * dq - 2 * m0 - m1, a3 = m0 + m1 - 2 * dq;
-        c = (m0 + t * (2 * a2 + 3 * t * a3)) * ih;
-        return q0 + t * (m0 + t * (a2 + t * a3));
-    }
-};
-// One junction capacitance in the per-sample solves, integrated by BDF2 (Gear's second-order method, ngspice's method=gear): the
-// charge's derivative is (3 q_n - 4 q_n-1 + q_n-2) / (2 T). Like backward Euler it is L-stable, so a junction behind a stiff source
-// (Q1's Cgs behind 1k: 3 ns against a 2.6 us sample) settles in a sample instead of ringing at Nyquist as the trapezoidal rule's
-// companion would; unlike backward Euler it is second-order accurate in band (backward Euler's damping error, theta / 2 of the
-// reactance, would be about 0.2 dB at 16 kHz on the Drive stage's gate). The solves linearize the charge about a predicted voltage,
-// q(v) ~ q(vp) + C(vp) (v - vp), so the capacitor is a conductance g and a current h this sample (i = g v + h), and re-linearize
-// about the solution until it moves less than TOL_V from where the charge was linearized: Newton on the charge, so the charge law
-// holds exactly at every sample (the linearization's error is C' (v - vp)^2 / 2 < 1e-18 C at TOL_V).
+// (hardware/spice/j201_ps.lib: Cjo 3.002 pF gate-source and 4.06 pF gate-drain, M 0.3876, Vj 0.5 V, Fc 0.5): Rootstock's junction.h
+// (v0.5.0; docs/techniques/junction-capacitance.md there). Junction: SPICE's diode charge per unit Cjo (exact, and a Hermite table within
+// 1e-9 Cjo V whose derivative is its capacitance). JCap: one junction in a per-sample solve, BDF2 (Gear-2, ngspice's method=gear; L-stable,
+// so a junction behind a stiff source settles in a sample instead of ringing at Nyquist, and second-order accurate in band), linearized
+// about a predicted voltage and re-linearized about the solution until it moves less than TOL_V (Newton on the charge).
+using Junction = rootstock::dsp::DepletionCharge<rootstock::dsp::j201::Junctions>;
 #ifndef JK_NO_JCAP
 #define JK_NO_JCAP 0
 #endif
-struct JCap {
-    static constexpr double TOL_V = 1e-3;
-    double c0 = 0, k = 0;                       // Cjo, the solver's rate (1 / T)
-    double qa = 0, qb = 0, va = 0, vb = 0, vc = 0;   // charge at n-1, n-2; voltage at n-1, n-2, n-3
-    double g = 0, h = 0, vp = 0, qp = 0, cp = 0;   // this sample's companion; where it was linearized, the charge and capacitance there
-    void prepare(double cjo, double fs) { c0 = JK_NO_JCAP ? 0 : cjo; k = fs; }   // JK_NO_JCAP=1: the junctions without charge (for A/B)
-    void rest(double v) { double c; qa = qb = c0 * Junction::q(v, c); va = vb = vc = v; }
-    inline void at(double v) { double c; const double q = c0 * Junction::q(v, c); c *= c0; vp = v; qp = q; cp = c; g = 1.5 * c * k; h = (1.5 * (q - c * v) - 2 * qa + 0.5 * qb) * k; }
-    inline void predict() { at(3 * va - 3 * vb + vc); }   // quadratic extrapolation of the junction voltage
-    inline double i(double v) const { return g * v + h; }
-    inline bool near(double v) const { return std::abs(v - vp) < TOL_V; }
-    // the charge kept is the linearized charge the solve's current moved (within C' TOL_V^2 / 2 of the law's), so the charge the
-    // network delivered and the charge on the junction agree exactly
-    inline void commit(double v) { qb = qa; qa = qp + cp * (v - vp); vc = vb; vb = va; va = v; }
+struct JCap : rootstock::dsp::Bdf2Junction<rootstock::dsp::j201::Junctions> {
+    void prepare(double cjo, double fs) { Bdf2Junction::prepare(JK_NO_JCAP ? 0 : cjo, fs); }   // JK_NO_JCAP=1: the junctions without charge (for A/B)
 };
 
 // drain voltage of a common-source stage (drain resistor Rd to Vdd) for a given gate-source voltage and source voltage
