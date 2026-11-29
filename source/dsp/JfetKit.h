@@ -146,8 +146,14 @@ struct Network {
 
 constexpr double VT = 0.025852;   // kT/q at 27 C
 
+// JK_GENERIC_JFET=1: the solvers use only id/idd (Newton everywhere), none of the level-1 square law's closed forms or known
+// curvature, so any drain-current model with analytic derivatives drops in; with the level-1 model it gives the same roots
+#ifndef JK_GENERIC_JFET
+#define JK_GENERIC_JFET 0
+#endif
 // SPICE NJF level 1 (Shichman-Hodges) with the J201 parameters; the drain/source series resistances (1 ohm each) are left out
 struct J201 {
+    static constexpr bool SquareLaw = !JK_GENERIC_JFET;   // the solvers may use the square law's closed forms
     static constexpr double Beta = 1.304e-3, Vto = -0.5961, Lambda = 2.8e-3, Is = 114.5e-15, N = 1, Isr = 1.091e-12, Nr = 2, M = 0.3876, Pb = 0.5;
     // drain current for vds >= 0 (the stages here never reverse it)
     static double id(double vgs, double vds) {
@@ -490,7 +496,7 @@ struct JStage {
             // when that is under 1e-17 A the step is final (the bypassed stages are nearly linear in the current: one step). It
             // holds only if the step cannot leave saturation: the margins to cut-off and to triode must exceed twice the step's
             // effect on them.
-            const bool sat = vov > 2 * z * step && vds - vov > 2 * igd * step;
+            const bool sat = J201::SquareLaw && vov > 2 * z * step && vds - vov > 2 * igd * step;
             if (step < TOL_I || (sat && 2 * J201::Beta * (z * z * (1 + J201::Lambda * vds) + 2 * z * vov * J201::Lambda * dvds) * step * step < -2e-17 * df)) { idPrev2 = idPrev; idPrev = id; id = n; vd = vdk - n * igd; vs = s0 + z * n; src.process(0, id); return vd; }
             I = n;
         }
@@ -538,13 +544,15 @@ struct LongTailPair {
     static inline double side(double g, double t, double A, double B, double i0, double& didt, double& curv, double& marg) { double dg; return side(g, t, A, B, i0, didt, curv, marg, dg); }
     // the same with didg, its slope against the gate voltage
     static inline double side(double g, double t, double A, double B, double i0, double& didt, double& curv, double& marg, double& didg) {
-        const double vov = g - t - J201::Vto;
-        if (vov <= 0) { didt = 0; curv = -1; marg = 0; didg = 0; return 0; }
-        const double q = J201::Beta * vov * vov, c = 1 + J201::Lambda * (A - t), r = 1 / (1 + q * J201::Lambda * B), i = q * c * r, vds = A - B * i - t;
         double gm, gds;
-        if (vds >= vov) {
-            gm = 2 * J201::Beta * vov * (1 + J201::Lambda * vds); didt = -(gm + q * J201::Lambda) * r;
-            curv = 4 * J201::Beta * c * r; marg = std::min(vov, (vds - vov) / std::max(-B * didt, 1e-30)); didg = 2 * J201::Beta * vov * c * r * r; return i;
+        if constexpr (J201::SquareLaw) {
+            const double vov = g - t - J201::Vto;
+            if (vov <= 0) { didt = 0; curv = -1; marg = 0; didg = 0; return 0; }
+            const double q = J201::Beta * vov * vov, c = 1 + J201::Lambda * (A - t), r = 1 / (1 + q * J201::Lambda * B), i = q * c * r, vds = A - B * i - t;
+            if (vds >= vov) {
+                gm = 2 * J201::Beta * vov * (1 + J201::Lambda * vds); didt = -(gm + q * J201::Lambda) * r;
+                curv = 4 * J201::Beta * c * r; marg = std::min(vov, (vds - vov) / std::max(-B * didt, 1e-30)); didg = 2 * J201::Beta * vov * c * r * r; return i;
+            }
         }
         curv = -1; marg = 0;
         double lo = 0, hi = std::max((A - t) / B, 0.0), x = std::clamp(i0, lo, hi);
