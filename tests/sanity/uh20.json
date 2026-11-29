@@ -590,13 +590,12 @@
     "drive": 10,
     "master": 9.5
    },
-   "ref": "JTM45 cranked capture 'Dusty Bite' (lead_targets.json jtm45_dusty)",
-   "thd_db": {
+   "ref": "headroom above the lead: at least as saturated as 'Dusty Bite' (lead_targets.json jtm45_dusty)",
+   "thd_min_db": {
     "-36": -11.4,
     "-18": -7.3
-   },
-   "tol_db": 4.0
+   }
   }
  ],
- "_gain_map_note": "2026-11-29 (UH-20 builder, for the suite's brief check): THD (harmonics 2-15, dB re the fundamental) of a 220 Hz sine at -36 and -18 dBFS (1.6 V = 0 dBFS), Clip 0, cab off (AMP); references are the brief's named amps (memory unterholz-uh20: clean = the Studio Pre's elegance, the JOHN capture at its marks; crunch = JTM45 elegance, reaching into JCM800 crunch; the lead targets measured from TONEX captures in v7, EQ-corrected). Measured at 3eb5e96: clean -46.8 / -28.6 (ok), low Volume -49.4 / -31.1 (ok), crunch -42.5 / -24.3 (MISS by 22 / 17 dB), ANTRIEB 8 -31.5 / -11.2 (MISS by 20 dB at -36), ANTRIEB 10 Master 9.5 -16.4 / -6.9 (MISS by 5 dB at -36). Where the amp reaches them: JTM45-cranked THD only at Drive 10 / Master 10 (-11.7 / -6.7) or Volume 10 / Master 10 (-12.6 / -6.9). The JCM800 'UK Crunch' capture is cleaner than the UH-20's crunch at these levels (-48.8 / -34.5): which reference the crunch entry should use is the coordinator's call."
+ "_gain_map_note": "2026-11-29 (UH-20 builder, for the suite's brief check; Clay's ruling: Volume about 7 = JTM45 crunch, ANTRIEB about 8 = a singing lead, headroom above, the clean defaults unchanged): THD (harmonics 2-15, dB re the fundamental) of a 220 Hz sine at -36 and -18 dBFS (1.6 V = 0 dBFS), Clip 0, cab off (AMP). References: JOHN capture at its marks (jfet-pre/steps_john.wav), the v7 TONEX target captures (jfet-pre/lead_targets.json, EQ-corrected H2-H5). Round 8 (the Q2 -> Q3 pad's digital-pot gang from LAUT and ANTRIEB; the Drive stage's divider 10k / 3.3k and bypass 2.2u): clean -46.8 / -28.6, low Volume -49.4 / -31.1, crunch -19.9 / -7.6, ANTRIEB 8 -12.5 / -7.0, ANTRIEB 10 Master 9.5 -6.9 / -6.7: all within. At 3eb5e96 crunch and lead missed by 5-22 dB."
 }

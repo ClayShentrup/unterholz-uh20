@@ -126,7 +126,7 @@ CPR lg2 pn 0.1u
 RPR pn 0 {presenceR(pres):.9g}
 """
 # DRIVE stage parts (v0.3.1): kn may override them (dcc, drtop, drbot, drstop, drs, dcs, dcd) to try alternatives
-DRIVE = dict(dcc=47e-9, drtop=270e3, drbot=10e3, drstop=47e3, drs=1.5e3, dcs=0.68e-6, dcd=1e-9)
+DRIVE = dict(dcc=47e-9, drtop=10e3, drbot=3.3e3, drstop=47e3, drs=1.5e3, dcs=2.2e-6, dcd=1e-9)   # (round 8) 270k / 10k / 0.68u -> 10k / 3.3k / 2.2u
 # SAG parts (v0.5), as SagParts in the engine
 SAG = dict(law=0.75, reff=50.0, ra=33e3, rr=100e3, c=1e-6, kl=0.5, kp=22e3 / (2 * 30e3), dmax=17.0)
 # CLIP parts (v0.5, the character Clip), as ClipParts and clipGain in the engine: the MCU's law from its ONSET table
@@ -169,6 +169,13 @@ BREF b1c 0 V=V(cl)*{(G / c["g0"]) ** (c["mkb"] + c["mkh"] * max(0.0, math.log(c[
 RREF b1 vrf 1Meg
 CREF vrf 0 10u
 BVR vref 0 V=V(vrf)"""
+PAD_VOL, PAD_DRV = 9.0, 1.47
+def pad_b(volume, drive):
+    """(round 8) the Q2 -> Q3 pad's digital pot (the Volume and Drive pots' second gangs, set by the MCU), as the engine's padB: 0 at
+    Volume <= 5 and Drive <= 5, then the pad opens PAD_VOL dB per Volume unit plus PAD_DRV per Drive unit, up to 100k"""
+    db = PAD_VOL * max(0.0, volume - 5) + PAD_DRV * max(0.0, drive - 5)
+    if db <= 0: return 0.0
+    r = min(6.8 / 106.8 * 10 ** (db / 20), 106.8 / 206.8); return min(100e3, (106.8e3 * r - 6.8e3) / (1 - r))
 def drive_stage(dv, kn):
     d = {k: kn.get(k, v) for k, v in DRIVE.items()}; J, JM, LIB = jm(kn)
     dw = min(max(kn.get("drive", 0) / 10 / 0.3, 0), 1)   # the blend gang: a linear pot used as a pan over the first 30%
@@ -246,7 +253,7 @@ RS2 s2 0 2.2k
 CS2 s2 0 22u
 C3 d2 a3 22n
 R3 a3 g3 100k
-R3B g3 0 6.8k
+R3B g3 0 {6800 + pad_b(kn.get('volume', 5), kn.get('drive', 0)):.6g}
 * Q3: 47k / 2.2k || 22u -> 100n -> 47k -> Master 1M log -> 0.1u -> LTP gate (1M)
 {J}3 d3 g3 s3 {JM}
 RD3 dd d3 47k

@@ -284,11 +284,22 @@ public:
     jk::JStage q1, qd, q2, q3;     // input stage, Drive stage, the two gain stages
     jk::LongTailPair ltp;
     jk::Network<10> rN1;  // Q1 drain -> 4.7k -> A -> Mark III stack -> Volume (bright) -> 22n -> Q2 gate (1M); A -> 0.47u -> LEDs
-    jk::Network<3> rN2;   // Q2 drain -> 22n -> 100k -> Q3 gate (6.8k)
+    jk::Network<3> rN2;
+    // (round 8, Clay's ruling 2026-11-29: Volume about 7 = JTM45 crunch, ANTRIEB about 8 = a singing lead, the defaults unchanged) the
+    // Q2 -> Q3 pad's bottom leg is 6.8k plus a 100k digital pot the MCU sets from LAUT and ANTRIEB (the Volume pot's and the Drive pot's
+    // second gangs): 0 at Volume <= 5 and ANTRIEB <= 5 (the pad as before: the clean defaults and the puzzle untouched), above that the pad
+    // opens by PAD_VOL dB per Volume unit plus PAD_DRV dB per ANTRIEB unit, up to the pot's 100k (+19.5 dB)
+    static constexpr double PAD_VOL = 9.0, PAD_DRV = 1.47;
+    static double padB(const Params& q) {
+        const double db = PAD_VOL * std::max(0.0, q.volume - 5) + PAD_DRV * std::max(0.0, q.drive - 5);
+        if (db <= 0) return 0;
+        const double r = std::min(6.8 / 106.8 * std::pow(10.0, db / 20), 106.8 / 206.8);
+        return std::min(100e3, (106.8e3 * r - 6.8e3) / (1 - r));
+    }   // Q2 drain -> 22n -> 100k -> Q3 gate (6.8k)
     jk::Network<5> rN3;   // Q3 follower -> 4.7k -> 1u -> 4.7k -> Master (100k, the level law) -> 1u -> LTP gate (100k)
     // DRIVE stage parts (v0.3.1): coupling cap, the resistors above and below the 100k pot, gate stopper, drain resistor and the
     // capacitor across it, source resistor and its (partial) bypass
-    struct DriveParts { double Cc = 47e-9, Rtop = 270e3, Rbot = 10e3, Rstop = 47e3, Rd = 68e3, Cd = 1e-9, Rs = 1500, Cs = 0.68e-6; } dp;
+    struct DriveParts { double Cc = 47e-9, Rtop = 10e3, Rbot = 3.3e3, Rstop = 47e3, Rd = 68e3, Cd = 1e-9, Rs = 1500, Cs = 2.2e-6; } dp;   // (round 8) Rtop 270k -> 10k, Rbot 10k -> 3.3k (still about 1/37 just past the switch), Cs 0.68u -> 2.2u: the singing lead at ANTRIEB 8
     jk::Network<5> dN;    // Drive: Q1 follower -> 1k -> 47n -> 100k -> 100k log pot (3.3k below it) -> 47k gate stopper -> Drive stage gate
     jk::Network<1> dL;    // Drive stage drain: 1 nF across its 68k drain resistor
     double dw = 1;        // the Drive blend gang: 0 = Q1's follower, 1 = the Drive stage
@@ -616,7 +627,7 @@ public:
             n.out = 8; n.build(fs);
         }
         q2.Vdd = VPRE; q2.Rd = 47e3; q2.src.clear(); q2.src.R(0, -1, 2200); q2.src.C(0, -1, 22e-6); q2.build(fs);
-        { auto& n = rN2; n.clear(); n.rs = 1; n.inj = 2; n.C(0, 1, 22e-9); n.R(1, 2, 100e3); n.R(2, -1, 6800); n.out = 2; n.build(fs); }
+        { auto& n = rN2; n.clear(); n.rs = 1; n.inj = 2; n.C(0, 1, 22e-9); n.R(1, 2, 100e3); n.R(2, -1, 6800 + padB(p)); n.out = 2; n.build(fs); }
         q3.Vdd = VPRE; q3.Rd = 47e3; q3.src.clear(); q3.src.R(0, -1, 2200); q3.src.C(0, -1, 22e-6); q3.build(fs);
         // ---- CLIP (v0.5)
         con = p.clip >= 0.05;
