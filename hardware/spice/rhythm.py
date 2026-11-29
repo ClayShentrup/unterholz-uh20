@@ -126,7 +126,7 @@ CPR lg2 pn 0.1u
 RPR pn 0 {presenceR(pres):.9g}
 """
 # DRIVE stage parts (v0.3.1): kn may override them (dcc, drtop, drbot, drstop, drs, dcs, dcd) to try alternatives
-DRIVE = dict(dcc=47e-9, drtop=10e3, drbot=3.3e3, drstop=47e3, drs=1.5e3, dcs=2.2e-6, dcd=1e-9)   # (round 8) 270k / 10k / 0.68u -> 10k / 3.3k / 2.2u
+DRIVE = dict(dcc=47e-9, drtop=39e3, drbot=3.3e3, drstop=47e3, drs=1.5e3, dcs=2.2e-6, dcd=1e-9)   # (round 8) 270k / 10k / 0.68u -> 39k / 3.3k / 2.2u
 # SAG parts (v0.5), as SagParts in the engine
 SAG = dict(law=0.75, reff=50.0, ra=33e3, rr=100e3, c=1e-6, kl=0.5, kp=22e3 / (2 * 30e3), dmax=17.0)
 # CLIP parts (v0.5, the character Clip), as ClipParts and clipGain in the engine: the MCU's law from its ONSET table
@@ -169,11 +169,17 @@ BREF b1c 0 V=V(cl)*{(G / c["g0"]) ** (c["mkb"] + c["mkh"] * max(0.0, math.log(c[
 RREF b1 vrf 1Meg
 CREF vrf 0 10u
 BVR vref 0 V=V(vrf)"""
-PAD_VOL, PAD_DRV = 9.0, 1.47
+PAD_VOL, PAD_VT, PAD_VSL, PAD_DRV, PAD_DT, PAD_DSL, PAD_EASE = 10.3, 7.0, -3.85, 2.33, 8.0, -3.19, 0.5
+def pad_ease(x): return 0.0 if x <= 0 else (x * x / (2 * PAD_EASE) if x < PAD_EASE else x - PAD_EASE / 2)
+def pad_term(k, rise, top, fall):
+    t = rise * pad_ease(k - 5)
+    if k > top: t -= (rise - fall) * pad_ease(k - top)
+    return t
 def pad_b(volume, drive):
     """(round 8) the Q2 -> Q3 pad's digital pot (the Volume and Drive pots' second gangs, set by the MCU), as the engine's padB: 0 at
-    Volume <= 5 and Drive <= 5, then the pad opens PAD_VOL dB per Volume unit plus PAD_DRV per Drive unit, up to 100k"""
-    db = PAD_VOL * max(0.0, volume - 5) + PAD_DRV * max(0.0, drive - 5)
+    Volume <= 5 and Drive <= 5; each knob's term eases in over half a unit past 5, rises to its target (Volume 7, Drive 8), then eases
+    into a falling slope; the larger term sets the pot, up to 100k"""
+    db = max(pad_term(volume, PAD_VOL, PAD_VT, PAD_VSL), pad_term(drive, PAD_DRV, PAD_DT, PAD_DSL))
     if db <= 0: return 0.0
     r = min(6.8 / 106.8 * 10 ** (db / 20), 106.8 / 206.8); return min(100e3, (106.8e3 * r - 6.8e3) / (1 - r))
 def drive_stage(dv, kn):
