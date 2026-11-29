@@ -49,16 +49,15 @@ The Clip's PGA2311 and x4 op-amp have more than 1 MHz of bandwidth. Engine again
 / Master 10 (1 kHz, 0.1 V) -44.3 dB, the hottest drive (0.8 V at 2637 Hz, Volume 10 / Master 10) -25.1 dB (-27.6 against the ideal
 netlist: the LM3886's slew on full-swing edges).
 
-### Verified simplification: no J201 junction capacitances in the engine
-The netlist's `J201X` carries the vendor card's depletion capacitances (Cgs0 3.0 pF, Cgd0 4.06 pF, M 0.3876). The engine leaves them
-out, and that's been measured to be harmless:
-- the small-signal response agrees with ngspice within 0.35 dB from 50 Hz to 16 kHz;
-- at the masked-aliasing probe's hardest condition (0.8 V at 2637 Hz, Volume 10), each node's 20-190 kHz content is the same in
-  ngspice and the engine (Q3 drain -17.6 / -17.6 dB, speaker -16.4 / -16.4 dB);
-- in ngspice at a 20 ns step, the 146th harmonic of that note (385 kHz, the line that folds to 1002 Hz at 384 kHz) changes by under
-  3.5 dB with the capacitances zeroed (speaker -81.4 / -84.9 dB re the fundamental).
-So they set neither the tone nor the aliasing. The engine's hot-corner aliasing is its own discrete-time cascade aliasing: its
-1002 Hz line is about 30 dB above the circuit's true 146th harmonic. The deep-tier `spice_null` check keeps guarding this.
+### Open: the J201 junction capacitances (in the netlist, not yet in the engine)
+The netlist's `J201MX` carries the vendor card's depletion capacitances (Cgs0 3.0 pF, Cgd0 4.06 pF, M 0.3876); the engine does not
+yet. They don't set the hot-corner aliasing: at the masked-aliasing probe's hardest condition (0.8 V at 2637 Hz, Volume 10) each node's
+20-190 kHz content is the same with and without them, and in ngspice the 146th harmonic of that note (the line that folds to 1002 Hz
+at 384 kHz) changes by under 3.5 dB with them zeroed. That aliasing is the engine's own discrete-time cascade aliasing: its 1002 Hz
+line is about 30 dB above the circuit's true 146th harmonic. But they do shape the response in band where a gate is fed from a high
+impedance: at Drive 5 (the Drive stage's 47k gate stopper), in ngspice they move the speaker by -3.5 degrees and -0.27 dB at 2 kHz and by -7
+to -8.4 degrees and -0.7 dB at 12.7-16 kHz. That is what the deep `spice_null` check's remaining band misses are. They go into the engine next
+(nonlinear depletion charge, as in the netlist).
 
 ## v0.5, round 4: Clip as a character knob, and every knob across its travel (2026-11-28)
 

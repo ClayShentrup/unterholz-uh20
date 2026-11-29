@@ -98,4 +98,5 @@ Levels agree within 0.03 dB at every node.
 v0.5 round 6 (2026-11-29): the smooth-cutoff J201 (`../spice/j201_ps.lib`, `J201X`) in the netlist and the engine, and the gates'
 conduction currents back in their networks (`hardware/DESIGN.md`, round 6). `compare.py` takes `VOLUME` / `MASTER` from the
 environment for the hot settings, and `BANDS=1` adds each node's 20-190 kHz content in both. The engine has no J201 junction
-capacitances (the netlist does): a verified simplification, with the numbers in DESIGN.md.
+capacitances yet (the netlist does). They don't affect the aliasing, but they do affect the response in band behind high-impedance gates (DESIGN.md,
+round 6, "Open").
