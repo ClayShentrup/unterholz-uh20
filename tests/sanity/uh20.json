@@ -638,5 +638,72 @@
   }
  },
  "_switch_effect_min_db_note": "2026-11-29 (UH-20 builder, the coordinator's ruling): TIEF (shift) is a depth switch working partly through the power amp's feedback (the reference: a Mesa-style Deep in the NFB), so its effect fades once the power section clips: strongest at clean and edge-of-breakup, subtle when saturated. Per-context floors for its largest third-octave change on the puzzle DI (9 s from 18 s), shift 0 vs 1, at the spec's contexts: the measured 3.03 / 2.95 / 2.98 (clean, master 3 / clean / clean, master 9.5), 2.39 (crunch), 1.34 (lead), 0.72 dB (lead, master 9.5) at about 70%, so a change that weakens it fails while the reference behaviour (subtle at saturation) passes. QA owner: for alive / a switch-effect check",
- "_round8c_note": "2026-11-29 (UH-20 builder): synced from the master spec (gain_map_measure, at_least_tol_db); the repo adds block_arg and switch_effect_min_db. The gain_map's JTM45 crunch/lead points are withdrawn from the brief (Clay's redirect: the Studio Pre's own character; the crunch reference becomes TONEX 'Full 20s', the lead a measured 'pristine singing' spec); they stay here only until the new points land."
+ "_round8c_note": "2026-11-29 (UH-20 builder): synced from the master spec (gain_map_measure, at_least_tol_db); the repo adds block_arg and switch_effect_min_db. The gain_map's JTM45 crunch/lead points are withdrawn from the brief (Clay's redirect: the Studio Pre's own character; the crunch reference becomes TONEX 'Full 20s', the lead a measured 'pristine singing' spec); they stay here only until the new points land.",
+ "pristine": {
+  "_note": "2026-11-29 (UH-20 builder; coordinator-approved): Clay's brief: the distorted voices keep the clean's 'pristine' quality. Measured on one stimulus (studio-tools/handoffs/uh20-helpers/pristine/pristine.py: make | anal | cli; pristine_stim.wav) with every component corrected by the sweep's linear response (so TONEX renders through a cab and the AMP output compare): P1 harmonic order at 220 Hz, -24 and -12 dBFS (fizz = H8-H15 re H2-H5; H2-H3; roll-off = slope of H2..H15 in dB vs log2 n); P2 the G major triad, a least-squares fit of every component, 150 Hz-3 kHz (odd IMD = orders 3 and 5 re the fundamentals; spread = IMD above 1 kHz re below); P3 lows = THD(82 Hz) - THD(330 Hz) at -18 dBFS and the 659 Hz sidebands at +/-165 Hz from the low E; P4 a 196 Hz pluck decaying 10 dB/s: sustain factor, tail = THD over its last 0.5 s re its first. References (lead_targets.json): john (clean), full20s (the Studio Pre crunch), fresh_crunch (SLO crunch: clarity bound), slo_punch54 (SLO OD: the 'too far' saturation bound).",
+  "crunch": {
+   "knobs": {
+    "volume": 7.5,
+    "master": 7.5
+   },
+   "ref": "full20s",
+   "limits": {
+    "P1_fizz_-24_max": -63.0,
+    "P1_fizz_-12_max": -14.0,
+    "P1_rolloff_-12_max": -7.0,
+    "P2_spread_chord18_max": -13.0,
+    "P3_lows_max": -6.0,
+    "P3_sb165_max": -30.0,
+    "P4_tail_max": -12.0
+   },
+   "_limits_note": "full20s's figures with a margin (fizz -73.3/-18.4 +10/+4; roll-off -10.5 +3.5; spread -16.4 +3.4; lows -10.3 +4.3; sb165 -41.4 +11; tail -16.0 +4)"
+  },
+  "lead": {
+   "grid": {
+    "knob": "drive",
+    "from": 5.5,
+    "to": 10.0,
+    "step": 0.5,
+    "contexts": [
+     {
+      "master": 7.5
+     },
+     {
+      "master": 9.5
+     }
+    ]
+   },
+   "limits": {
+    "P1_fizz_-12_max": -22.0,
+    "P2_odd_chord18_max": -8.0,
+    "P2_spread_chord18_max": -17.0,
+    "P4_tail_max": -15.0,
+    "P3_lows_max": -6.0
+   },
+   "_limits_note": "continuous over the whole grid (no single-point checks): clarity from fresh_crunch (fizz at -12 -25.9, odd IMD -8.4, spread -19.0, tail -29.6, each with a margin), lows from full20s (fresh_crunch's -3.4 is looser than the brief)",
+   "saturation": {
+    "point": {
+     "drive": 8
+    },
+    "thd_-24_between": [
+     -34.8,
+     -9.2
+    ],
+    "sustain_between": [
+     1.4,
+     29.0
+    ],
+    "_note": "between fresh_crunch and slo_punch54"
+   },
+   "ceiling": {
+    "point": {
+     "drive": 10,
+     "master": 9.5
+    },
+    "sustain_max": 29.0,
+    "compression_-6_min_db": -15.1,
+    "_note": "no more saturated than slo_punch54 (its sustain x29; fresh_crunch's -15.1 dB compression at -6 dBFS as the floor of the output's fall... the suite agent to finalise the compression form)"
+   }
+  }
+ }
 }
