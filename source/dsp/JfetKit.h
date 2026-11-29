@@ -694,10 +694,11 @@ struct LongTailPair {
         newton<3>(F, x, sc, 200); vt = vtPrev = vtPrev2 = x[0]; i1 = x[1]; i2 = x[2]; d2 = d20 = Vp - Rd * i2; d1 = Vp - Rd * i1;
         // (round 7) the junction capacitances at rest (both gates at 0 V: gate 1 returns through 100k, gate 2 through the feedback's 4.7k)
         c1s.rest(-vt); c1d.rest(-d1); c2s.rest(-vt); c2d.rest(-d2); igate1 = igate2 = igj1 = 0; lm.xa = lm.xb = lm.xc = 0;
+        i1p = i1pp = i1; i2p = i2pp = i2; d2p = d2pp = d2;
     }
     // (round 7) the junction capacitances: side 1's gate to the tail and to its drain, side 2's the same
     JCap c1s, c1d, c2s, c2d;
-    double d1 = 0, igate1 = 0, igate2 = 0, igj1 = 0;   // drain 1; the currents from gate 1's and gate 2's networks into the gates; gate 1's junction's part
+    double d1 = 0, igate1 = 0, igate2 = 0, igj1 = 0, i1p = 0, i1pp = 0, i2p = 0, i2pp = 0, d2p = 0, d2pp = 0;   // (and the last samples', for the start)   // drain 1; the currents from gate 1's and gate 2's networks into the gates; gate 1's junction's part
     long cExtra = 0;
     void prepareCaps(double fs) { c1s.prepare(J201::Cgs0, fs); c1d.prepare(J201::Cgd0, fs); c2s.prepare(J201::Cgs0, fs); c2d.prepare(J201::Cgd0, fs); }
     // (round 7) tickZdf with the four junction capacitances, delay-free. Gate 1 is fed by its network's Thevenin (vth1, r1) and clamped
@@ -742,7 +743,9 @@ struct LongTailPair {
         };
         const bool mac = lm.macro; const double ta = 2 * 3.14159265358979323846 * lm.GBW / lm.SR, tS = lm.T * lm.SR, tW = lm.T * lm.W;
         c1s.predict(); c1d.predict(); c2s.predict(); c2d.predict();
-        double t = std::clamp(3 * (vt - vtPrev) + vtPrev2, Vn, Vp), x1 = std::clamp(i1, 0.0, 4e-3), x2 = std::clamp(i2, 0.0, 4e-3), y = A2 - B2 * x2;
+        // the start: every unknown extrapolated (quadratic) from its last three samples
+        double t = std::clamp(3 * (vt - vtPrev) + vtPrev2, Vn, Vp), x1 = std::clamp(3 * (i1 - i1p) + i1pp, 0.0, 4e-3), x2 = std::clamp(3 * (i2 - i2p) + i2pp, 0.0, 4e-3);
+        double y = 3 * (d2 - d2p) + d2pp;
         double xo = 3 * (lm.xa - lm.xb) + lm.xc;   // the integrator, extrapolated (quadratic)
         double g1 = 0, dd1 = 0, g2 = 0, ig1 = 0;
         bool conv = false;
@@ -812,7 +815,8 @@ struct LongTailPair {
         const double i1s = c1s.i(g1 - t), i1d = c1d.i(g1 - dd1), i2s = c2s.i(g2 - t), i2d = c2d.i(g2 - y);
         c1s.commit(g1 - t); c1d.commit(g1 - dd1); c2s.commit(g2 - t); c2d.commit(g2 - y);
         igj1 = ig1; igate1 = ig1 + i1s + i1d; igate2 = i2s + i2d;
-        vtPrev2 = vtPrev; vtPrev = vt; vt = t; i1 = x1; i2 = x2; d2 = y; d1 = dd1; lm.xc = lm.xb; lm.xb = lm.xa; lm.xa = xo;
+        vtPrev2 = vtPrev; vtPrev = vt; vt = t; i1pp = i1p; i1p = i1; i1 = x1; i2pp = i2p; i2p = i2; i2 = x2; d2pp = d2p; d2p = d2; d2 = y; d1 = dd1;
+        lm.xc = lm.xb; lm.xb = lm.xa; lm.xa = xo;
         return d2;
     }
     // one side's current for a tail voltage t, its drain at A - B i: closed form in saturation (the current is then linear in
