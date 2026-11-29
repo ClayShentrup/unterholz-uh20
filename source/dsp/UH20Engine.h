@@ -312,6 +312,27 @@ public:
         const double r = 6.8 / 106.8 * std::pow(10.0, db / 20);
         return std::min(std::max(100e3 * r / (1 - r), 1e3), 101e3);
     }
+    // (pristine, 2026-11-29: Clay's redirect, the distorted voices keep the clean's character) three more digital pots the MCU sets from
+    // the same gangs, each 0 at Volume <= 5 and ANTRIEB <= 5 (the defaults and the puzzle untouched), easing in (smoothstep, C1 at both
+    // ends) to the crunch point (Volume PAD_VT) or the lead point (ANTRIEB PAD_DT) and holding above; the larger envelope sets them:
+    //  - Q2's and Q3's source legs (2.2k plus a pot, inside the 22u bypass: bias only): each stage runs nearer cutoff, where the J201's
+    //    square law gives a soft one-sided knee (H2-led, no fizz) instead of clipping hard both ways; Q2's cutoff limits Q3's gate on the
+    //    side Q3 would otherwise clip hard (gate conduction / its drain bottoming), Q3's own cutoff the other: two soft knees
+    //  - a shunt pot after Q3's follower (ahead of Master): the power section is not driven into hard clipping at ordinary Master by the
+    //    hotter preamp (Master 9-10 still saturates it)
+    static constexpr double PR_Q2RS = 3000, PR_Q3RS = 6000, PR_POST_DB = 14;
+    static double smooth01(double x) { x = std::min(std::max(x, 0.0), 1.0); return x * x * (3 - 2 * x); }
+    static double prEnv(const Params& q) { return std::max(smooth01((q.volume - 5) / (PAD_VT - 5)), smooth01((q.drive - 5) / (PAD_DT - 5))); }
+    static double postShunt(const Params& q) {   // the shunt from the Master pot's top to ground for PR_POST_DB * env of loss (1e9 = none)
+        const double e = prEnv(q); if (e <= 0) return 1e9;
+        const double x = std::pow(10.0, -PR_POST_DB * e / 20) * 100e3 / 109.4e3, zp = 9.4e3 * x / (1 - x);
+        return 1 / std::max(1 / zp - 1 / 100e3, 1e-9);
+    }
+    static double restDrain(double Vdd, double Rd, double rs) {   // a J201 stage's DC drain voltage (gate at 0 V, source leg rs)
+        double lo = 0, hi = Vdd / Rd;
+        for (int it = 0; it < 70; ++it) { const double m = 0.5 * (lo + hi); if (jk::J201::id(-m * rs, Vdd - Rd * m - m * rs) > m) lo = m; else hi = m; }
+        return Vdd - Rd * 0.5 * (lo + hi);
+    }
     // Q2 drain -> 22n -> 100k -> Q3 gate (padR)
     jk::Network<5> rN3;   // Q3 follower -> 4.7k -> 1u -> 4.7k -> Master (100k, the level law) -> 1u -> LTP gate (100k)
     // DRIVE stage parts (v0.3.1): coupling cap, the resistors above and below the 100k pot, gate stopper, drain resistor and the
@@ -643,9 +664,10 @@ public:
             n.C(7, 8, 220e-9); n.R(8, -1, 100e3);     // 8 = Q2 gate
             n.out = 8; n.build(fs);
         }
-        q2.Vdd = VPRE; q2.Rd = 47e3; q2.src.clear(); q2.src.R(0, -1, 2200); q2.src.C(0, -1, 22e-6); q2.build(fs);
+        q2.Vdd = VPRE; q2.Rd = 47e3; q2.src.clear(); q2.src.R(0, -1, 2200 + PR_Q2RS * prEnv(p)); q2.src.C(0, -1, 22e-6); q2.build(fs);
         { auto& n = rN2; n.clear(); n.rs = 1; n.inj = 2; n.C(0, 1, 22e-9); n.R(1, 2, 100e3); n.R(2, -1, padR(p)); n.out = 2; n.build(fs); }
-        q3.Vdd = VPRE; q3.Rd = 47e3; q3.src.clear(); q3.src.R(0, -1, 2200); q3.src.C(0, -1, 22e-6); q3.build(fs);
+        q3.Vdd = VPRE; q3.Rd = 47e3; q3.src.clear(); q3.src.R(0, -1, 2200 + PR_Q3RS * prEnv(p)); q3.src.C(0, -1, 22e-6); q3.build(fs);
+        if (prEnv(p) > 0) { q2.vd0 = restDrain(q2.Vdd, q2.Rd, 2200 + PR_Q2RS * prEnv(p)); q3.vd0 = restDrain(q3.Vdd, q3.Rd, 2200 + PR_Q3RS * prEnv(p)); }   // (pristine) the rests the biases drift to (the presence rails and rN2's DC are about them)
         // ---- CLIP (v0.5)
         con = p.clip >= 0.05;
         {
@@ -656,7 +678,7 @@ public:
         }
         const double ma = clampd(levelLaw(p.master / 10), 0.0005, 0.9995);
         { auto& n = rN3; n.clear(); n.rs = 4700; n.inj = 4; n.C(0, 1, 1e-6); n.R(1, 2, 4700); n.R(2, -1, 1e9);   // Q3 follower, 47k / 10
-          n.R(2, 3, 100e3 * (1 - ma)); n.R(3, -1, 100e3 * ma); n.C(3, 4, 1e-6); n.R(4, -1, 100e3); n.out = 4; n.build(fs); }
+          n.R(2, 3, 100e3 * (1 - ma)); n.R(3, -1, 100e3 * ma); if (prEnv(p) > 0) n.R(2, -1, postShunt(p)); n.C(3, 4, 1e-6); n.R(4, -1, 100e3); n.out = 4; n.build(fs); }
         {   // Presence gang B: the treble shelf, (1 + s t A) / (1 + s t) above 5 (A = its gain at the top), the inverse below; t puts
             // the shelf's middle at PRES_FC
             const double db = PRES_DB * (clampd(p.presence, 0, 10) - 5) / 5, A = std::pow(10.0, std::abs(db) / 20), t = 1 / (2 * kPi * PRES_FC * std::sqrt(A)), K = 2 * fs;
