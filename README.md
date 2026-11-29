@@ -114,7 +114,7 @@ The plugin simulates the circuit part by part, in volts ([`source/dsp/JfetKit.h`
 - tone stacks, volume and master pots, coupling and feedback networks are linear networks solved exactly;
 - the LED clipper is solved exactly (Newton on its exact equation, checked against Lambert W);
 - the power section is a J201 long-tailed pair into an LM3886 (class AB) limited by its rails, with global feedback compensated by 220 pF on the pair's output (measured gain margin at least 10 dB at every setting), rails from a 60 Hz rectifier and reservoir capacitors, and the Sag circuit's source impedance on the pair's rails;
-- it runs at 8x oversampling at 44.1/48 kHz (4x at 88.2/96 kHz, 2x at 176.4/192 kHz: the same internal rate) with 8th-order anti-aliasing filters.
+- it runs at 8x oversampling at 44.1/48 kHz (4x at 88.2/96 kHz, 2x at 176.4/192 kHz: the same internal rate) through polyphase IIR half-band filters ([Rootstock](https://github.com/ClayShentrup/rootstock); Kahles, Esqueda & Välimäki, JAES 2019): flat to 20 kHz, with 104 dB rejection of everything that would fold back onto 0-20 kHz. The second gain stage and its follower run through one tabulated curve with first-order antiderivative anti-aliasing.
 
 It is checked against ngspice on the same netlists ([`hardware/verify/`](hardware/verify/), [`hardware/spice/rhythm.py`](hardware/spice/rhythm.py)):
 
