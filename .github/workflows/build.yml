@@ -129,12 +129,22 @@ jobs:
           Copy-Item "$A/Standalone/Unterholz UH-20.exe" "$D/Standalone/"
           Copy-Item docs/INSTALL-Windows.txt "$D/INSTALL.txt"
           Compress-Archive -Path $D -DestinationPath dist/Unterholz-UH-20-Windows.zip
+      - name: Package (Windows installer)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          $v = "$env:GITHUB_REF_NAME".TrimStart("v"); if ($v -notmatch '^[0-9]') { $v = "0.0.0" }
+          $env:UH20_VERSION = $v
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\uh20.iss
+          if (-not (Test-Path dist/Unterholz-UH-20-Setup.exe)) { exit 1 }
       - uses: actions/upload-artifact@v4
         with:
           name: Unterholz-UH-20-${{ matrix.name }}
           path: |
             dist/*.zip
             dist/*.pkg
+            dist/*.exe
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -152,4 +162,5 @@ jobs:
           files: |
             dist/*.zip
             dist/*.pkg
+            dist/*.exe
           generate_release_notes: true

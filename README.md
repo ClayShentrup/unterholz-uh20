@@ -4,7 +4,7 @@
 
 **A JFET guitar amp, published as an open circuit and as a plugin that simulates that circuit.**
 
-**[Play it in your browser](https://clayshentrup.github.io/unterholz-uh20/#play)** · **[Listen to samples](https://clayshentrup.github.io/unterholz-uh20/#samples)** · **[Download](https://github.com/ClayShentrup/unterholz-uh20/releases/latest)**
+**[Play it in your browser](https://clayshentrup.github.io/unterholz-uh20/#play)** · **[Listen to samples](https://clayshentrup.github.io/unterholz-uh20/#samples)** · **[Download for Mac or Windows](https://github.com/ClayShentrup/unterholz-uh20/releases/latest)**: `Unterholz-UH-20.pkg` (Mac) or `Unterholz-UH-20-Setup.exe` (Windows). VST3, AU, CLAP and a standalone app.
 
 The UH-20 is one amp with one character. At its reference settings it is a studio-preamp-style clean tone: glassy, with a sweet second harmonic that grows smoothly as you dig in. One knob, **ANTRIEB** (drive), switches in another J201 gain stage ahead of the tone stack and takes the same amp from edge of breakup through crunch to a saturated, singing lead.
 
@@ -18,8 +18,8 @@ Get the latest build from **[Releases](https://github.com/ClayShentrup/unterholz
 
 | Platform | Formats |
 |---|---|
-| macOS (Apple Silicon + Intel) | VST3, AU, CLAP, standalone app |
-| Windows (64-bit) | VST3, CLAP, standalone app |
+| macOS (Apple Silicon + Intel) | `Unterholz-UH-20.pkg` installer (VST3, AU, CLAP, standalone app), or the same in `Unterholz-UH-20-macOS.zip` |
+| Windows (64-bit) | `Unterholz-UH-20-Setup.exe` installer (VST3, CLAP, standalone app), or the same in `Unterholz-UH-20-Windows.zip` |
 
 On macOS you can also install with Homebrew:
 

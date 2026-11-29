@@ -10,7 +10,7 @@ import supply
 def taperA(x): return 0.2 * x if x <= 0.5 else 0.1 + 1.8 * (x - 0.5)
 def audioLaw(x): return (81.0 ** x - 1) / 80   # the smooth audio law (v0.5)
 def levelLaw(x): return 10 ** (-2 * (1 - x)) if x >= 0.1 else 10 ** -1.8 * x / 0.1   # LAUT, SUMME, ANTRIEB (v0.5)
-def bassLaw(x): return (25.0 ** x - 1) / 40 if x <= 0.5 else 0.1 * math.exp(1.96 * (x - 0.5) + 3.25 * (x - 0.5) ** 2)   # 2.5k at half, 5k at 7.5, 15k at 10, as a fraction of 25k
+def bassLaw(x): return 0.3 * (16.0 ** x - 1) / 15   # a 7.5k A pot (20% at half), as a fraction of the stack's 25k (v0.5 round 4)
 def middleLaw(x): return x if x <= 0.7 else 0.7 + 1.3 * (x - 0.7) / 0.3   # to 5k at 10, as a fraction of 2.5k
 def presenceR(p10):
     q = min(max(10 * p10, 5), 10); return 47 + 2000 * ((10 - q) / 4) ** 0.2 if q >= 6 else 2047 + 8000 * (6 - q)
@@ -61,7 +61,7 @@ CRS dsg 0 {S['c']:.6g}
     else:   # the v0.3 Sag rheostat experiments on the real supply (kept for the record; here sag sets that rheostat, no transconductor)
         t += supply.MODELS + supply.supply(kind, kn.get("sag", 0), kn.get("soft", 0) > 0) + supply.lm3886(1 + 22 / 5.6)
     return t + f"""* feedback: 100k to the pair's second gate, 4.7k down; Presence: 0.1u + 5k pot
-RNF out lg2 100k
+{"RNF out nfb 100k" + chr(10) + "RDEEP nfb lg2 68k" + chr(10) + "CDEEP nfb lg2 10n" + chr(10) + "* TIEF (shift=1): the depth network, 68k || 10n in series with the feedback's 100k" if kn.get("shift", 0) > 0.5 else "RNF out lg2 100k"}
 RFB lg2 0 4.7k
 CPR lg2 pn 0.1u
 RPR pn 0 {presenceR(pres):.9g}
@@ -125,7 +125,11 @@ def drive_stage(dv, kn):
     tb = min(max(kn.get("drive", 0) / 10 / 0.3, 0), 1); dw = tb * tb * (3 - 2 * tb)
     return f"""* DRIVE: Q1 follower -> 1k -> {d['dcc']:.3g} -> {d['drtop']:.3g} -> 100k log pot ({d['drbot']:.3g} below) -> {d['drstop']:.3g} gate stopper
 *   -> cascaded J201 (68k || {d['dcd']:.3g}, {d['drs']:.3g} || {d['dcs']:.3g}) -> its follower
-RDS b1c dn0 1k
+* the unity inverting buffer about the follower's rest (v0.5 round 4), so the Drive stage's output has the clean path's polarity
+BINV b1i 0 V=2*V(rfi)-V(b1c)
+RRFI b1c rfi 1Meg
+CRFI rfi 0 10u
+RDS b1i dn0 1k
 CDR dn0 dtop {d['dcc']:.6g}
 RTOP dtop dp {d['drtop']:.6g}
 RP1 dp dw {100e3*(1-dv):.6g}
@@ -138,13 +142,13 @@ CDQ dd dq {d['dcd']:.6g}
 RSQ sd 0 {d['drs']:.6g}
 CSQ sd 0 {d['dcs']:.6g}
 BBUFD bd 0 V=max(min(V(dq),17.98),0.02)
-* the Drive pot's second gang (v0.5 round 4): a pan from the clean follower (b1c) to the Drive stage, after a unity inverting buffer
-*   (about the stage's resting voltage) that puts it at the clean path's polarity; the pan is {dw:.6f} of the way to the Drive stage
+* the Drive pot's second gang (v0.5 round 4): a pan from the clean follower (b1c) to the Drive stage (fed inverted, so at the
+*   clean path's polarity); the pan is {dw:.6f} of the way to the Drive stage
 RRF1 b1c rf1 1Meg
 CRF1 rf1 0 10u
 RRFD bd rfd 1Meg
 CRFD rfd 0 10u
-BBLD bdx 0 V=V(rf1)+{1 - dw:.9g}*(V(b1c)-V(rf1))-{dw:.9g}*(V(bd)-V(rfd))
+BBLD bdx 0 V=V(rf1)+{1 - dw:.9g}*(V(b1c)-V(rf1))+{dw:.9g}*(V(bd)-V(rfd))
 RTH1 bdx d1b 6.8k"""
 def netlist(amp, kn, out):
     t = min(max(kn["treble"] / 10, 0.0004), 0.9996); b = max(bassLaw(kn["bass"] / 10), 0.0004); m = max(middleLaw(kn["middle"] / 10), 0.004)
@@ -166,7 +170,7 @@ J1 d1 g1 s1 J201
 RD1 dd d1 68k
 RS1 s1 m1 3.3k
 RS1B m1 0 1.5k
-CS1 m1 0 0.68u
+CS1 m1 0 {"22.68u" if kn.get("shift", 0) > 0.5 else "0.68u"}
 * drain -> rail-to-rail follower -> 6.8k (68k/10) -> 470 -> A -> Mark III stack (every R /10, every C x10)
 BBUF1 b1 0 V=max(min(V(d1),17.98),0.02)
 {clip_stage(jub, kn) if con else "VB1C b1c b1 0"}

@@ -225,9 +225,10 @@
  "small_signal": {
   "bass": {
    "freq": 100,
-   "min_range_db": 12,
-   "min_top_quarter_db": 1.5,
-   "cab": false
+   "min_range_db": 6.0,
+   "min_each_quarter_db": 1.0,
+   "cab": false,
+   "note": "floor from the reference stack (Clay's rule, 2026-11-28): the stock Mark III-style TMB in ngspice (hardware/spice/stack_bass.py) spans 6.4 dB at 100 Hz from Bass 0 to 10, so 6.0 with a margin; the feel comes from the taper (each quarter at least 1 dB)"
   },
   "treble": {
    "freq": 4000,
@@ -335,7 +336,7 @@
  },
  "claims": [
   {
-   "name": "TIEF adds at least 2 dB at 80 Hz",
+   "name": "TIEF adds at least 3 dB at 80 Hz (clean)",
    "knobs": {
     "shift": 1
    },
@@ -344,7 +345,47 @@
    },
    "measure": "gain_at",
    "freq": 80,
-   "min": 2.0
+   "min": 3.0
+  },
+  {
+   "name": "TIEF adds at least 3 dB at 80 Hz (lead, Drive 8)",
+   "knobs": {
+    "shift": 1,
+    "drive": 8
+   },
+   "ref_knobs": {
+    "shift": 0,
+    "drive": 8
+   },
+   "measure": "gain_at",
+   "freq": 80,
+   "min": 3.0
+  },
+  {
+   "name": "TIEF adds at least 3 dB at 120 Hz (clean)",
+   "knobs": {
+    "shift": 1
+   },
+   "ref_knobs": {
+    "shift": 0
+   },
+   "measure": "gain_at",
+   "freq": 120,
+   "min": 3.0
+  },
+  {
+   "name": "TIEF adds at least 3 dB at 120 Hz (lead, Drive 8)",
+   "knobs": {
+    "shift": 1,
+    "drive": 8
+   },
+   "ref_knobs": {
+    "shift": 0,
+    "drive": 8
+   },
+   "measure": "gain_at",
+   "freq": 120,
+   "min": 3.0
   }
  ],
  "cliff_lu_exempt": [

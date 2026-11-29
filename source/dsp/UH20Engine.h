@@ -84,11 +84,11 @@ inline double audioLaw(double x) { return (std::pow(81.0, x) - 1) / 80; }
 // as before; below 1 on the knob it fades linearly to 0. The 81^x law's "- 1" bends it steeply near the bottom, which still read as a
 // cliff against the knob's saturated top half.
 inline double levelLaw(double x) { return x >= 0.1 ? std::pow(10.0, -2 * (1 - x)) : std::pow(10.0, -1.8) * x / 0.1; }
-// BASS (v0.5): v0.4.1's 25k audio law up to half (2.5k), then exponentially to 15k at 10 (the stack's bass is complete by about 14k,
-// so v0.4.1's top quarter did nothing audible), as a fraction of the stack's 25k: identical arithmetic up to half
-// (v0.5 round 4) above half the travel is spread so its last quarter still works: log-quadratic from 2.5k at 5 through 5k at 7.5 to
-// 15k at 10 (the exponential put 6.4k at 7.5, leaving 1.0 dB of shape for the last quarter); identical up to 5
-inline double bassLaw(double x) { return x <= 0.5 ? (std::pow(25.0, x) - 1) / 40 : 0.1 * std::exp(1.96 * (x - 0.5) + 3.25 * (x - 0.5) * (x - 0.5)); }
+// BASS (v0.5 round 4): a 7.5k "A" pot (20% at half) in the stack's bass position, as a fraction of the stack's 25k. The stack's
+// bass at 100 Hz (stock Mark III-style values, ngspice: hardware/spice/stack_bass.py) does 97% of its 6.4 dB by 29% of a 25k pot and
+// nothing after, so v0.4.1's 25k pot did its work in its first quarter; on 7.5k with this taper its quarters carry 21 / 29 / 30 / 17%
+// of it. v0.4.1's Bass 5 (2.5k) is Bass 6.46 here.
+inline double bassLaw(double x) { return 0.3 * (std::pow(16.0, x) - 1) / 15; }
 // MIDDLE (v0.5): v0.4.1's 2.5k linear pot up to 7, then on to 5k at 10 (its top quarter did little), as a fraction of 2.5k
 inline double middleLaw(double x) { return x <= 0.7 ? x : 0.7 + 1.3 * (x - 0.7) / 0.3; }
 inline double clampd(double x, double lo, double hi) { return x < lo ? lo : (x > hi ? hi : x); }
@@ -177,6 +177,13 @@ public:
     // through the divider and the cab simulator, is about 2.3 V, so the hottest settings peak just under 0 dBFS and the studio clean
     // about 7.5 dB under it (hardware/DESIGN.md, v0.4.1). Applied at the very end, with the output trim.
     static constexpr double VFS = 2.4;
+#ifndef UH20_DEEP_R
+#define UH20_DEEP_R 68e3
+#endif
+#ifndef UH20_DEEP_C
+#define UH20_DEEP_C 10e-9
+#endif
+    static constexpr double DEEP_R = UH20_DEEP_R, DEEP_C = UH20_DEEP_C;   // TIEF's depth network in the global feedback
     double CCOMP = 220e-12;                    // compensation capacitor on the pair's output drain
     // UH20_REFERENCE=1 builds the reference engine (uh20_cli_ref): 8x oversampling and the original general solvers, the engine
     // tests/reference was rendered with. The default build solves the same circuit with the analytic Newtons in JfetKit.h.
@@ -217,7 +224,7 @@ public:
     double dw = 1;        // the Drive blend gang: 0 = Q1's follower, 1 = the Drive stage
     static constexpr double DBLEND = 0.3;
     jk::Network<2> cpl;   // LTP drain 2 -> 1u -> LM3886 + input (47k)
-    jk::Network<2> fb;    // speaker -> 100k -> LTP gate 2 (4.7k; Presence: 0.1u + 5k)
+    jk::Network<3> fb;    // speaker -> 100k -> LTP gate 2 (4.7k; Presence: 0.1u + 5k)
     Biquad chp, cp1, cp2, clp1, clp2;
     double a1 = 0, a2 = 0, csc = 4.12 / 14.12, gout = 1;
     bool con = false, don = false, built = false; int xf = 0, XF = 32768;   // Drive switch fade: ~85 ms
@@ -355,15 +362,18 @@ public:
         if (don || xf > 0) {   // DRIVE: Q1's follower -> Drive pot -> the cascaded J201 -> its own follower, in place of Q1's
             // the gate conducts when driven hard: solve it against the network's Thevenin at the gate and put that current back
             // into the network, so the coupling capacitor charges (bias shift) as in the circuit
-            const double voc = dN.injV(b1), gd = gate(voc, dN.Zi, qd.vs, gcD), ig = (voc - gd) / dN.Zi;
-            dN.process(b1, -ig);
+            // (v0.5 round 4) a unity inverting buffer about the follower's rest feeds the Drive pot, so the Drive stage's output has the
+            // clean path's polarity (for the blend below) while every harmonic keeps its sign against the stages after it
+            const double bi = 2 * q1.vd0 - b1;
+            const double voc = dN.injV(bi), gd = gate(voc, dN.Zi, qd.vs, gcD), ig = (voc - gd) / dN.Zi;
+            dN.process(bi, -ig);
             const double bs = buf(stage(qd, gd, dL.portG(), dL.portJ()));
             dL.process(qd.vd);
             // (v0.5 round 4) the Drive pot's second gang blends: over the first DBLEND of its travel it pans from Q1's follower to the
-            // Drive stage (after a unity inverting buffer that puts it at the clean path's polarity), so just past the switch the amp
+            // Drive stage (fed through the inverting buffer above, so it is at the clean path's polarity), so just past the switch the amp
             // is the clean amp and the Drive stage's gain and voicing come in gradually (switched in at once, its own voicing moved
             // the spectrum 4-6 dB in the first unit of the knob)
-            double ac = (1 - dw) * (b1 - q1.vd0) - dw * (bs - qd.vd0);
+            double ac = (1 - dw) * (b1 - q1.vd0) + dw * (bs - qd.vd0);
             if (xf > 0) {   // the switch moving while playing: a short crossfade, so it neither clicks nor thumps
                 const double t = 1.0 - (double)--xf / XF, wa = std::min(1.0, 8 * t), on = don ? wa : 1 - wa;
                 ac = (1 - on) * (b1 - q1.vd0) + on * ac;
@@ -529,7 +539,10 @@ public:
         // Miller input capacitance of each J201 at its operating point, at its gate node
         // ---- power: long-tailed pair (J201 x2, 22k drains, 30k tail, +/-15 V), coupling into the LM3886, feedback with Presence
         { auto& n = cpl; n.clear(); n.rs = 1; n.C(0, -1, CCOMP); n.C(0, 1, 1e-6); n.R(1, -1, 47e3); n.out = 1; n.build(fs); }   // CCOMP: dominant-pole compensation at the pair's output
-        { auto& n = fb; n.clear(); n.rs = 100e3; n.R(0, -1, 4700); n.C(0, 1, 0.1e-6); n.R(1, -1, presenceR(p.presence)); n.out = 0; n.build(fs); }
+        // TIEF's second pole (v0.5 round 4): DEEP_R || DEEP_C in series with the feedback's 100k, so the power section gets less
+        // feedback, and so more gain and looser lows, below about 1 / (2 pi DEEP_R DEEP_C) (a depth network, as in a Mark-style
+        // power section); out, the switch shorts it (1 ohm) and the capacitor rests discharged
+        { auto& n = fb; n.clear(); n.rs = 100e3; n.R(0, 1, p.shift ? DEEP_R : 1.0); n.C(0, 1, DEEP_C); n.R(1, -1, 4700); n.C(1, 2, 0.1e-6); n.R(2, -1, presenceR(p.presence)); n.out = 1; n.build(fs); }
         rsup = 0.3; grsup = 1 / rsup; kres = 1 / (CRES * fs); ksense = 1 / (SAG_TS * fs);
         krt = 1 / (sp.Rr * sp.C * fs); kat = krt + 1 / (sp.Ra * sp.C * fs);
         rsin = std::sin(2 * kPi * 60.0 / fs); rcos = std::cos(2 * kPi * 60.0 / fs);
@@ -537,7 +550,7 @@ public:
         // the Sag pot (linear) after the sense amplifier's soft limiter: the droop is x Dmax tanh(Reff i / Dmax), so every part of the
         // pot's travel scales it, at a moderate SUMME (where the limiter is linear: a source resistance of x Reff) and at a high one
         // (where it limits) alike
-        son = p.sag >= 0.05; xsag = clampd(p.sag / 10, 0, 1); ksag = sp.Reff * xsag;
+        son = p.sag >= 0.05; xsag = std::pow(clampd(p.sag / 10, 0, 1), sp.law); ksag = sp.Reff * xsag;
         if (!son) { isense = 0; dsag = 0; ltp.Vp = LTP_V; ltp.Vn = -LTP_V; }
         // cab simulator: Sallen-Key high-pass, two MFB band-passes summed in, two Sallen-Key low-passes (active filters on E96 values),
         // fitted through this circuit at Volume 5, Treble 3, Middle 7, Bass 5, Presence 5, Master 6.5 to the measured studio clean
