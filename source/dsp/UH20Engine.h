@@ -338,13 +338,15 @@ public:
 #if UH20_TUNE
     double KAPPA_LO = std::getenv("K_LO") ? std::atof(std::getenv("K_LO")) : 3.9, KAPPA_HI = std::getenv("K_HI") ? std::atof(std::getenv("K_HI")) : 1.0;
     double KM_LO = std::getenv("KM_LO") ? std::atof(std::getenv("KM_LO")) : 3.0, KM_HI = std::getenv("KM_HI") ? std::atof(std::getenv("KM_HI")) : 9.5;
-    double CPOW = std::getenv("CPOW") ? std::atof(std::getenv("CPOW")) : 0.4;
+    double CPOW = std::getenv("CPOW") ? std::atof(std::getenv("CPOW")) : 0.35;
     double G0T = std::getenv("G0") ? std::atof(std::getenv("G0")) : UH20_G0;
-    double ONSET_CLEAN = std::getenv("OCLEAN") ? std::atof(std::getenv("OCLEAN")) : 1.1, MKB = std::getenv("MKB") ? std::atof(std::getenv("MKB")) : 0.07;
+    double ONSET_CLEAN = std::getenv("OCLEAN") ? std::atof(std::getenv("OCLEAN")) : 1.05, MKB = std::getenv("MKB") ? std::atof(std::getenv("MKB")) : 0.09;
     double ONSET_HOT = std::getenv("OHI") ? std::atof(std::getenv("OHI")) : 0.2, HOT_POW = std::getenv("OG") ? std::atof(std::getenv("OG")) : 0.3;
+    double MKH = std::getenv("MKH") ? std::atof(std::getenv("MKH")) : 0.09, MK_ON = std::getenv("MKON") ? std::atof(std::getenv("MKON")) : 0.5;
 #else
-    static constexpr double G0T = UH20_G0, ONSET_CLEAN = 1.1, MKB = 0.07, ONSET_HOT = 0.2, HOT_POW = 0.3;
-    static constexpr double KAPPA_LO = 3.9, KAPPA_HI = 1.0, KM_LO = 3.0, KM_HI = 9.5, CPOW = 0.4;
+    static constexpr double G0T = UH20_G0, ONSET_CLEAN = 1.05, MKB = 0.09, ONSET_HOT = 0.2, HOT_POW = 0.3;   // (round 7) retuned with the new ONSET table
+    static constexpr double MKH = 0.09, MK_ON = 0.5;
+    static constexpr double KAPPA_LO = 3.9, KAPPA_HI = 1.0, KM_LO = 3.0, KM_HI = 9.5, CPOW = 0.35;
 #endif
     double clipGain(const Params& q) const {
         const double on = onsetAt(q.drive, q.volume, q.master), c = std::pow(clampd(q.clip / 10, 0, 1), CPOW);
@@ -356,7 +358,12 @@ public:
     }
     // the makeup on the return channel, (G / G0)^MKB: 1 (exactly) where the LEDs have nothing to take over, a fraction of a dB where they
     // take over most of the squashing, which holds the loudness there
-    double clipMakeup(const Params& q) const { return std::pow(clipGain(q) / G0T, MKB); }
+    // (round 7) where the stages after the LEDs squash early (an onset under MK_ON: the high-gain settings) the LEDs take over more of
+    // the squashing, so the makeup's exponent grows there: MKB + MKH ln(MK_ON / onset)
+    double clipMakeup(const Params& q) const {
+        const double on = onsetAt(q.drive, q.volume, q.master);
+        return std::pow(clipGain(q) / G0T, MKB + MKH * std::max(0.0, std::log(MK_ON / std::max(on, ONSET_MIN))));
+    }
 #if UH20_PROBE
     double pr[8] = {};   // probe: Q2 drain, G3, Q3 gate in, Q3 drain, pair gate, pair out, speaker, first-stage out
 #endif

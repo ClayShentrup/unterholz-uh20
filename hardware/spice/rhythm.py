@@ -131,7 +131,7 @@ DRIVE = dict(dcc=47e-9, drtop=270e3, drbot=10e3, drstop=47e3, drs=1.5e3, dcs=0.6
 SAG = dict(law=0.75, reff=50.0, ra=33e3, rr=100e3, c=1e-6, kl=0.5, kp=22e3 / (2 * 30e3), dmax=17.0)
 # CLIP parts (v0.5, the character Clip), as ClipParts and clipGain in the engine: the MCU's law from its ONSET table
 # (source/dsp/UH20Onset.inc), the two PGA2311 channels as gain blocks (the plug-in, like this netlist, moves the gain continuously)
-CLIP = dict(rs=4.7e3, vsat=13.5, vk=1.45, g0=0.2, gmax=101, cpow=0.4, k_lo=3.9, k_hi=1.0, km_lo=3.0, km_hi=9.5, onset_clean=1.1, onset_hot=0.2, hot_pow=0.3, mkb=0.07)
+CLIP = dict(rs=4.7e3, vsat=13.5, vk=1.45, g0=0.2, gmax=101, cpow=0.35, k_lo=3.9, k_hi=1.0, km_lo=3.0, km_hi=9.5, onset_clean=1.05, onset_hot=0.2, hot_pow=0.3, mkb=0.09, mkh=0.09, mk_on=0.5)
 def onset_table():
     import re
     src = open(os.path.join(H, "../../source/dsp/UH20Onset.inc")).read()
@@ -164,7 +164,7 @@ RCS co cl {c['rs']:.6g}
 DC1 cl cl2 LED
 DC2 cl2 0 LED
 DC3 0 cl LED
-BREF b1c 0 V=V(cl)*{(G / c["g0"]) ** c["mkb"] / G:.9g}+V(vref)
+BREF b1c 0 V=V(cl)*{(G / c["g0"]) ** (c["mkb"] + c["mkh"] * max(0.0, math.log(c["mk_on"] / max(onset_at(kn.get("drive", 0), kn["volume"], kn["master"]), 1e-3)))) / G:.9g}+V(vref)
 * the rest reference: the follower's resting voltage, low-passed far below audio (a buffered RC from the follower)
 RREF b1 vrf 1Meg
 CREF vrf 0 10u
