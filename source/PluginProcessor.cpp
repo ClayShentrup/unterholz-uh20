@@ -22,7 +22,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout UH20Processor::createLayout(
     knob("presence", "Presence", 5.f);
     knob("jubilee", "Clip", 0.f);   // ID kept from v0.1 ("jubilee") so saved sessions load
     knob("sag", "Sag", 0.f);
-    knob("master", "Master", 6.5f);
+    knob("master", "Master", 7.8f);
     l.add(std::make_unique<AudioParameterBool>(ParameterID{"bright", 1}, "Bright", false));
     l.add(std::make_unique<AudioParameterBool>(ParameterID{"shift", 1}, "Bass shift", false));
     l.add(std::make_unique<AudioParameterChoice>(ParameterID{"output", 1}, "Output", StringArray{"REC (analog cab)", "AMP (no cab)"}, 0));

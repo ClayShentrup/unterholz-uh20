@@ -9,7 +9,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 set -eu
 cd "$(dirname "$0")/.."
-SOURCES="source/dsp/UH20Engine.h source/dsp/JfetKit.h web/uh20_web.cpp tools/build_web.sh"
+SOURCES="source/dsp/UH20Engine.h source/dsp/JfetKit.h source/dsp/UH20Onset.inc web/uh20_web.cpp tools/build_web.sh"
 FLAGS="-std=c++20 -O3 -fno-exceptions -fno-rtti --no-entry -sSTANDALONE_WASM -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=33554432 -sSTACK_SIZE=1048576"
 hash() { if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
 SRCHASH=$(hash $SOURCES | awk '{print $1}' | hash | awk '{print $1}')

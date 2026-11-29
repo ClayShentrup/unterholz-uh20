@@ -11,7 +11,7 @@ def taperA(x): return 0.2 * x if x <= 0.5 else 0.1 + 1.8 * (x - 0.5)
 def audioLaw(x): return (81.0 ** x - 1) / 80   # the smooth audio law (v0.5)
 def levelLaw(x): return 10 ** (-2 * (1 - x)) if x >= 0.1 else 10 ** -1.8 * x / 0.1   # LAUT, SUMME, ANTRIEB (v0.5)
 def bassLaw(x): return 0.3 * (16.0 ** x - 1) / 15   # a 7.5k A pot (20% at half), as a fraction of the stack's 25k (v0.5 round 4)
-def middleLaw(x): return x if x <= 0.7 else 0.7 + 1.3 * (x - 0.7) / 0.3   # to 5k at 10, as a fraction of 2.5k
+def middleLaw(x): return 2.0 * (14.3 ** x - 1) / 13.3   # a 5k audio pot, as a fraction of the stack's 2.5k (v0.5 round 4)
 def presenceR(p10):
     q = min(max(10 * p10, 5), 10); return 47 + 2000 * ((10 - q) / 4) ** 0.2 if q >= 6 else 2047 + 8000 * (6 - q)
 def power(pres, rail, kn):
@@ -46,14 +46,14 @@ BINJ 0 tail I=V(vc)/30k
         if kn.get("sag", 0) >= 0.05:
             S = SAG; frac = x ** S["law"]
             t += f"""* SAG (v0.5): the pair's rails given a source impedance. Speaker current (0.1 ohm sense in the speaker's return, precision
-*   full-wave rectifier, 1 V/A) -> 2k / 1u (2 ms) -> Sag pot (100k, square law: fraction {frac:.5f})
-*   -> x{S['reff']:g} (V per A: the droop {S['reff']:g} ohm of source resistance would give, limited at {S['dmax']:g} V) -> reservoir model: an ideal diode (op-amp)
+*   full-wave rectifier, 1 V/A) -> 2k / 1u (2 ms) -> Sag pot (100k, law x^{S['law']:g}: fraction {frac:.5f})
+*   a soft limiter, {S['dmax']:g} V tanh({S['reff']:g} ohm x i / {S['dmax']:g} V), after which the pot scales it -> reservoir model: an ideal diode (op-amp)
 *   charges {S['c']:.3g} through {S['ra']:.3g} when the droop must grow, {S['rr']:.3g} returns it -> the pair's regulators: the tail rail rises by
 *   {S['kl']:g} x the droop, the drain rail falls by {S['kp']:.4f} x that (Rd / 2 Rt: the pair's output stays at its resting voltage)
 BSNS sn 0 V=abs(V(out))/8
 RSF sn sf 2k
 CSF sf 0 1u
-BTG tg 0 V=min({S['reff'] * frac:.9g}*V(sf),{S['dmax']:g})
+BTG tg 0 V={frac * S['dmax']:.9g}*tanh({S['reff'] / S['dmax']:.9g}*V(sf))
 RRS tg dsg {S['rr']:.6g}
 BAS 0 dsg I=max(V(tg)-V(dsg),0)/{S['ra']:.6g}
 CRS dsg 0 {S['c']:.6g}
@@ -69,7 +69,7 @@ RPR pn 0 {presenceR(pres):.9g}
 # DRIVE stage parts (v0.3.1): kn may override them (dcc, drtop, drbot, drstop, drs, dcs, dcd) to try alternatives
 DRIVE = dict(dcc=47e-9, drtop=220e3, drbot=9.1e3, drstop=47e3, drs=1.5e3, dcs=0.68e-6, dcd=680e-12)
 # SAG parts (v0.5), as SagParts in the engine
-SAG = dict(law=2.0, reff=20.0, ra=33e3, rr=100e3, c=1e-6, kl=0.5, kp=22e3 / (2 * 30e3), dmax=9.0)
+SAG = dict(law=0.6, reff=50.0, ra=33e3, rr=100e3, c=1e-6, kl=0.5, kp=22e3 / (2 * 30e3), dmax=17.0)
 # CLIP parts (v0.5, the character Clip), as ClipParts in the engine; the MCU's two digital pots follow the engine's law, from its
 # ONSET table (source/dsp/UH20Onset.inc)
 CLIP = dict(r1=1.0e3, cf=22e-12, rs=4.7e3, vsat=13.5, vk=1.45, kappa=2.0, gmax=101)
@@ -151,7 +151,7 @@ CRFD rfd 0 10u
 BBLD bdx 0 V=V(rf1)+{1 - dw:.9g}*(V(b1c)-V(rf1))+{dw:.9g}*(V(bd)-V(rfd))
 RTH1 bdx d1b 6.8k"""
 def netlist(amp, kn, out):
-    t = min(max(kn["treble"] / 10, 0.0004), 0.9996); b = max(bassLaw(kn["bass"] / 10), 0.0004); m = max(middleLaw(kn["middle"] / 10), 0.004)
+    t = min(max((6.0 ** (kn["treble"] / 10) - 1) / 5, 0.0004), 0.9996); b = max(bassLaw(kn["bass"] / 10), 0.0004); m = max(middleLaw(kn["middle"] / 10), 0.004)
     vv = min(max(levelLaw(kn["volume"] / 10), 0.0005), 0.9995); ma = min(max(levelLaw(kn["master"] / 10), 0.0005), 0.9995)
     jub = kn["jubilee"]; con = jub >= 0.05
     dr = kn.get("drive", 0); don = dr >= 0.05; dv = min(max(levelLaw(dr / 10), 0.0005), 0.9995)

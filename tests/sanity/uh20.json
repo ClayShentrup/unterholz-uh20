@@ -70,7 +70,9 @@
     {
      "drive": 8
     }
-   ]
+   ],
+   "max_level_drop_db": 6.5,
+   "note": "Clay accepted a brown-out of about 6 dB (2026-11-28) together with the level-matched effect rule (quarters, at these contexts)"
   }
  },
  "pump_grid": {
@@ -261,7 +263,7 @@
   "middle": 7,
   "bass": 5,
   "presence": 5,
-  "master": 6.5,
+  "master": 7.8,
   "drive": 0,
   "clip": 0,
   "sag": 0
@@ -328,8 +330,9 @@
    }
   ],
   "hot_max_dbfs": -0.3,
-  "default_peak_dbfs": -7.5,
-  "default_tol_db": 1.5
+  "default_peak_dbfs": -4.2,
+  "default_tol_db": 1.5,
+  "note": "default_peak_dbfs: v0.4.1's defaults measure -4.2 dBFS on this suite's synthetic DI (the -7.5 of the review was the puzzle-remains DI); 7.8 is v0.4.1's Master 6.5 on v0.5's smooth law"
  },
  "stereo_input": {
   "arg": "inputs=2"
@@ -435,5 +438,16 @@
     "knobs": {}
    }
   ]
- }
+ },
+ "quarter_knobs": [
+  "volume",
+  "treble",
+  "middle",
+  "bass",
+  "presence",
+  "master",
+  "sag",
+  "drive"
+ ],
+ "quarter_knobs_note": "Clip is judged per half of its travel by clip_character (audible difference against Clip 0 and 5 at every context but the clean ones, where Clay's spec has it do little)"
 }

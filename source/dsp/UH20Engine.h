@@ -89,12 +89,18 @@ inline double levelLaw(double x) { return x >= 0.1 ? std::pow(10.0, -2 * (1 - x)
 // nothing after, so v0.4.1's 25k pot did its work in its first quarter; on 7.5k with this taper its quarters carry 21 / 29 / 30 / 17%
 // of it. v0.4.1's Bass 5 (2.5k) is Bass 6.46 here.
 inline double bassLaw(double x) { return 0.3 * (std::pow(16.0, x) - 1) / 15; }
-// MIDDLE (v0.5): v0.4.1's 2.5k linear pot up to 7, then on to 5k at 10 (its top quarter did little), as a fraction of 2.5k
-inline double middleLaw(double x) { return x <= 0.7 ? x : 0.7 + 1.3 * (x - 0.7) / 0.3; }
+// MIDDLE (v0.5 round 4): a 5k audio pot (the stack's mid position, scaled), as a fraction of the stack's 2.5k: 2 (14.3^x - 1) / 13.3,
+// the taper on which the stack's 500 Hz response (stock values, ngspice: hardware/spice/stack_bass.py run for the mid) moves in four
+// equal steps (a linear pot did 12 of its 18 dB by 7). v0.4.1's Middle 7 (1.75k) is Middle 6.51 here.
+// TREBLE (v0.5 round 4): a 25k audio pot (30% at half), (6^x - 1) / 5, the taper on which the stack's 4 kHz-over-500 Hz response
+// (stock values, ngspice) moves in four equal steps (on the linear pot half of its 12 dB came in the first 30%, and the top quarter
+// went quiet at gain). v0.4.1's Treble 3 is Treble 5.11 here.
+inline double trebleLaw(double x) { return (std::pow(6.0, x) - 1) / 5; }
+inline double middleLaw(double x) { return 2.0 * (std::pow(14.3, x) - 1) / 13.3; }
 inline double clampd(double x, double lo, double hi) { return x < lo ? lo : (x > hi ? hi : x); }
 
 struct Params {
-    double volume = 5, treble = 3, middle = 7, bass = 5, presence = 5, clip = 0, sag = 0, master = 6.5;
+    double volume = 5, treble = 3, middle = 7, bass = 5, presence = 5, clip = 0, sag = 0, master = 7.8;
     bool bright = false, shift = false;
     int output = 0;          // 0 = REC (analog cab sim), 1 = AMP (no cab)
     double inputVolts = 1.6; // volts at 0 dBFS
@@ -300,7 +306,7 @@ public:
     // take kL of that droop off their reference: the pair's rails, and with them its tail current and swing (the power section's
     // ceiling), come down while the playing loads the amp and come back as it eases. Sag 0: the pot's switch grounds the droop.
     static constexpr double SAG_TS = 2e-3, LTP_V = 15.0;
-    struct SagParts { double law = 2.0, Reff = 20.0, Ra = 33e3, Rr = 100e3, C = 1e-6, kL = 0.5, kP = 22e3 / (2 * 30e3), Dmax = 9.0;
+    struct SagParts { double law = 0.6, Reff = 50.0, Ra = 33e3, Rr = 100e3, C = 1e-6, kL = 0.5, kP = 22e3 / (2 * 30e3), Dmax = 17.0;
 #if UH20_TUNE
         SagParts() { if (auto e = std::getenv("SAG_LAW")) law = std::atof(e); if (auto e = std::getenv("SAG_REFF")) Reff = std::atof(e); if (auto e = std::getenv("SAG_DMAX")) Dmax = std::atof(e);
                      if (auto e = std::getenv("SAG_RA")) Ra = std::atof(e); if (auto e = std::getenv("SAG_RR")) Rr = std::atof(e); }
@@ -475,7 +481,7 @@ public:
         q1.src.R(1, -1, 1500); q1.src.C(1, -1, 0.68e-6 + (p.shift ? 22e-6 : 0)); q1.build(fs);
         // Q1 drain -> 4.7k -> A; Mark III stack from A (250p, 250k treble, 100k slope, 0.1u, 0.047u, 250k bass, 25k mid); w -> Volume
         {
-            const double t = clampd(p.treble / 10, 0.0004, 0.9996), b = std::max(bassLaw(p.bass / 10), 0.0004), m = std::max(middleLaw(p.middle / 10), 0.004);
+            const double t = clampd(trebleLaw(p.treble / 10), 0.0004, 0.9996), b = std::max(bassLaw(p.bass / 10), 0.0004), m = std::max(middleLaw(p.middle / 10), 0.004);
             const double vv = clampd(levelLaw(p.volume / 10), 0.0005, 0.9995);
             // every pot <= 100k: the network is the original scaled by 1/10 (R) and 10 (C), driven by the drain's follower through
             // 6.8k (Q1's 68k drain resistance / 10), so its transfer is unchanged
@@ -513,7 +519,10 @@ public:
             const double db = PRES_DB * (clampd(p.presence, 0, 10) - 5) / 5, A = std::pow(10.0, std::abs(db) / 20), t = 1 / (2 * kPi * PRES_FC * std::sqrt(A)), K = 2 * fs;
             pshelf = db != 0; if (db > 0) psh.firstOrder(1, t * A, 1, t, K); else psh.firstOrder(1, t, 1, t * A, K);
             const double dr = PRES_REC_DB * (clampd(p.presence, 0, 10) - 5) / 5, Ar = std::pow(10.0, std::abs(dr) / 20), tr = 1 / (2 * kPi * PRES_REC_FC * std::sqrt(Ar));
-            if (dr > 0) rsh.firstOrder(1, tr * Ar, 1, tr, K); else rsh.firstOrder(1, tr, 1, tr * Ar, K);
+            // (round 4) as a tilt about its corner, level-neutral in the middle: the boost side lifts the highs and dips the lows by
+            // half the shelf each, so Presence 10 does not lift the line out's peaks past full scale (+0.9 dBFS at the hottest settings)
+            const double hr = 1 / std::sqrt(Ar);
+            if (dr > 0) rsh.firstOrder(hr, hr * tr * Ar, 1, tr, K); else rsh.firstOrder(1 / hr, tr / hr, 1, tr * Ar, K);
         }
         // ---- DRIVE: a cascaded J201 of the same family (Rd 68k || 470p, Rs 1.5k || 0.68u), fed through 47n and a 100k log pot with
         // 100k above it and 3.3k below it (so the stage's input runs from 1/60 of Q1's output just past the switch to 1/2 at 10: the low
@@ -522,7 +531,8 @@ public:
         // capacitor lets the bias recover in milliseconds, so a hard pick cannot block the stage; the partial bypass trims the lows
         // ahead of the clipping and the 470p the fizz after it.
         const bool donNew = p.drive >= 0.05;
-        { const double t = clampd(p.drive / 10 / DBLEND, 0, 1); dw = t * t * (3 - 2 * t); }   // the blend gang's law (linear pot, a pan)
+        // the blend gang's law (linear pot, a pan); switched out, it keeps its last setting while the stage fades away
+        if (donNew || first) { const double t = clampd(p.drive / 10 / DBLEND, 0, 1); dw = t * t * (3 - 2 * t); }
 
         qd.Vdd = VPRE; qd.Rd = dp.Rd; qd.src.clear(); qd.src.R(0, -1, dp.Rs); qd.src.C(0, -1, dp.Cs); qd.build(fs);
         { auto& n = dL; n.clear(); n.rs = 1; n.C(0, -1, dp.Cd); n.out = 0; n.build(fs); }   // Vdd is AC ground: the cap sits across Rd
