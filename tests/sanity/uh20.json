@@ -511,8 +511,8 @@
     }
    }
   ],
-  "max_band_db": -11.0,
-  "_max_band_db_note": "2026-11-28 (QA owner): UH-20 fcc0b28 (netlist rhythm.py with j201.lib) against its 32x build: worst judged band -14 dB (drive 5, multitone, 16 kHz; the DI phrase -17 to -22 at 2 kHz), plus a 3 dB margin. Re-derive when the netlist or the engine's circuit changes, never loosen to pass."
+  "max_band_db": -24.5,
+  "_max_band_db_note": "2026-11-29 (UH-20 builder, round 7: the junction capacitances, the LM3886 macro, the DC-coupled servoed power stage, the 1.5u closed-loop subsonic; c34f655): deep run 0 FAIL, worst judged band -27.7 dB (drive 5, multitone, 16 kHz; base multitone -30.8 at 12.7 kHz, volume 8 -28.1 at 16 kHz; the DI phrase -52.7 to -53.0), plus a 3 dB margin. (Was -11.0 from fcc0b28's -14.) Re-derive when the netlist or the engine's circuit changes, never loosen to pass."
  },
  "_alias_level_note": "alias_masked gates at 96 dB SPL for a full-scale sine (Clay's decision 2026-11-28: the design playback level, the audio-coding convention); each row reports the level up to which it would be inaudible as a diagnostic",
  "loop_knobs": [

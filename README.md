@@ -126,6 +126,9 @@ It is checked against ngspice on the same netlists ([`hardware/verify/`](hardwar
 | Clip (v0.5, the drive stage with level hold), Clip 5 and 10, Drive 0, 3 and 8, 220 Hz at 0.1-0.3 V | every node within 0.03 dB, waveforms -43 to -61 dB residual |
 | Presence (v0.5, both ways from 5), 0 / 2.5 / 5 / 10, a 3 kHz tone | speaker within 0.04 dB (-2.6 to +7.6 dBV), waveforms -42 to -49 dB residual |
 | Sag (v0.5, the source impedance), Sag 5 and 10, Drive 0, 3 and 8, also after a 3x burst | every node within 0.03 dB, waveforms -42 to -60 dB residual; Sag 10 takes 5.91 dB off the speaker in both |
+| v0.5 round 7: the J201 junction capacitances, the LM3886 macro, the DC-coupled servoed power stage; Drive 0 and 5, Clip 5 / Drive 8, TIEF, Sag 10, Volume 10 / Master 10 at 1 kHz | speaker -49.6 to -64.5 dB residual, every node within 0.03 dB |
+| small-signal phase and level at the speaker, 2-16 kHz, Drive 0 and 5 (round 7) | within 0.07 degrees and 0.09 dB (round 6, without the junction capacitances: up to 8.5 degrees and 0.7 dB) |
+| the power section's loop (round 7, Middlebrook injection) | one crossover, 501 Hz, 147 degrees of margin (TIEF: 251 Hz, 159 degrees); no LF peaking; unity DC gain |
 | small-signal response, 50 Hz - 16 kHz | within 0.35 dB |
 | v0.3's active rheostat against a 0-2.7 Ω power rheostat (not built since v0.3.1, kept as the record), Sag 0/3/7/10 ([`sag.py`](hardware/spice/sag.py)) | rails within 4 mV (43 mV at Sag 0, the bypass relay's contacts), speaker -82 to -117 dB residual |
 
