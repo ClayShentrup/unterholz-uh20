@@ -113,8 +113,21 @@ went under the suite's floor in every quarter). Brown-out at Sag 10: -6.3 dB at 
   energy above 100 kHz (Q3's drain -43 dB); at Master 5 with everything else at 10 the aliasing is -76 / -64 dB (0.3 / 0.5 of full
   scale), at Master 10 -40 / -38 dB. Gate conduction is not the cause (switching it off changes nothing); the pair's steering is. Its
   fix (anti-aliasing for an implicit solve inside a feedback loop) waits for the shared Rootstock framework.
-- **Resampling** stays the 8th-order Butterworth until Rootstock's polyphase IIR half-bands land (a cascade tried here kept the
-  REC aliasing as it was and moved the phase above 10 kHz).
+- **Resampling (round 5, Rootstock v0.1.0).** The 8x loop runs through Rootstock's polyphase IIR half-band cascades (Kahles,
+  Esqueda & Valimaki, JAES 2019; 104 dB rejection of everything folding onto 0-20 kHz). v0.4.1's 8th-order Butterworths drooped
+  10.4 dB at 20 kHz and passed the images at about 60 dB. At the defaults the output is now flat to 20 kHz: small signal, AMP +1.6 dB
+  at 16 kHz and +12.9 dB in the 20 kHz band, REC +1.0 / +10.5 dB (where the cab is far down); 12.5 kHz and below move under 0.06 dB,
+  so the cab fit (60 Hz-12.5 kHz) stands. Against v0.4.1 on 30 s of the record's DI at the mapped knobs the waveform agrees to
+  -54 dB at the best delay (1.35 samples), every third octave to 6.3 kHz within 0.04 dB.
+- **Q3 and its follower, tabulated with ADAA (round 5).** The 22 uF source bypass has a companion impedance of a fraction of an
+  ohm at 384 kHz, so within a sample Q3's source is its capacitor's voltage plus Zi id, and Q3, its gate clamp and the follower's rails
+  are one memoryless curve of (gate Thevenin - source state), sliced by the source state (17 slices 0.1-0.9 V, 0.5 mV grid). It runs
+  through first-order ADAA (Rootstock's TabulatedAdaa1); outside the table the direct solve. Against the direct solve: -71 dB at the
+  defaults after ADAA's half-sample delay at 384 kHz, -54 dB at all gain 10 (AMP), with no added grit (-140 dB off-harmonic at
+  -60 dBFS) and the same CPU.
+- **The power section's own rate.** It runs as one region (the pair and its delay-free loop, the coupling, the LM3886, the feedback,
+  the speaker and the supply) at UH20_POWER_OS times the inner rate, one compile-time constant (1, 2 or 4), through Rootstock's
+  half-bands. The factor is chosen against amp-sanity's masked-audibility aliasing gate at 96 dB SPL.
 
 ### Other
 
