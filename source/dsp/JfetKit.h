@@ -238,6 +238,65 @@ struct J201 {
     }
 };
 
+// ---------------------------------------------------------------- junction capacitances (v0.5 round 7)
+// The J201's two gate junctions carry the vendor card's depletion charge, as the netlist's J201MX does with its diodes Dgs and Dgd
+// (hardware/spice/j201_ps.lib: Cjo 3.002 pF gate-source and 4.06 pF gate-drain, M 0.3876, Vj 0.5 V, Fc 0.5): SPICE's diode charge,
+//   q(v) = Cjo Vj (1 - (1 - v/Vj)^(1-M)) / (1 - M)                          v <  Fc Vj   (C = Cjo (1 - v/Vj)^-M)
+//   q(v) = q(Fc Vj) + Cjo (F3 (v - Fc Vj) + M (v^2 - (Fc Vj)^2) / (2 Vj)) / F2   v >= Fc Vj   (C = Cjo (F3 + M v/Vj) / F2)
+// with F2 = (1 - Fc)^(1+M), F3 = 1 - Fc (1 + M). Per unit Cjo here; c returns dq/dv.
+struct Junction {
+    static constexpr double M = J201::M, Vj = J201::Pb, Fc = J201::Fc, VF = Fc * Vj;
+    static inline const double F2 = std::pow(1 - Fc, 1 + M), F3 = 1 - Fc * (1 + M), QF = Vj * (1 - std::pow(1 - Fc, 1 - M)) / (1 - M);
+    static inline double exact(double v, double& c) noexcept {
+        if (v < VF) { const double u = 1 - v / Vj, p = std::pow(u, -M); c = p; return Vj * (1 - u * p) / (1 - M); }
+        c = (F3 + M * v / Vj) / F2;
+        return QF + (F3 * (v - VF) + M / (2 * Vj) * (v * v - VF * VF)) / F2;
+    }
+    // the same charge between V0 and Fc Vj from a table (cubic Hermite on the exact charge and capacitance at its knots: 1/16 V apart
+    // below V1, 1/128 V above, about 18 kB), its capacitance the interpolant's own derivative (so the solves' Jacobian is consistent
+    // with the charge they integrate); within 1e-9 Cjo V of the exact charge (tests/uh20_tests.cpp). Outside, the exact form.
+    static constexpr double V0 = -40, V1 = -4, H1 = 1.0 / 16, H2 = 1.0 / 128;
+    static constexpr int N1 = (int)((V1 - V0) / H1 + 0.5), N2 = (int)((VF - V1) / H2 + 0.5), N = N1 + N2;
+    struct Table { double q[N + 1], c[N + 1]; Table() { for (int i = 0; i <= N; ++i) { const double v = i <= N1 ? V0 + i * H1 : V1 + (i - N1) * H2; q[i] = exact(v, c[i]); } } };
+    static inline const Table tab{};
+    static inline double q(double v, double& c) noexcept {
+        if (!(v > V0 && v < VF)) return exact(v, c);
+        double x, h, ih; int i;
+        if (v < V1) { x = (v - V0) * (1 / H1); i = std::min((int)x, N1 - 1); x -= i; h = H1; ih = 1 / H1; }
+        else { x = (v - V1) * (1 / H2); i = std::min((int)x, N2 - 1); x -= i; i += N1; h = H2; ih = 1 / H2; }
+        const double t = x, q0 = tab.q[i], q1 = tab.q[i + 1], m0 = tab.c[i] * h, m1 = tab.c[i + 1] * h, dq = q1 - q0;
+        const double a2 = 3 * dq - 2 * m0 - m1, a3 = m0 + m1 - 2 * dq;
+        c = (m0 + t * (2 * a2 + 3 * t * a3)) * ih;
+        return q0 + t * (m0 + t * (a2 + t * a3));
+    }
+};
+// One junction capacitance in the per-sample solves, integrated by BDF2 (Gear's second-order method, ngspice's method=gear): the
+// charge's derivative is (3 q_n - 4 q_n-1 + q_n-2) / (2 T). Like backward Euler it is L-stable, so a junction behind a stiff source
+// (Q1's Cgs behind 1k: 3 ns against a 2.6 us sample) settles in a sample instead of ringing at Nyquist as the trapezoidal rule's
+// companion would; unlike backward Euler it is second-order accurate in band (backward Euler's damping error, theta / 2 of the
+// reactance, would be about 0.2 dB at 16 kHz on the Drive stage's gate). The solves linearize the charge about a predicted voltage,
+// q(v) ~ q(vp) + C(vp) (v - vp), so the capacitor is a conductance g and a current h this sample (i = g v + h), and re-linearize
+// about the solution until it moves less than TOL_V from where the charge was linearized: Newton on the charge, so the charge law
+// holds exactly at every sample (the linearization's error is C' (v - vp)^2 / 2 < 1e-18 C at TOL_V).
+#ifndef JK_NO_JCAP
+#define JK_NO_JCAP 0
+#endif
+struct JCap {
+    static constexpr double TOL_V = 1e-3;
+    double c0 = 0, k = 0;                       // Cjo, the solver's rate (1 / T)
+    double qa = 0, qb = 0, va = 0, vb = 0, vc = 0;   // charge at n-1, n-2; voltage at n-1, n-2, n-3
+    double g = 0, h = 0, vp = 0, qp = 0, cp = 0;   // this sample's companion; where it was linearized, the charge and capacitance there
+    void prepare(double cjo, double fs) { c0 = JK_NO_JCAP ? 0 : cjo; k = fs; }   // JK_NO_JCAP=1: the junctions without charge (for A/B)
+    void rest(double v) { double c; qa = qb = c0 * Junction::q(v, c); va = vb = vc = v; }
+    inline void at(double v) { double c; const double q = c0 * Junction::q(v, c); c *= c0; vp = v; qp = q; cp = c; g = 1.5 * c * k; h = (1.5 * (q - c * v) - 2 * qa + 0.5 * qb) * k; }
+    inline void predict() { at(3 * va - 3 * vb + vc); }   // quadratic extrapolation of the junction voltage
+    inline double i(double v) const { return g * v + h; }
+    inline bool near(double v) const { return std::abs(v - vp) < TOL_V; }
+    // the charge kept is the linearized charge the solve's current moved (within C' TOL_V^2 / 2 of the law's), so the charge the
+    // network delivered and the charge on the junction agree exactly
+    inline void commit(double v) { qb = qa; qa = qp + cp * (v - vp); vc = vb; vb = va; va = v; }
+};
+
 // drain voltage of a common-source stage (drain resistor Rd to Vdd) for a given gate-source voltage and source voltage
 inline double drainVoltage(double vgs, double vs, double vdd, double rd) {
     double lo = vs, hi = vdd;
@@ -491,13 +550,98 @@ struct JStage {
     static constexpr double IMAX = 4 * J201::Beta * J201::Vto * J201::Vto * 4 + 1e-3;   // the bracket's top (any stage here: 18 V / Rd is less)
     static constexpr double TOL_I = 1e-10;   // tickLin's last step (A): quadratic convergence leaves the root within ~1e-16 A
     Network<3> src;
-    void build(double fs) { src.rs = 0; src.inj = 0; src.out = 0; src.build(fs); }
+    JCap cgs, cgd;            // (round 7) the junction capacitances, gate-source and gate-drain
+    double igate = 0, igj = 0;   // this sample's current from the gate's network into the gate (junction + both capacitances), the junction's part
+    long passes = 0, extra = 0;  // tickCap's solves and its re-linearizations (statistics)
+    void build(double fs) { src.rs = 0; src.inj = 0; src.out = 0; src.build(fs); cgs.prepare(J201::Cgs0, fs); cgd.prepare(J201::Cgd0, fs); }
     double vsFor(double I) const { return src.injV(0) + src.Zi * I; }
-    void settle() {   // DC: capacitors open, no drain load current
+    void settle() {   // DC: capacitors open, no drain load current, the gate at 0 V (every gate here returns to ground through its network)
         double lo = 0, hi = Vdd / Rd;
         for (int it = 0; it < 70; ++it) { const double m = 0.5 * (lo + hi); src.initDC(0, m); const double sv = vsFor(m), d = Vdd - Rd * m;
             if (J201::id(-sv, d - sv) > m) lo = m; else hi = m; }
         id = idPrev = idPrev2 = 0.5 * (lo + hi); src.initDC(0, id); vs = vsFor(id); vd = vd0 = Vdd - Rd * id;
+        cgs.rest(-vs); cgd.rest(-vd); igate = igj = 0;
+    }
+    // (round 7) the stage with its junction capacitances and its gate's network, delay-free: the gate's source is its network's Thevenin
+    // (vth, rth); the source node is src (vs = s0 + z i, i the current into it: the channel's, the junction's and Cgs's); the drain is Rd
+    // to Vdd loaded by i = G vd - J, and Cgd's current joins it. With each capacitance a conductance and a current this sample (JCap),
+    // the gate, source and drain voltages are linear in the channel current I and the junction's current Ig, so the stage is one
+    // equation in I while the gate does not conduct (vgs = a0 + aI I, vds = b0 + bI I: tickLin's Newton with these slopes), and, while
+    // it does, the same equation with the junction's current solved for each trial I (the gate clamp against the Thevenin a0 + aI I,
+    // -aG: Ig = (a0 + aI I - vgs) / -aG). Then the charges are re-linearized about the solution until it stays put (JCap::TOL_V).
+    // Returns the drain voltage; igate is the current to inject back into the gate's network (process(.., -igate)).
+    inline double tickCap(double vth, double rth, double G, double J, GateClamp& gc) {
+        if (G != gLast) { gLast = G; igdC = 1 / (1 / Rd + G); }
+        const double s0 = src.injV(0), z = src.Zi, igd = igdC, vdk = (Vdd / Rd + J) * igd;
+        cgs.predict(); cgd.predict(); ++passes; JK_COUNT(0);
+        double I = std::clamp(3 * (id - idPrev) + idPrev2, 0.0, IMAX), Ig = 0, vgN = 0, vsN = 0, vdN = 0;
+        for (int pass = 0; pass < 8; ++pass) {
+            // rows (vg, vs, vd): gate  vg + rth (iS + iD) = vth - rth Ig;  source  vs - z iS = s0 + z (I + Ig);  drain  vd - igd iD = vdk - igd I
+            // M = [[a, b, c], [d, e, 0], [f, 0, g]]: its inverse is the adjugate over det, one reciprocal
+            const double gS = cgs.g, hS = cgs.h, gD = cgd.g, hD = cgd.h;
+            const double ma = 1 + rth * (gS + gD), mb = -rth * gS, mc = -rth * gD, md = -z * gS, me = 1 + z * gS, mf = -igd * gD, mg = 1 + igd * gD;
+            const double idet = 1 / (ma * me * mg - mb * md * mg - mc * me * mf);
+            // rows of the inverse for vg, vs, vd
+            const double Gg = me * mg * idet, Gs = -mb * mg * idet, Gd = -mc * me * idet;
+            const double Sg = -md * mg * idet, Ss = (ma * mg - mc * mf) * idet, Sd = mc * md * idet;
+            const double Dg = -me * mf * idet, Ds = mb * mf * idet, Dd = (ma * me - mb * md) * idet;
+            const double rg = vth - rth * (hS + hD), rs_ = s0 + z * hS, rd_ = vdk + igd * hD;
+            const double g0 = Gg * rg + Gs * rs_ + Gd * rd_, sv0 = Sg * rg + Ss * rs_ + Sd * rd_, d0 = Dg * rg + Ds * rs_ + Dd * rd_;
+            const double gI = Gs * z - Gd * igd, sI = Ss * z - Sd * igd, dI = Ds * z - Dd * igd;     // the RHS for I: (0, z, -igd)
+            const double gG = -Gg * rth + Gs * z, sG = -Sg * rth + Ss * z, dG = -Dg * rth + Ds * z;  // for Ig: (-rth, z, 0)
+            const double a0 = g0 - sv0, aI = gI - sI, aG = gG - sG, b0 = d0 - sv0, bI = dI - sI, bG = dG - sG, rG = -aG;
+            bool on = gc.was;   // the gate conducted at the last sample: start with its path
+            for (int path = 0; path < 2; ++path) {
+                double lo = 0, hi = IMAX; Ig = 0;
+                if (!on) {
+                    const double zE = -aI, dE = -bI;   // tickLin's z and dvds: the source's and the drain's slopes against I
+                    for (int it = 0; it < 40; ++it) {
+                        JK_COUNT(1);
+                        double gm, gds; const double vgs = a0 + aI * I, vds = b0 + bI * I, f = J201::idd(vgs, vds, gm, gds) - I;
+                        if (f > 0) lo = I; else hi = I;
+                        const double df = gm * aI + gds * bI - 1;
+                        double n = I - f / df; if (!(n >= lo && n <= hi)) n = 0.5 * (lo + hi);
+                        const double step = std::abs(n - I), vov = vgs - J201::Vto;
+                        bool sat; double curv;   // tickLin's provably safe exit (see there), with these slopes
+                        if constexpr (J201::SquareLaw) {
+                            sat = vov > 2 * zE * step && vds - vov > 2 * dE * step;
+                            curv = 2 * J201::Beta * (zE * zE * (1 + J201::Lambda * vds) + 2 * zE * vov * J201::Lambda * dE);
+                        } else {
+                            sat = J201::FastSat && vds - 2 * dE * step >= J201::kneeEnd() * (std::max(vov + 2 * zE * step, 0.0) + J201::VstLn2);
+                            const double gmB = gm / (1 + J201::Lambda * vds) + 2 * J201::CurvSat * 2 * zE * step;
+                            curv = J201::CurvSat * zE * zE * (1 + J201::Lambda * (vds + 2 * dE * step)) + 2 * zE * dE * J201::Lambda * gmB;
+                        }
+                        I = n;
+                        if (step < TOL_I || hi - lo < TOL_I || (sat && curv * step * step < -2e-17 * df)) break;
+                    }
+                    // does the gate conduct at this solution? (the clamp's own test, on the open-circuit bias against -aG)
+                    const double vb = a0 + aI * I;
+                    if (vb < gc.vOff || J201::ig(vb) * rG < 1e-9) { gc.was = false; gc.dvs = 0; break; }
+                    on = true; continue;
+                }
+                for (int it = 0; it < 60; ++it) {
+                    JK_COUNT(1);
+                    const double vb = a0 + aI * I, x = gc(vb, rG, 0), k = gc.dvs;
+                    Ig = (vb - x) / rG;
+                    double gm, gds; const double vds = b0 + bI * I + bG * Ig, f = J201::idd(x, vds, gm, gds) - I;
+                    if (f > 0) lo = I; else hi = I;
+                    const double df = gm * aI * (1 - k) + gds * (bI + bG * aI * k / rG) - 1;
+                    double n = I - f / df; if (!(n >= lo && n <= hi)) n = 0.5 * (lo + hi);
+                    const bool done = std::abs(n - I) < TOL_I || hi - lo < TOL_I; I = n;
+                    if (done) { const double vb2 = a0 + aI * I, x2 = gc(vb2, rG, 0); Ig = (vb2 - x2) / rG; break; }
+                }
+                break;
+            }
+            vgN = g0 + gI * I + gG * Ig; vsN = sv0 + sI * I + sG * Ig; vdN = d0 + dI * I + dG * Ig;
+            const double vgs = vgN - vsN, vgd = vgN - vdN;
+            if (cgs.near(vgs) && cgd.near(vgd)) break;
+            cgs.at(vgs); cgd.at(vgd); ++extra; JK_COUNT(2);
+        }
+        const double vgs = vgN - vsN, vgd = vgN - vdN, iS = cgs.i(vgs), iD = cgd.i(vgd);
+        cgs.commit(vgs); cgd.commit(vgd);
+        igj = Ig; igate = Ig + iS + iD;
+        idPrev2 = idPrev; idPrev = id; id = I; vd = vdN; vs = vsN; src.process(0, I + Ig + iS);
+        return vd;
     }
     // the drain load is linear (i = G vd - J), so the drain voltage follows from the current and the stage is one equation in the
     // current: Newton with the model's own slope, from last sample's current, inside a bracket (the residual falls as the current
@@ -590,7 +734,113 @@ struct LongTailPair {
         double x[3] = {-0.2, 2.5e-4, 2.5e-4}; const double sc[3] = {1.0, 1e-4, 1e-4};
         auto F = [&](const double* y, double* r) { const double d1 = Vp - Rd * y[1], dd = Vp - Rd * y[2];
             r[0] = (J201::id(-y[0], d1 - y[0]) - y[1]) * 1e4; r[1] = (J201::id(-y[0], dd - y[0]) - y[2]) * 1e4; r[2] = (y[1] + y[2] - (y[0] - Vn) / Rt) * 1e4; };
-        newton<3>(F, x, sc, 200); vt = vtPrev = vtPrev2 = x[0]; i1 = x[1]; i2 = x[2]; d2 = d20 = Vp - Rd * i2;
+        newton<3>(F, x, sc, 200); vt = vtPrev = vtPrev2 = x[0]; i1 = x[1]; i2 = x[2]; d2 = d20 = Vp - Rd * i2; d1 = Vp - Rd * i1;
+        // (round 7) the junction capacitances at rest (both gates at 0 V: gate 1 returns through 100k, gate 2 through the feedback's 4.7k)
+        c1s.rest(-vt); c1d.rest(-d1); c2s.rest(-vt); c2d.rest(-d2); igate1 = igate2 = igj1 = 0; lm.xa = lm.xb = lm.xc = 0;
+    }
+    // (round 7) the junction capacitances: side 1's gate to the tail and to its drain, side 2's the same
+    JCap c1s, c1d, c2s, c2d;
+    double d1 = 0, igate1 = 0, igate2 = 0, igj1 = 0;   // drain 1; the currents from gate 1's and gate 2's networks into the gates; gate 1's junction's part
+    long cExtra = 0;
+    void prepareCaps(double fs) { c1s.prepare(J201::Cgs0, fs); c1d.prepare(J201::Cgd0, fs); c2s.prepare(J201::Cgs0, fs); c2d.prepare(J201::Cgd0, fs); }
+    // (round 7) tickZdf with the four junction capacitances, delay-free. Gate 1 is fed by its network's Thevenin (vth1, r1) and clamped
+    // by its junction (gc1); gate 2 by the feedback network (its output fbD vo + fbS for this sample's speaker voltage vo, plus Zf times
+    // the current injected there); drain 1 is Rd to Vp, drain 2 Rd to Vp loaded by the coupling network (i = G d2 - J). Each capacitance
+    // is a conductance and a current this sample (JCap). Unknowns: the tail voltage t, the two channel currents and drain 2's voltage y.
+    // Given (t, i1), gate 1 and drain 1 follow from their linear equations and the clamp (an equivalent Thevenin, veq / req); given
+    // (t, y), gate 2 follows from the loop (the LM3886's smooth rail) and its linear equation. Residuals: the two channels, the tail's KCL
+    // (both channels, gate 1's junction, both Cgs), and drain 2's KCL (with Cgd2); the Jacobian's sparsity gives the step in closed
+    // form. Then the charges are re-linearized about the solution until it stays put. Returns d2; vo is the speaker voltage.
+    // LM: the power amp after the pair (the LM3886, a non-inverting stage of gain K = 1 + 22k / 5.6k). LM.macro false: ideal, its
+    // output K vp saturating smoothly at its rails (softRail, knee kr). LM.macro true (round 7): the netlist's op-amp macro (rhythm.py
+    // opamp()): an integrator x' = SR tanh(2 pi GBW e / SR) - W (x - rail(x)), e = vp - vo / K, vo = rail(x): its gain-bandwidth and
+    // slew rate, the output stage saturating at the rails with the integrator held there (W = 1/ns: no wind-up); backward Euler in
+    // the same Newton (the closed loop's pole, GBW / K = 1.6 MHz, is stiff at the sample rate: Euler's L-stability, and its
+    // in-band error is under 0.01 dB). x is the fifth unknown.
+    // tanh, by its Taylor series (to u^15) where |u| < 1/8 (the remainder is under 1e-18 there: exact to rounding), else std::tanh
+    static inline double tanhExact(double u) {
+        if (std::abs(u) >= 0.125) return std::tanh(u);
+        const double w = u * u;
+        return u * (1 + w * (-1.0 / 3 + w * (2.0 / 15 + w * (-17.0 / 315 + w * (62.0 / 2835 + w * (-1382.0 / 155925 + w * (21844.0 / 6081075 + w * (-929569.0 / 638512875))))))));
+    }
+    struct LmMacro { bool macro = false; double T = 0, SR = 19e6, GBW = 8e6, W = 1e9, xa = 0, xb = 0, xc = 0; };
+    LmMacro lm;
+    template <class GC>
+    inline double tickZdfCap(double vth1, double r1, GC& gc1, double G, double J, double fbD, double fbS, double Zf, double cD, double cS, double K,
+                             double lo, double hi, double kr, double& vo) {
+        const double gd = 1 / Rd + G, A2 = (Vp / Rd + J) / gd, B2 = 1 / gd, irt = 1 / Rt;
+        auto rail = [&](double v, double& d) {   // softRail and its slope
+            if (v > hi - kr) { const double e = std::exp(-(v - (hi - kr)) / kr); d = e; return hi - kr * e; }
+            if (v < lo + kr) { const double e = std::exp((v - (lo + kr)) / kr); d = e; return lo + kr * e; }
+            d = 1; return v;
+        };
+        const bool mac = lm.macro; const double ta = 2 * 3.14159265358979323846 * lm.GBW / lm.SR, tS = lm.T * lm.SR, tW = lm.T * lm.W, bet = 1 / K;
+        c1s.predict(); c1d.predict(); c2s.predict(); c2d.predict();
+        double t = std::clamp(3 * (vt - vtPrev) + vtPrev2, Vn, Vp), x1 = std::clamp(i1, 0.0, 4e-3), x2 = std::clamp(i2, 0.0, 4e-3), y = A2 - B2 * x2;
+        double xo = 3 * (lm.xa - lm.xb) + lm.xc;   // the LM3886 integrator (macro), extrapolated (quadratic)
+        double g1 = 0, dd1 = 0, g2 = 0, ig1 = 0;
+        bool conv = false;
+        JK_COUNT(3);
+        for (int pass = 0; pass < 8; ++pass) {
+            const double gS1 = c1s.g, hS1 = c1s.h, gD1 = c1d.g, hD1 = c1d.h, gS2 = c2s.g, hS2 = c2s.h, gD2 = c2d.g, hD2 = c2d.h;
+            const double e1 = 1 / (1 + Rd * gD1), be = Rd * gD1 * e1, geq = 1 / r1 + gS1 + gD1 * (1 - be), req = 1 / geq, E2 = 1 / (1 + Zf * (gS2 + gD2));
+            const double dal = -Rd * e1, dveqI = gD1 * dal * req, dveqT = gS1 * req, dg2T = Zf * gS2 * E2;
+            // the nodes for (t, x1, y, xo): gate 1 (clamped), drain 1, the speaker voltage, gate 2; k = the clamp's slope against t at its
+            // equivalent Thevenin; sl = the output stage's slope (against K vp, or against x with the macro)
+            auto nodes = [&](double tt, double xx1, double yy, double xx, double& k, double& sl) {
+                const double al = (Vp - Rd * xx1 + Rd * hD1) * e1, veq = (vth1 / r1 + gS1 * tt - hS1 + gD1 * al - hD1) * req;
+                g1 = gc1(veq, req, tt); k = gc1.dvs; ig1 = (veq - g1) * geq; dd1 = al + be * g1;
+                vo = rail(mac ? xx : K * (cD * yy + cS), sl);
+                g2 = (fbD * vo + fbS + Zf * (gS2 * tt + gD2 * yy - hS2 - hD2)) * E2;
+            };
+            conv = false;
+            for (int it = 0; it < 24; ++it) {
+                JK_COUNT(4);
+                double k, sl; nodes(t, x1, y, xo, k, sl);
+                const double dg1T = (1 - k) * dveqT + k, dg1I = (1 - k) * dveqI, dig1T = geq * (dveqT - dg1T), dig1I = geq * (dveqI - dg1I);
+                const double dd1T = be * dg1T, dd1I = dal + be * dg1I;
+                // gate 2 against y and x: through the feedback (the output stage) and through Cgd2
+                const double dg2Y = ((mac ? 0 : fbD * sl * K * cD) + Zf * gD2) * E2, dg2X = mac ? fbD * sl * E2 : 0;
+                double gm1, gds1, gm2, gds2;
+                const double R1 = J201::idd(g1 - t, dd1 - t, gm1, gds1) - x1, R2 = J201::idd(g2 - t, y - t, gm2, gds2) - x2;
+                const double i1s = gS1 * (g1 - t) + hS1, i2s = gS2 * (g2 - t) + hS2, i2d = gD2 * (g2 - y) + hD2;
+                const double R3 = x1 + x2 + ig1 + i1s + i2s - (t - Vn) * irt + iinj, R4 = y - A2 + B2 * x2 - B2 * i2d;
+                const double R1t = gm1 * (dg1T - 1) + gds1 * (dd1T - 1), R1i = gm1 * dg1I + gds1 * dd1I - 1;
+                const double R2t = gm2 * (dg2T - 1) - gds2, R2y = gm2 * dg2Y + gds2, R2x = gm2 * dg2X;
+                const double R3t = dig1T + gS1 * (dg1T - 1) + gS2 * (dg2T - 1) - irt, R3i = 1 + dig1I + gS1 * dg1I, R3y = gS2 * dg2Y, R3x = gS2 * dg2X;
+                const double R4t = -B2 * gD2 * dg2T, R4y = 1 - B2 * gD2 * (dg2Y - 1), R4x = -B2 * gD2 * dg2X;
+                // the macro's integrator: R5 = x - xa - T SR tanh(a (vp - vo / K)) + T W (x - vo), vp = cD y + cS; dx = r0 + r1 dy
+                double r0 = 0, r1 = 0, R5 = 0;
+                if (mac) {
+                    const double th = tanhExact(ta * (cD * y + cS - bet * vo)), sech2 = 1 - th * th;
+                    R5 = xo - lm.xa - tS * th + tW * (xo - vo);
+                    const double R5x = 1 + tS * ta * bet * sech2 * sl + tW * (1 - sl), R5y = -tS * ta * sech2 * cD;
+                    r0 = -R5 / R5x; r1 = -R5y / R5x;
+                }
+                // di1 = u0 + u1 dt; di2 = R2 + R2t dt + R2y dy + R2x dx; dy = p0 + p1 dt (drain 2's KCL); then the tail's
+                const double R2y_ = R2y + R2x * r1, R2c = R2 + R2x * r0, R4y_ = R4y + R4x * r1, R4c = R4 + R4x * r0;
+                const double q = 1 / (R4y_ + B2 * R2y_), p0 = -(R4c + B2 * R2c) * q, p1 = -(R4t + B2 * R2t) * q;
+                const double u0 = -R1 / R1i, u1 = -R1t / R1i, w0 = R2c + R2y_ * p0, w1 = R2t + R2y_ * p1;
+                const double R3y_ = R3y + R3x * r1, R3c = R3 + R3x * r0;
+                double dt = -(R3c + R3i * u0 + w0 + R3y_ * p0) / (R3t + R3i * u1 + w1 + R3y_ * p1);
+                double d1 = u0 + u1 * dt, d2_ = w0 + w1 * dt, dy = p0 + p1 * dt, dx = r0 + r1 * dy;
+                if (!std::isfinite(dt) || !std::isfinite(d1) || !std::isfinite(d2_) || !std::isfinite(dy) || !std::isfinite(dx)) { dt = d1 = d2_ = dy = dx = 0; }
+                { const double lim = std::max(std::max(std::abs(dt) / 0.5, std::max(std::abs(dy), std::abs(dx)) / 2.0), std::max(std::abs(d1), std::abs(d2_)) / 5e-4); if (lim > 1) { dt /= lim; d1 /= lim; d2_ /= lim; dy /= lim; dx /= lim; } }   // a trust region
+                const double tn = std::clamp(t + dt, Vn, Vp), x1n = std::clamp(x1 + d1, 0.0, 4e-3), x2n = std::clamp(x2 + d2_, 0.0, 4e-3), yn = y + dy, xn = xo + dx;
+                const bool done = std::abs(tn - t) < 1e-7 && std::abs(x1n - x1) < 1e-10 && std::abs(x2n - x2) < 1e-10 && std::abs(yn - y) < 1e-7 && std::abs(xn - xo) < 1e-7;
+                t = tn; x1 = x1n; x2 = x2n; y = yn; xo = xn;
+                if (done) { zIt += it + 1; conv = true; break; }
+            }
+            if (!conv) { double k, sl; nodes(t, x1, y, xo, k, sl); }   // converged: the last iteration's nodes, within its last step (1e-7 V)
+            if (c1s.near(g1 - t) && c1d.near(g1 - dd1) && c2s.near(g2 - t) && c2d.near(g2 - y)) break;
+            c1s.at(g1 - t); c1d.at(g1 - dd1); c2s.at(g2 - t); c2d.at(g2 - y); ++cExtra; JK_COUNT(6);
+        }
+        ++zN; if (!conv) { ++zFail; JK_COUNT(5); }
+        const double i1s = c1s.i(g1 - t), i1d = c1d.i(g1 - dd1), i2s = c2s.i(g2 - t), i2d = c2d.i(g2 - y);
+        c1s.commit(g1 - t); c1d.commit(g1 - dd1); c2s.commit(g2 - t); c2d.commit(g2 - y);
+        igj1 = ig1; igate1 = ig1 + i1s + i1d; igate2 = i2s + i2d;
+        vtPrev2 = vtPrev; vtPrev = vt; vt = t; i1 = x1; i2 = x2; d2 = y; d1 = dd1; lm.xc = lm.xb; lm.xb = lm.xa; lm.xa = xo;
+        return d2;
     }
     // one side's current for a tail voltage t, its drain at A - B i: closed form in saturation (the current is then linear in
     // the drain voltage), otherwise Newton with the model's slope; didt: its slope against the tail voltage (implicit function)

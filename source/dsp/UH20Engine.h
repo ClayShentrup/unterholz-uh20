@@ -11,6 +11,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include <cmath>
+#ifndef UH20_LM_MACRO
+#define UH20_LM_MACRO 1   // (round 7) the LM3886 as the netlist's op-amp macro (gain-bandwidth, slew, rails); 0 = ideal (its output saturating smoothly)
+#endif
 #ifndef UH20_POWER_OS
 #define UH20_POWER_OS 1   // the power section's oversampling inside the 8x loop: 1, 2 or 4 (see PR below)
 #endif
@@ -125,9 +128,6 @@ struct Params {
 class Engine {
 public:
     void prepare(double sampleRate) {
-#if UH20_TUNE
-        gcp2 = &gc2; gcp3 = &gc3; gcpL = &gcL;
-#endif
         srate = sampleRate; OS = osFor(srate); FSI = srate * OS;
         XF = kRef ? 32768 : (int)std::lround(32768 * FSI / 384000);
         // (v0.5) the oversampling: Rootstock's polyphase IIR half-band cascades (Kahles, Esqueda & Valimaki, JAES 2019), 104 dB
@@ -143,7 +143,7 @@ public:
             prUp.prepare(PR, d); prDn.prepare(PR, d);
         }
 #endif
-        built = false; brightPos = tgt.bright ? 1.0 : 0.0; shiftPos = tgt.shift ? 1.0 : 0.0; update(tgt, true); buildQ3Table(rN2.rOut); reset(); gliding = false;
+        built = false; brightPos = tgt.bright ? 1.0 : 0.0; shiftPos = tgt.shift ? 1.0 : 0.0; update(tgt, true); reset(); gliding = false;
     }
     void reset() {
         mainUp.reset(); mainDn.reset(); inUp.reset(); inDn.reset(); ig3 = igL = 0;
@@ -154,7 +154,7 @@ public:
         // DC operating point of every stage, then each network charged to it
         q1.settle(); qd.settle(); q2.settle(); q3.settle(); ltp.settle();
         rN1.initDC(q1.vd0); rN2.initDC(q2.vd0); rN3.initDC(q3.vd0); dN.initDC(q1.vd0); dL.initDC(qd.vd0);
-        cpl.initDC(ltp.d20); fb.initDC(0); spk.initDC(0); q3u1 = -q3.vs;
+        cpl.initDC(ltp.d20); fb.initDC(0); spk.initDC(0);
         vout = 0; ofade = 0; vposR = vnegR = railRest(); ph = 0; psin = 0; pcos = 1; xf = 0; isense = 0; dsag = 0; ltp.iinj = 0; ltp.Vp = LTP_V; ltp.Vn = -LTP_V;
     }
     // A new setting glides there (v0.5): the continuous knobs move toward it with a 10 ms time constant, the circuit rebuilt every
@@ -248,56 +248,11 @@ public:
     // what the solvers and the aliasing budget were set at: 4x at 88.2/96 kHz, 2x at 176.4/192 kHz (the reference: 8x at any rate)
     static int osFor(double sr) { return kRef || sr < 80000 ? UH20_OS : std::max(1, sr < 160000 ? UH20_OS / 2 : UH20_OS / 4); }
     int OS = UH20_OS;
-    // Q3 with its follower as a table over (u = gate Thevenin - source state, s0 = source state): slices in s0, linear between them
-    struct Q3Table {
-        static constexpr double U0 = -2.5, U1 = 1.5, S0 = 0.1, S1 = 0.9, DS = 0.05;
-        static constexpr int NU = 8001, NS = (int)((S1 - S0) / DS + 1.5);
-        rootstock::dsp::TabulatedCurve y[NS], i[NS], g[NS];   // g: the gate's current (the clamp's), back into rN2
-        inline bool covers(double u, double s0) const { return u > U0 && u < U1 && s0 > S0 && s0 < S1; }
-        inline void at(double s0, int& j, double& w) const { const double t = (s0 - S0) / DS; j = std::min((int)t, NS - 2); w = t - j; }
-        inline double mean(double a, double b, double s0) const {
-            if (!(a > U0 && a < U1)) a = b;   // the last input was outside: this sample's value
-            int j; double w; at(s0, j, w); return (1 - w) * y[j].mean(a, b) + w * y[j + 1].mean(a, b); }
-        inline double current(double u, double s0) const { int j; double w; at(s0, j, w); return (1 - w) * i[j].f(u) + w * i[j + 1].f(u); }
-        inline double gateCurrent(double u, double s0) const { int j; double w; at(s0, j, w); return (1 - w) * g[j].f(u) + w * g[j + 1].f(u); }
-    } q3t;
-    double q3u1 = 0, ig3 = 0, igL = 0;   // Q3's and the pair's gate currents (the clamps'), injected back into their gate networks
-    void buildQ3Table(double r3) {
-        std::vector<double> ys(Q3Table::NU), is(Q3Table::NU), gs(Q3Table::NU);
-        const double z = q3.src.Zi, Rd = q3.Rd, Vdd = q3.Vdd;
-        for (int j = 0; j < Q3Table::NS; ++j) {
-            const double s0 = Q3Table::S0 + j * Q3Table::DS; double I = 0;
-            for (int k = 0; k < Q3Table::NU; ++k) {
-                const double vth = s0 + Q3Table::U0 + (Q3Table::U1 - Q3Table::U0) * k / (Q3Table::NU - 1);
-                // the stage with its clamp, for this source state (as JStage::tickLinGate, unloaded drain): bracketed Newton in the current
-                double lo = 0, hi = jk::JStage::IMAX;
-                for (int it = 0; it < 100; ++it) {
-                    const double sv = s0 + z * I, vg = jk::gateClamp(vth, r3, sv);
-                    double sl; jk::J201::igd(vg - sv, sl); const double kg = sl / (1 / r3 + sl);
-                    double gm, gds; const double f = jk::J201::idd(vg - sv, Vdd - Rd * I - sv, gm, gds) - I;
-                    if (f > 0) lo = I; else hi = I;
-                    double n = I - f / (-gm * z * (1 - kg) - gds * (Rd + z) - 1); if (!(n >= lo && n <= hi)) n = 0.5 * (lo + hi);
-                    if (std::abs(n - I) < 1e-16 || hi - lo < 1e-16) { I = n; break; }
-                    I = n;
-                }
-                is[(size_t)k] = I; ys[(size_t)k] = buf(Vdd - Rd * I); gs[(size_t)k] = (vth - jk::gateClamp(vth, r3, s0 + z * I)) / r3;
-            }
-            q3t.y[j].build(ys.data(), Q3Table::NU, Q3Table::U0, Q3Table::U1); q3t.i[j].build(is.data(), Q3Table::NU, Q3Table::U0, Q3Table::U1); q3t.g[j].build(gs.data(), Q3Table::NU, Q3Table::U0, Q3Table::U1);
-        }
-    }
+    double ig3 = 0, igL = 0;   // Q3's and the pair's first gate's currents (junction and capacitances), injected back into their gate networks
+    // Q1's gate: the input through 1k, with a 1M leak to ground (the netlist's RIN / RLK): its Thevenin
+    static constexpr double KQ1 = 1e6 / (1e6 + 1e3), RQ1 = 1e3 * 1e6 / (1e6 + 1e3);
     jk::GateClamp gc1, gcD, gc2, gc3, gcL;   // the gates' clamps (early-out biases from jk::gateOff, per knob move)
     jk::DiodeStringSolver led;
-    // the stage solves: the reference engine's general ones, or the analytic ones (the same roots, to rounding)
-#if UH20_TUNE
-    static inline int NOGATE = std::getenv("NOGATE") ? std::atoi(std::getenv("NOGATE")) : 0;   // bitmask: 1 Q1, 2 Drive, 4 Q2, 8 Q3, 16 pair
-    static inline double gate(double vth, double rth, double vs, jk::GateClamp& c) { if ((NOGATE & 4) && &c == gcp2) return vth; if ((NOGATE & 8) && &c == gcp3) return vth; if ((NOGATE & 16) && &c == gcpL) return vth; return c(vth, rth, vs); }
-    static inline jk::GateClamp *gcp2 = nullptr, *gcp3 = nullptr, *gcpL = nullptr;
-#else
-    static inline double gate(double vth, double rth, double vs, jk::GateClamp& c) { if constexpr (kRef) return jk::gateClamp(vth, rth, vs); else return c(vth, rth, vs); }
-#endif
-    static inline double stage(jk::JStage& q, double vg, double G, double J) {
-        if constexpr (kRef) return q.tick(vg, [&](double v) { return G * v - J; }); else return q.tickLin(vg, G, J);
-    }
     Params p;
     double srate = 48000, FSI = 384000;
     // POWER_OS: the power section's oversampling inside the 8x loop (1, 2 or 4), one compile-time constant; above 1 it needs
@@ -457,21 +412,19 @@ public:
         // solved together for this sample (LongTailPair::tickZdf); gate 1's clamp is evaluated at the tail voltage being solved for
         const double fbS = fb.outV(0), fbD = fb.outV(1) - fbS, cS = cpl.outV(0), cD = cpl.outV(1) - cS;
         double vnew = 0;
-        const double dp = ltp.tickZdf([&](double t, double& d) {
-                if constexpr (kRef) { const double v = gate(g1raw, g1rout, t, gcL); d = (gate(g1raw, g1rout, t + 1e-7, gcL) - v) * 1e7; return v; }
-                else { const double v = gate(g1raw, g1rout, t, gcL); d = gcL.dvs; return v; } }, cpl.portG(), cpl.portJ(), fbD, fbS, cD, cS, GLM,
-                                      -(vnegR - DROP), vposR - DROP, LMK, vnew, g1raw, g1rout);
-        { const double gv = gate(g1raw, g1rout, ltp.vt, gcL); igL += (g1raw - gv) / g1rout;
+        // (round 7) with the pair's four junction capacitances: gate 1's current (junction and capacitances) goes back into its network,
+        // gate 2's into the feedback network
+        const double dp = ltp.tickZdfCap(g1raw, g1rout, gcL, cpl.portG(), cpl.portJ(), fbD, fbS, fb.Zi, cD, cS, GLM, -(vnegR - DROP), vposR - DROP, LMK, vnew);
+        igL += ltp.igate1;
 #if UH20_PROBE
-          pr[4] = gv;
+        pr[4] = ltp.vt;
 #endif
-        }
         UH20_LAP(9);
         const double vp = cpl.process(dp);
         // LM3886 into the speaker, limited by its rails (a few volts of dropout)
         // (v0.5) its output saturates smoothly within LMK of the limit, as a power amp's output stage does (a hard clamp aliased)
-        vout = softRail(GLM * vp, -(vnegR - DROP), vposR - DROP, LMK); (void)vnew;
-        fb.process(vout);
+        vout = vnew; (void)vp;   // the solve's speaker voltage (ideal: softRail(GLM vp); UH20_LM_MACRO: the LM3886 macro's output)
+        fb.process(vout, -ltp.igate2);
 #if UH20_PROBE
         pr[5] = vp; pr[6] = vout;
 #endif
@@ -515,8 +468,8 @@ public:
 
     inline double amp(double vin) {
         // Q1: while its gate conducts, the clamp and the stage are solved together for this sample's source voltage (round 5)
-        const double g1 = gate(vin, 1e3, q1.vs, gc1);
-        const double d1 = g1 != vin ? q1.tickLinGate(vin, 1e3, 0, 0) : stage(q1, g1, 0, 0);   // drain drives an op-amp follower only
+        // (round 7) every J201 with its junction capacitances (JStage::tickCap), its gate's network and its gate's conduction solved together
+        const double d1 = q1.tickCap(vin * KQ1, RQ1, 0, 0, gc1);   // drain drives an op-amp follower only
         double b1 = buf(d1);
 #if UH20_PROBE
         pr[7] = b1;
@@ -535,9 +488,8 @@ public:
             // (v0.5 round 4) a unity inverting buffer about the follower's rest feeds the Drive pot, so the Drive stage's output has the
             // clean path's polarity (for the blend below) while every harmonic keeps its sign against the stages after it
             const double bi = 2 * q1.vd0 - b1;
-            const double voc = dN.injV(bi), gd = gate(voc, dN.Zi, qd.vs, gcD), ig = (voc - gd) / dN.Zi;
-            dN.process(bi, -ig);
-            const double bs = buf(stage(qd, gd, dL.portG(), dL.portJ()));
+            const double bs = buf(qd.tickCap(dN.injV(bi), dN.Zi, dL.portG(), dL.portJ(), gcD));
+            dN.process(bi, -qd.igate);
             dL.process(qd.vd);
             // (v0.5 round 4) a digital pot the MCU sets from the Drive pot blends: over the first DBLEND of its travel it pans from Q1's follower to the
             // Drive stage (fed through the inverting buffer above, so it is at the clean path's polarity), so just past the switch the amp
@@ -557,29 +509,17 @@ public:
         // reaching the capacitors. Q2's drain load sees Q3's gate current from the sample before (it reaches Q2's drain only through 22 nF)
         const double w = rN1.injV(b1), r2 = rN1.Zi;
         UH20_LAP(5);
-        const double g2v = gate(w, r2, q2.vs, gc2);
-        const double d2 = stage(q2, g2v, rN2.portG(), rN2.portJi(-ig3));
-        rN1.process(b1, -(w - g2v) / r2);
+        const double d2 = q2.tickCap(w, r2, rN2.portG(), rN2.portJi(-ig3), gc2);
+        rN1.process(b1, -q2.igate);
         UH20_LAP(6);
         double g3 = rN2.injV(d2), r3 = rN2.Zi;
 #if UH20_PROBE
         pr[0] = d2; pr[1] = g3;
 #endif
         UH20_LAP(4);
-        // (v0.5 round 5) Q3 and its follower: one memoryless curve of the gate's Thevenin voltage over the source capacitor's
-        // voltage (the 22 uF's companion impedance is a fraction of an ohm, so within a sample the source is that voltage plus
-        // Zi id), tabulated from the same solve (the clamp, the stage and the follower's rails), and run through first-order ADAA
-        // (Rootstock's TabulatedAdaa1: the exact mean of the curve over the segment the input travelled, so its images near the
-        // internal rate fold back attenuated); the current, read from the same table, charges the source capacitor as before
-        double b3;
-        if (const double s0 = q3.src.injV(0), u = g3 - s0; q3t.covers(u, s0)) {
-            b3 = q3t.mean(q3u1, u, s0); const double I = q3t.current(u, s0); ig3 = q3t.gateCurrent(u, s0);
-            q3.idPrev2 = q3.idPrev; q3.idPrev = q3.id; q3.id = I; q3.vd = q3.Vdd - q3.Rd * I; q3.vs = s0 + q3.src.Zi * I; q3.src.process(0, I);
-            q3u1 = u;
-        } else {   // outside the table (far past anything a guitar reaches): the stage solved directly
-            const double vg = gate(g3, r3, q3.vs, gc3); ig3 = (g3 - vg) / r3;
-            b3 = buf(stage(q3, vg, 0, 0)); q3u1 = u;
-        }
+        // (round 7) Q3 and its follower: the stage solved with its junction capacitances (v0.5 round 5's memoryless table of the stage, run
+        // through ADAA, cannot carry their charge); its drain drives the op-amp follower only
+        double b3 = buf(q3.tickCap(g3, r3, 0, 0, gc3)); ig3 = q3.igate;
         rN2.process(d2, -ig3);
 #if UH20_PROBE
         pr[2] = g3; pr[3] = q3.vd;
@@ -693,12 +633,13 @@ public:
         // Miller input capacitance of each J201 at its operating point, at its gate node
         // ---- power: long-tailed pair (J201 x2, 22k drains, 30k tail, +/-15 V), coupling into the LM3886, feedback with Presence
         const double fsP = fs * PR;   // the power section's own rate
+        ltp.prepareCaps(fsP); ltp.lm.macro = UH20_LM_MACRO; ltp.lm.T = 1 / fsP;
         if (first) { auto& n = spk; n.clear(); n.rs = SPK_RE; n.L(0, 1, SPK_LE); n.R(1, -1, SPK_RES); n.L(1, -1, SPK_LCES); n.C(1, -1, SPK_CMES); n.out = 0; n.build(fsP); }
         { auto& n = cpl; n.clear(); n.rs = 1; n.C(0, -1, CCOMP); n.C(0, 1, 1e-6); n.R(1, -1, 47e3); n.out = 1; n.build(fsP); }   // CCOMP: dominant-pole compensation at the pair's output
         // TIEF's second pole (v0.5 round 4): DEEP_R || DEEP_C in series with the feedback's 100k, so the power section gets less
         // feedback, and so more gain and looser lows, below about 1 / (2 pi DEEP_R DEEP_C) (a depth network, as in a Mark-style
         // power section); out, the switch shorts it (1 ohm) and the capacitor rests discharged
-        { auto& n = fb; n.clear(); n.rs = 100e3; n.R(0, 1, std::exp(std::log(1.0) * (1 - shiftPos) + std::log(DEEP_R) * shiftPos)); n.C(0, 1, DEEP_C); n.R(1, -1, 4700); n.C(1, 2, 0.1e-6); n.R(2, -1, presenceR(p.presence)); n.out = 1; n.build(fsP); }
+        { auto& n = fb; n.clear(); n.rs = 100e3; n.inj = 1; n.R(0, 1, std::exp(std::log(1.0) * (1 - shiftPos) + std::log(DEEP_R) * shiftPos)); n.C(0, 1, DEEP_C); n.R(1, -1, 4700); n.C(1, 2, 0.1e-6); n.R(2, -1, presenceR(p.presence)); n.out = 1; n.build(fsP); }
         rsup = 0.3; grsup = 1 / rsup; kres = 1 / (CRES * fsP); ksense = 1 / (SAG_TS * fsP);
         krt = 1 / (sp.Rr * sp.C * fsP); kat = krt + 1 / (sp.Ra * sp.C * fsP);
         rsin = std::sin(2 * kPi * 60.0 / fsP); rcos = std::cos(2 * kPi * 60.0 / fsP);
@@ -717,7 +658,7 @@ public:
         clp1.lp2(4855.70, 1.1474, fs); clp2.lp2(4855.70, 1.1474, fs);
         gout = std::pow(10.0, p.trimDb / 20) / VFS;   // REC and AMP read with the same calibration (v0.4.0: 0.5 V and 2 V)
         kgain = 1 - std::exp(-1 / (GLIDE_TAU * srate)); if (first) { ivs = p.inputVolts; gcur = gout; }
-        gc1.vOff = jk::gateOff(1e3); gcD.vOff = jk::gateOff(dN.Zi); gc2.vOff = jk::gateOff(rN1.rOut); gc3.vOff = jk::gateOff(rN2.rOut); gcL.vOff = jk::gateOff(rN3.rOut);
+        gc1.vOff = jk::gateOff(RQ1); gcD.vOff = jk::gateOff(dN.Zi); gc2.vOff = jk::gateOff(rN1.rOut); gc3.vOff = jk::gateOff(rN2.rOut); gcL.vOff = jk::gateOff(rN3.rOut);
         if (!first && force) {}
         (void)force;
     }

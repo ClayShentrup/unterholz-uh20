@@ -31,8 +31,8 @@ int main(int argc, char** argv) {
     const double audio = x.size() / 48000.0;
     std::printf("total %.1f%% of a core (profiled; reads high)\n", 100 * tot * 1e-9 / audio);
     for (int k = 0; k < 14; ++k) if (uh20prof::cnt[k]) std::printf("  %-34s %5.1f%%  %6.1f ns/call\n", names[k], 100 * ns[k] / tot, ns[k] / uh20prof::cnt[k]);
-    const char* cn[12] = {"J201 stage solves", "  their Newton steps", "  fallbacks", "pair solves", "  their Newton steps", "  fallbacks",
-                          "pair sides in triode", "  their Newton steps", "LED solves", "  their Newton steps", "gate clamps past the early-out", "  their Newton steps"};
+    const char* cn[12] = {"J201 stage solves", "  their Newton steps", "  re-linearizations", "pair solves", "  their Newton steps", "  unconverged",
+                          "pair re-linearizations", "  (unused)", "LED solves", "  their Newton steps", "gate clamps past the early-out", "  their Newton steps"};
     for (int k = 0; k < 12; ++k) std::printf("  %-34s %.3g per output sample\n", cn[k], (double)jk::count[k] / x.size());
     return 0;
 }

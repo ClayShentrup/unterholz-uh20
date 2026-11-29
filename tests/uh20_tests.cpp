@@ -242,6 +242,40 @@ int main(int argc, char** argv) {
         check(wGate < 1e-9, "gate clamp: early-out and analytic Newton = general", "%.2g V (limit %.0g)", wGate, 1e-9);
         check(wLed < 1e-9, "Clip LEDs: Newton = Lambert W (current x resistance)", "%.2g V (limit %.0g)", wLed, 1e-9);
     }
+    {   // (round 7) the stage with its junction capacitances (tickCap: linearized charges, re-linearized to TOL_V; the gate's clamp and
+        // network solved with it) against a general Newton on every node with the exact BDF2 charge law, from the same states, over a
+        // hard noisy drive that makes the gate conduct
+        unsigned r = 4242; auto rnd = [&] { r = r * 1664525u + 1013904223u; return (r >> 8) / 16777216.0 - 0.5; };
+        const double fs = 384000; double worst = 0; long extra = 0, n = 0;
+        for (int cfg = 0; cfg < 3; ++cfg) {
+            jk::JStage a; a.Vdd = 18; a.Rd = cfg == 0 ? 68e3 : 47e3; a.src.clear();
+            if (cfg == 0) { a.src.R(0, 1, 3300); a.src.R(1, -1, 1500); a.src.C(1, -1, 0.68e-6); } else if (cfg == 1) { a.src.R(0, -1, 2200); a.src.C(0, -1, 22e-6); } else a.src.R(0, -1, 1500);
+            a.build(fs); a.settle(); jk::GateClamp gc; const double rth = cfg == 0 ? 1e3 : (cfg == 1 ? 50e3 : 100e3); gc.vOff = jk::gateOff(rth);
+            const double G = cfg == 1 ? 1 / 100e3 : 0;
+            for (int i = 0; i < 100000; ++i) {
+                const double vth = 2.5 * std::sin(2 * kPi * 330 * i / fs) * (0.5 + rnd()) + 0.3 * rnd(), J = G * 9 + 1e-5 * rnd();
+                // the general solve: unknowns vg, vs, vd, I; exact charges from the states before this sample
+                const double s0 = a.src.injV(0), z = a.src.Zi, qa1 = a.cgs.qa, qb1 = a.cgs.qb, qa2 = a.cgd.qa, qb2 = a.cgd.qb, Rd = a.Rd;
+                auto ic = [&](double c0, double v, double qa, double qb) { double c; return (1.5 * c0 * jk::Junction::q(v, c) - 2 * qa + 0.5 * qb) * fs; };
+                auto F = [&](const double* x, double* f) {
+                    // (the junction's current where it is under 1e-9 V / rth, its reverse leakage included, taken as zero: the clamp's own convention)
+                    const double vg = x[0], vs = x[1], vd = x[2], I = x[3], ig0 = jk::J201::ig(vg - vs), Ig = ig0 * rth < 1e-9 ? 0 : ig0;
+                    const double iS = ic(jk::J201::Cgs0, vg - vs, qa1, qb1), iD = ic(jk::J201::Cgd0, vg - vd, qa2, qb2);
+                    f[0] = ((vth - vg) / rth - Ig - iS - iD) * 1e4;
+                    f[1] = vs - s0 - z * (I + Ig + iS);
+                    f[2] = ((18 - vd) / Rd + iD - I - (G * vd - J)) * 1e4;
+                    f[3] = (jk::J201::id(vg - vs, vd - vs) - I) * 1e4;
+                };
+                const double vd = a.tickCap(vth, rth, G, J, gc);
+                double x[4] = {vth - rth * a.igate, a.vs, vd, a.id}; const double sc[4] = {1, 1, 1, 1e-4};
+                jk::newton<4>(F, x, sc, 60, 1e-13, false);
+                worst = std::max(worst, std::abs(x[2] - vd));
+            }
+            extra += a.extra; n += a.passes;
+        }
+        check(worst < 1e-6, "J201 stage with junction caps: tickCap = general Newton", "%.2g V (limit %.0g)", worst, 1e-6);
+        std::printf("        (re-linearizations: %ld in %ld solves)\n", extra, n);
+    }
 
     std::printf("power section\n");
     for (double pres : {0.0, 5.0, 10.0}) for (double mas : {3.0, 10.0}) {   // the feedback loop settles after an impulse at every setting
