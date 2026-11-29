@@ -621,6 +621,33 @@ struct LongTailPair {
         };
         double a = i1, b = i2, g2 = 0, sv = 0; bool conv = false;
         JK_COUNT(3);
+        if constexpr (!J201::SquareLaw) {
+            // (smooth J201) one Newton in (t, i1, i2) together: each iteration evaluates each device once (the nested form below
+            // re-solved each side's current to 1e-15 A for every trial t, three or four evaluations a side, which the square law's
+            // closed form made free). Residuals: R1 = id1 - i1, R2 = id2 - i2 (gate 2 through the loop), R3 = the tail's KCL; the
+            // Jacobian is block-sparse, so the step is eliminated in closed form.
+            double x1 = std::clamp(i1, 0.0, 4e-3);
+            for (int it = 0; it < 16; ++it) {
+                JK_COUNT(4);
+                const double d2v = A2 - B2 * x2, u = K * (cD * d2v + cS); double sl; sv = rail(u, sl);
+                g2 = fbD * sv + fbS; const double dg2di = fbD * sl * K * cD * (-B2);
+                double g1d; const double g1 = g1of(t, g1d);
+                double gm1, gds1, gm2, gds2;
+                const double R1 = J201::idd(g1 - t, Vp - Rd * x1 - t, gm1, gds1) - x1, R2 = J201::idd(g2 - t, d2v - t, gm2, gds2) - x2;
+                const double R3 = x1 + x2 - (t - Vn) * irt + iinj;
+                const double a1 = gm1 * (g1d - 1) - gds1, b1 = -gds1 * Rd - 1, a2 = -gm2 - gds2, b2 = gm2 * dg2di - gds2 * B2 - 1;
+                double dt = (R1 / b1 + R2 / b2 - R3) / (-irt - a1 / b1 - a2 / b2);
+                double d1 = -(R1 + a1 * dt) / b1, d2 = -(R2 + a2 * dt) / b2;
+                if (!std::isfinite(dt) || !std::isfinite(d1) || !std::isfinite(d2)) { dt = d1 = d2 = 0; }
+                { const double lim = std::max(std::abs(dt) / 0.5, std::max(std::abs(d1), std::abs(d2)) / 5e-4); if (lim > 1) { dt /= lim; d1 /= lim; d2 /= lim; } }   // a trust region
+                const double tn = std::clamp(t + dt, Vn, Vp), x1n = std::clamp(x1 + d1, 0.0, 4e-3), x2n = std::clamp(x2 + d2, 0.0, 4e-3);
+                // quadratic convergence: after steps under 1e-7 V and 1e-10 A the error left is of the order of their squares
+                const bool done = std::abs(tn - t) < 1e-7 && std::abs(x1n - x1) < 1e-10 && std::abs(x2n - x2) < 1e-10;
+                t = tn; x1 = x1n; x2 = x2n;
+                if (done) { zIt += it + 1; conv = true; break; }
+            }
+            i1 = x1; (void)a; (void)b;
+        } else
         for (int it = 0; it < 16; ++it) {
             JK_COUNT(4);
             const double d2v = A2 - B2 * x2, u = K * (cD * d2v + cS); double sl; sv = rail(u, sl);
