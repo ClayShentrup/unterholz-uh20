@@ -71,7 +71,7 @@ Panel::Panel(AudioProcessorValueTreeState& state) : apvts(state) {
     const S ss[] = {
         {"HELL", "bright", "HELL (bright): treble bleed across LAUT. Adds sparkle at low LAUT settings and fades out as LAUT goes up.",
          [this] { return value("bright") > 0.5f; }, [this] { toggle("bright"); }},
-        {"TIEF", "shift", "TIEF (bass shift): deeper, looser lows at every gain: more low end into the first stage, and less feedback for the lows in the power section (about +4 dB at 80 Hz).",
+        {"TIEF", "shift", "TIEF (bass shift): deeper, looser lows (about +4 dB at 60-120 Hz at clean): more low end into the first stage, and less feedback for the lows in the power section. Strongest at clean and edge-of-breakup, subtle when the power section is saturated.",
          [this] { return value("shift") > 0.5f; }, [this] { toggle("shift"); }},
         {"REC", "analog cab", "REC: the analog cab-sim output (the hardware's REC jack). For recording straight into a DAW.",
          [this] { return value("output") < 0.5f; }, [this] { setChoice("output", 0); }},

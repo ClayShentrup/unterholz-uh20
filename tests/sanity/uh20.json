@@ -525,5 +525,16 @@
   "zout_ohm": 0.1,
   "_note": "2026-11-29 (UH-20 builder): 0.1 ohm: the 0.1 ohm current-sense resistor in the speaker's return (Sag's sense), the LM3886's own closed-loop output impedance (milliohms) aside; (QA owner) the amp's output impedance into the reference speaker for speaker_dc's excursion rule"
  },
- "block_arg": true
+ "block_arg": true,
+ "switch_effect_min_db": {
+  "shift": {
+   "clean, master 3": 2.0,
+   "clean": 2.0,
+   "clean, master 9.5": 2.0,
+   "crunch": 1.6,
+   "lead": 0.9,
+   "lead, master 9.5": 0.5
+  }
+ },
+ "_switch_effect_min_db_note": "2026-11-29 (UH-20 builder, the coordinator's ruling): TIEF (shift) is a depth switch working partly through the power amp's feedback (the reference: a Mesa-style Deep in the NFB), so its effect fades once the power section clips: strongest at clean and edge-of-breakup, subtle when saturated. Per-context floors for its largest third-octave change on the puzzle DI (9 s from 18 s), shift 0 vs 1, at the spec's contexts: the measured 3.03 / 2.95 / 2.98 (clean, master 3 / clean / clean, master 9.5), 2.39 (crunch), 1.34 (lead), 0.72 dB (lead, master 9.5) at about 70%, so a change that weakens it fails while the reference behaviour (subtle at saturation) passes. QA owner: for alive / a switch-effect check"
 }
