@@ -65,7 +65,7 @@ second, and in ngspice the pair's operating point drifted the same way. LM3886 d
 in the feedback's ground leg alone didn't cure it: with the coupling still in the loop, the slow mode only got slower (the pair's bias
 still 30 mV off after 12 s). So the coupling moved out of the loop:
 - the LM3886 is a difference amplifier, gain R2 / R1 = 1 + 22k / 5.6k (R2 = 22k + 5.6k, so the same gain as before), on (drain 2 - ref);
-- ref is drain 1 through 1M / 1 uF (0.16 Hz); drain 2 and ref are each buffered by an OPA2197 follower on the 18 V supply (drain 2
+- ref is drain 1 through 1M / 1 uF (0.16 Hz; round 7c: 10M / 1 uF, 10 s, below); drain 2 and ref are each buffered by an OPA2197 follower on the 18 V supply (drain 2
   stays within 2.9-15 V, nowhere near their rails, so the engine treats them as ideal);
 - in band that is drain 2 alone, as before (round 6's 1u / 47k stays on drain 2 as its load); at DC it is the pair's differential output;
 - the feedback's 4.7k returns through 3.3 uF (round 7c: 1.5 uF, below): unity gain at DC, full feedback from 10.3 Hz up (the LM3886 datasheet's own kind of
@@ -102,6 +102,17 @@ corner, all gain 10):
 speaker_dc (full tier, 60 random settings and every corner): 0 FAIL. ngspice: one loop-gain crossover at 501 Hz (147 degrees), with TIEF
 at 251 Hz (159 degrees); no LF peaking; a monotone step. Engine against the netlist: clean -51.4 dB, Drive 5 -49.6, TIEF -51.0, TIEF with
 Drive 8 and Sag 10 -60.1, Volume 10 / Master 10 at 1 kHz -64.5.
+
+Two more round-7 regressions the full suite caught, fixed in the circuit:
+- **The servoed stage's reference at 10M / 1 uF (10 s).** At 1 s it partly tracked the drains' common-mode shift while Sag droops and
+  recovers, so Sag 10 shortened a held chord's sustain at Master 10 / Volume 7 (tail -0.29 -> -0.36 dB/s); v0.5's Sag lengthens it. At
+  10 s: -0.29 -> -0.26 dB/s. The loop is unchanged (147 / 159 degrees, no LF peaking).
+- **The Clip stage's input coupling 2.2 uF (0.72 Hz; it was 10 uF, 0.16 Hz).** With Clip 10 at high gain the 10 uF stored the LEDs'
+  asymmetric mean for seconds after hard playing, a third post-playing lobe (speaker_dc random 20: 152 / 19 / 108 mV, the damping rule);
+  at 2.2 uF: 107 / 1.0 mV. Clip 0 is unaffected.
+- **The Clip law retuned on the new ONSET table** (tools/uh20_onset on this circuit; it moved -0.37 to +0.18 dB): ONSET_CLEAN 1.05,
+  CPOW 0.35, and the makeup's exponent MKB 0.09 + 0.09 ln(0.5 / onset) where the onset is under 0.5 V (high gain), so Clip holds
+  loudness on a real DI at Drive 8 (-0.6 LU; it was -1.8, and -2.3 at round 6).
 
 The puzzle remains against v0.4.1 now carries a circuit-change budget (tools/puzzle_check.py): null -38.0 dB (limit -36), bands 50 Hz-6.3 kHz
 within 0.49 dB (limit 0.6): +0.14 dB at 62 Hz, +0.39 at 79, +0.40 at 100, +0.49 at 125, +0.34 at 160, +0.33 at 200, +0.09 at 250, within
@@ -161,7 +172,7 @@ distortion" with a perceptual model (Rnonlin, Tan, Moore, Zacharov & Mattila 200
 - **Where.** At Q1's follower, ahead of the Drive stage and the tone stack (where a Jubilee's diodes sit: the stack then shapes the
   LEDs' edge). Every stage after it (Drive, Q2, Q3, the pair) is what squashes at Clip 0. At Q3's gate the LEDs could only replace
   Q3's share, and at Volume 8 the pair after Q3 did most of the squashing (its gate swings ±1.5 V there).
-- **Circuit.** Q1's follower -> 10 µF -> a 1/4 divider -> channel 1 of a PGA2311 (dual digitally set gain, 0.5 dB steps, ±5 V) -> an
+- **Circuit.** Q1's follower -> 10 µF (round 7: 2.2 µF) -> a 1/4 divider -> channel 1 of a PGA2311 (dual digitally set gain, 0.5 dB steps, ±5 V) -> an
   OPA2134 at ×4 on ±15 V: together the drive G -> 4.7k -> the LEDs (two red LEDs in series on the positive swing, one on the
   negative) -> buffer -> 1/4 -> channel 2 at MK / G -> ×4 -> a buffer referenced to the follower's resting voltage (1M / 10 µF from
   the follower, buffered). The two channels are the knob's two gangs; the small-signal gain is MK, the makeup, at every setting.
