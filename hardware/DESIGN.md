@@ -23,12 +23,14 @@ The deliverable is a schematic of ordinary parts. The plugin (`source/dsp/UH20En
 ### The J201's channel: Parker-Skellern (ngspice NJF level 2)
 The vendor level-1 card stops dead at Vto: the current and its slope reach zero, but the curvature jumps from 2 Beta to 0, a corner a
 real JFET doesn't have (it conducts on below threshold at about 60 mV/decade). Both the netlist and the engine now use the smooth J201
-from Rootstock (`docs/techniques/smooth-jfet-cutoff.md`): level 1's Beta, Vto and Lambda, Vst = 2 kT/q, a knee rounded by Z = 0.01.
-The netlist includes `spice/j201_ps.lib` and uses its `J201X` subcircuit, which keeps the vendor card's gate junctions and
-capacitances. The engine uses Rootstock's `FastParkerSkellern` (tables within 4.5e-7 of the exact model; `JK_EXACT_JFET=1` for the
-exact model, `JK_LEVEL1=1` for the old card). `spice/stage_curves.py` shows the voicing kept: every stage's rest drain is within 6 mV,
-its gain at rest within 0.03 dB, and its fast and static transfer curves within 0.23% rms of the swing (the differences sit at the
-cutoff edge).
+from Rootstock (`docs/techniques/smooth-jfet-cutoff.md`): level 1's Beta, Vto and Lambda, Vst = 2 kT/q, and the triode knee fitted to
+the Vishay datasheet's measured output curves (`j201::Measured`, Z = 8: at Vds = Vgt the current is 92% of saturated, where level 1's
+sharp knee gives 100%). The netlist includes `spice/j201_ps.lib` and uses its `J201MX` subcircuit, which keeps the vendor card's gate
+junctions and capacitances. The engine uses Rootstock's `FastParkerSkellern<j201::Measured>` (tables within 4.5e-7 of the exact model;
+`JK_EXACT_JFET=1` for the exact model, `JK_KNEE_SMOOTH=1` for level 1's knee, `JK_LEVEL1=1` for the old card). `spice/stage_curves.py`
+shows the voicing kept: against level 1, every stage's rest drain is within 6 mV, its gain at rest within 0.03 dB, and its fast and
+static transfer curves within 0.26% rms of the swing; the differences sit at the cutoff edge and the triode end. The puzzle remains'
+settings never reach the knee (the record's DI against v0.4.1 is the same with either knee to 0.01 dB).
 
 ### Gate currents reach the circuit
 A gate driven past its source conducts and charges its coupling capacitor, so the stage's bias shifts. The Drive stage has modelled
@@ -37,6 +39,15 @@ pair's first-gate current was missing from the tail's KCL. A check at Volume 10 
 sat about 1 V low, and engine against netlist was only -10 dB at the pair. Now each clamp's current is injected into its network (Q3's
 from a gate-current curve tabulated with its stage), and the pair's joins the tail inside the delay-free Newton. The same check
 (1 kHz, 0.1 V) gives -44.6 dB.
+
+### Op-amp macros in the netlist
+`rhythm.py`'s rail-to-rail followers (OPA2197: 10 MHz, 20 V/us) and LM3886 (8 MHz, 19 V/us, in its 22k / 5.6k loop) are op-amp
+macros: a tanh-slewed integrator (a differential input stage) into an output stage that saturates smoothly at its rails, as the
+engine's `buf()` (0.25 V knee) and `softRail()` (1 V) do, held from wind-up. `ideal=1` gives the round-5 ideal stages. The engine's
+followers stay ideal: at its 384 kHz an 18 V step in one sample is 7 V/us, under the slew rate, and the 10 MHz bandwidth is -0.00002 dB at 20 kHz.
+The Clip's PGA2311 and x4 op-amp have more than 1 MHz of bandwidth. Engine against the macro netlist: clean -48.5 dB at the speaker, Volume 10
+/ Master 10 (1 kHz, 0.1 V) -44.3 dB, the hottest drive (0.8 V at 2637 Hz, Volume 10 / Master 10) -25.1 dB (-27.6 against the ideal
+netlist: the LM3886's slew on full-swing edges).
 
 ### Verified simplification: no J201 junction capacitances in the engine
 The netlist's `J201X` carries the vendor card's depletion capacitances (Cgs0 3.0 pF, Cgd0 4.06 pF, M 0.3876). The engine leaves them
