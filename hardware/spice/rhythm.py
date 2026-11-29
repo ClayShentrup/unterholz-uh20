@@ -31,7 +31,22 @@ def presence_shelf(pres):
 def srail(x, lo, hi, k):
     """the engine's softRail as an ngspice expression: x (a V(node)) itself up to k from a limit, then an exponential approach to it
     (an output stage saturating smoothly, as the engine's buf() (k 0.25 V) and LM3886 (k 1 V) do; a hard clamp aliased)"""
-    return f"(({x}) > {hi - k:.9g} ? {hi:.9g}-{k:g}*exp(-(({x})-{hi - k:.9g})/{k:g}) : (({x}) < {lo + k:.9g} ? {lo:.9g}+{k:g}*exp((({x})-{lo + k:.9g})/{k:g}) : ({x})))"
+    a, b = f"({hi - k:.9g})", f"({lo + k:.9g})"
+    return f"(({x}) > {a} ? ({hi:.9g})-{k:g}*exp(-(({x})-{a})/{k:g}) : (({x}) < {b} ? ({lo:.9g})+{k:g}*exp((({x})-{b})/{k:g}) : ({x})))"
+def opamp(nm, inp, fb, out, gbw, sr, lo, hi, k, ideal_expr=None, kn=None):
+    """an op-amp macro (round 6): an integrator x with x' = SR tanh(2 pi GBW e / SR), e = V(inp) - fb (fb: the inverting input, an
+    expression in V(out)): open-loop gain 2 pi GBW / s for small errors, slew-limited at SR for large ones (a differential input stage's
+    tanh); the output stage saturates smoothly at its rails as srail(); x is held within about C SR / Gaw = 20 mV of the output past
+    the knee (no wind-up). kn['ideal'] = 1: the round-5 ideal stage, ideal_expr (as the engine's buf / softRail)"""
+    if kn is not None and kn.get("ideal", 0) > 0.5: return f"B{nm} {out} 0 V={ideal_expr}"
+    C, gaw = 1e-9, 1.0
+    return (f"* {nm}: op-amp macro, GBW {gbw / 1e6:g} MHz, slew {sr / 1e6:g} V/us, rails {lo:g} / {hi:g} V (knee {k:g} V)\n"
+            f"B{nm}I 0 x{nm} I={C * sr:.9g}*tanh({2 * math.pi * gbw / sr:.9g}*(V({inp})-({fb})))\n"
+            f"C{nm} x{nm} 0 {C:g}\n"
+            f"B{nm}W x{nm} 0 I={gaw:g}*(V(x{nm})-{srail(f'V(x{nm})', lo, hi, k)})\n"
+            f"B{nm} {out} 0 V={srail(f'V(x{nm})', lo, hi, k)}")
+OPA = dict(gbw=10e6, sr=20e6)      # OPA2197 (the rail-to-rail followers): 10 MHz, 20 V/us
+LM3886 = dict(gbw=8e6, sr=19e6)    # LM3886: 8 MHz gain-bandwidth, 19 V/us; its own 22k / 5.6k feedback (gain 4.93)
 def jm(kn):
     """the J201: (element letter, model, card). Default J201MX (j201_ps.lib: the smooth cutoff with the knee fitted to the datasheet's
     measured output curves, as the engine); smooth=1 J201X (level 1's knee); level1=1 the vendor level-1 card"""
@@ -53,7 +68,8 @@ RPIN pin 0 47k
     t = t.replace("@A", jm(kn)[0] + "A").replace("@B", jm(kn)[0] + "B").replace("@M", jm(kn)[1])
     kind = kn.get("supply", "ideal")
     if kind == "ideal":
-        t += f"BLX nlx 0 V={1+22/5.6}*V(pin)\nBOUT out 0 V={srail('V(nlx)', -rail, rail, 1.0)}\n* the speaker (round 5): Re 6.4, Le 0.6m, motional 85 Hz resonance (Res 53, Lces 19.9m, Cmes 176u); VSPK senses its current\nVSPK out sp1 0\nRSPK sp1 sp2 6.4\nLSPK sp2 sp3 0.6m\nRESP sp3 0 53\nLCES sp3 0 19.9m\nCMES sp3 0 176u\n"
+        t += opamp('OUT', 'pin', f'V(out)*{5.6 / 27.6:.9g}', 'out', LM3886['gbw'], LM3886['sr'], -rail, rail, 1.0, srail(f'{1 + 22 / 5.6:.9g}*V(pin)', -rail, rail, 1.0), kn) + "\n"
+        t += f"* the speaker (round 5): Re 6.4, Le 0.6m, motional 85 Hz resonance (Res 53, Lces 19.9m, Cmes 176u); VSPK senses its current\nVSPK out sp1 0\nRSPK sp1 sp2 6.4\nLSPK sp2 sp3 0.6m\nRESP sp3 0 53\nLCES sp3 0 19.9m\nCMES sp3 0 176u\n"
         g = min(max(kn.get("sag1", 0) / 10, 0), 1)
         if g > 0: t += f"""* SAG (v0.3.1 to v0.4.1, sag1=S): speaker current (0.1 ohm sense in the speaker's return, precision full-wave rectifier, 1 V/A) -> 2k / 1u (2 ms)
 *   -> Sag pot (100k lin, fraction {g:g}) -> x4.8 on a 5 V rail (limits at 5 V) -> 100k / 0.68u (68 ms) -> buffer
@@ -155,7 +171,7 @@ RDQ dd dq 68k
 CDQ dd dq {d['dcd']:.6g}
 RSQ sd 0 {d['drs']:.6g}
 CSQ sd 0 {d['dcs']:.6g}
-BBUFD bd 0 V={srail('V(dq)', 0.02, 17.98, 0.25)}
+{opamp('BUFD', 'dq', 'V(bd)', 'bd', OPA['gbw'], OPA['sr'], 0.02, 17.98, 0.25, srail('V(dq)', 0.02, 17.98, 0.25), kn)}
 * the Drive pot's second gang (v0.5 round 4): a pan from the clean follower (b1c) to the Drive stage (fed inverted, so at the
 *   clean path's polarity); the pan is {dw:.6f} of the way to the Drive stage
 RRF1 b1c rf1 1Meg
@@ -187,7 +203,7 @@ RS1 s1 m1 3.3k
 RS1B m1 0 1.5k
 CS1 m1 0 {"22.68u" if kn.get("shift", 0) > 0.5 else "0.68u"}
 * drain -> rail-to-rail follower -> 6.8k (68k/10) -> 470 -> A -> Mark III stack (every R /10, every C x10)
-BBUF1 b1 0 V={srail('V(d1)', 0.02, 17.98, 0.25)}
+{opamp('BUF1', 'd1', 'V(b1)', 'b1', OPA['gbw'], OPA['sr'], 0.02, 17.98, 0.25, srail('V(d1)', 0.02, 17.98, 0.25), kn)}
 {clip_stage(jub, kn) if con else "VB1C b1c b1 0"}
 {drive_stage(dv, kn) if don else "RTH1 b1c d1b 6.8k"}
 R47 d1b a 470
@@ -217,7 +233,7 @@ R3B g3 0 6.8k
 RD3 dd d3 47k
 RS3 s3 0 2.2k
 CS3 s3 0 22u
-BBUF3 b3 0 V={srail('V(d3)', 0.02, 17.98, 0.25)}
+{opamp('BUF3', 'd3', 'V(b3)', 'b3', OPA['gbw'], OPA['sr'], 0.02, 17.98, 0.25, srail('V(d3)', 0.02, 17.98, 0.25), kn)}
 {presence_shelf(pres)}
 RTH3 b3s d3b 4.7k
 C4 d3b a4 1u
