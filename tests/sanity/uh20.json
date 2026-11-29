@@ -444,7 +444,11 @@
     "name": "clean (the defaults)",
     "knobs": {}
    }
-  ]
+  ],
+  "preamp_knobs": {
+   "master": 1
+  },
+  "_preamp_knobs_note": "2026-11-29 (QA owner): Clip 0's pdl for the clean weight is read with these laid over each context, to keep the power section linear (Master 1); builders: confirm the setting keeps your power section linear, or name a better one"
  },
  "quarter_knobs": [
   "volume",
@@ -515,5 +519,11 @@
   "presence"
  ],
  "_loop_knobs_note": "feedback-type knobs: their extremes (combined, and at the hot corners) join the convergence check and the reference set (coverage_settings); 2026-11-28, QA owner",
+ "speaker_v_per_fs": 48.0,
+ "_speaker_v_per_fs_note": "2026-11-29 (QA owner): VFS / KREC (UH20Engine.h: 2.4 V at the AMP jack = 0 dBFS, the speaker through the 1/20 divider): agrees with the netlist fit (engine x 47.8) and puts all gain 10 at 25.2 V peak, under its 27 V rails",
+ "speaker_model": {
+  "zout_ohm": 0.1,
+  "_note": "2026-11-29 (UH-20 builder): 0.1 ohm: the 0.1 ohm current-sense resistor in the speaker's return (Sag's sense), the LM3886's own closed-loop output impedance (milliohms) aside; (QA owner) the amp's output impedance into the reference speaker for speaker_dc's excursion rule"
+ },
  "block_arg": true
 }

@@ -121,7 +121,7 @@ CRS dsg 0 {S['c']:.6g}
         t += supply.MODELS + supply.supply(kind, kn.get("sag", 0), kn.get("soft", 0) > 0) + supply.lm3886(1 + 22 / 5.6)
     return t + f"""* feedback: 100k to the pair's second gate, 4.7k down; Presence: 0.1u + 5k pot
 {"RNF out nfb 100k" + chr(10) + "RDEEP nfb lg2 68k" + chr(10) + "CDEEP nfb lg2 10n" + chr(10) + "* TIEF (shift=1): the depth network, 68k || 10n in series with the feedback's 100k" if kn.get("shift", 0) > 0.5 else "RNF out lg2 100k"}
-{"RFB lg2 0 4.7k" if kn.get("fbdc", 1) < 0.5 else "RFB lg2 fbc 4.7k" + chr(10) + "CFB fbc 0 3.3u" + chr(10) + "* (round 7b) the DC block in the feedback's ground leg: unity gain at DC, full feedback from 10.3 Hz up"}
+{"RFB lg2 0 4.7k" if kn.get("fbdc", 1) < 0.5 else "RFB lg2 fbc 4.7k" + chr(10) + "CFB fbc fbt 1.5u" + chr(10) + ("CFBT fbt 0 1.5u" + chr(10) + "RFBT fbt 0 1G" + chr(10) + "* (round 7c) TIEF's second contact (open): 1.5u in series with the DC block, so its deeper lows shelve off below the guitar's range" if kn.get("shift", 0) > 0.5 else "RFBT fbt 0 1") + chr(10) + "* (round 7c) the DC block in the feedback's ground leg: unity gain at DC, a closed-loop subsonic at 22.6 Hz"}
 CPR lg2 pn 0.1u
 RPR pn 0 {presenceR(pres):.9g}
 """

@@ -15,7 +15,7 @@
 #define UH20_DIFF 1   // (round 7b) the LM3886 as a difference amplifier between the pair's drains, DC-coupled (0: drain 2 through 1u / 47k)
 #endif
 #ifndef UH20_FB_DC
-#define UH20_FB_DC 3.3e-6   // (round 7b) the DC block in the global feedback's ground leg (0: none)
+#define UH20_FB_DC 1.5e-6   // (round 7c) the DC block in the global feedback's ground leg, 22.6 Hz: a closed-loop subsonic (0: none)
 #endif
 #ifndef UH20_LM_MACRO
 #define UH20_LM_MACRO 1   // (round 7) the LM3886 as the netlist's op-amp macro (gain-bandwidth, slew, rails); 0 = ideal (its output saturating smoothly)
@@ -242,7 +242,11 @@ public:
 #ifndef UH20_DEEP_C
 #define UH20_DEEP_C 10e-9
 #endif
-    static constexpr double DEEP_R = UH20_DEEP_R, DEEP_C = UH20_DEEP_C;   // TIEF's depth network in the global feedback
+    static constexpr double DEEP_R = UH20_DEEP_R, DEEP_C = UH20_DEEP_C;
+#ifndef UH20_TIEF_C
+#define UH20_TIEF_C 1.5e-6
+#endif
+    static constexpr double TIEF_C = UH20_TIEF_C;   // TIEF's depth network in the global feedback
     double CCOMP = 220e-12;                    // compensation capacitor on the pair's output drain
     // UH20_REFERENCE=1 builds the reference engine (uh20_cli_ref): 8x oversampling and the original general solvers, the engine
     // tests/reference was rendered with. The default build solves the same circuit with the analytic Newtons in JfetKit.h.
@@ -290,7 +294,7 @@ public:
     double dw = 1;        // the Drive blend gang: 0 = Q1's follower, 1 = the Drive stage
     static constexpr double DBLEND = 0.3;
     jk::Network<2> cpl;   // LTP drain 2 -> 1u -> LM3886 + input (47k)
-    jk::Network<4> fb;    // speaker -> 100k -> LTP gate 2 (4.7k; Presence: 0.1u + 5k)
+    jk::Network<5> fb;    // speaker -> 100k -> LTP gate 2 (4.7k; Presence: 0.1u + 5k)
     Biquad chp, cp1, cp2, clp1, clp2;
     double a1 = 0, a2 = 0, csc = 4.12 / 14.12, gout = 1;
     bool con = false, don = false, built = false; int xf = 0, XF = 32768;   // Drive switch fade: ~85 ms
@@ -664,7 +668,9 @@ public:
         // TIEF's second pole (v0.5 round 4): DEEP_R || DEEP_C in series with the feedback's 100k, so the power section gets less
         // feedback, and so more gain and looser lows, below about 1 / (2 pi DEEP_R DEEP_C) (a depth network, as in a Mark-style
         // power section); out, the switch shorts it (1 ohm) and the capacitor rests discharged
-        { auto& n = fb; n.clear(); n.rs = 100e3; n.inj = 1; n.R(0, 1, std::exp(std::log(1.0) * (1 - shiftPos) + std::log(DEEP_R) * shiftPos)); n.C(0, 1, DEEP_C); if (UH20_FB_DC > 0) { n.R(1, 3, 4700); n.C(3, -1, UH20_FB_DC); } else n.R(1, -1, 4700); n.C(1, 2, 0.1e-6); n.R(2, -1, presenceR(p.presence)); n.out = 1; n.build(fsP); }
+        { auto& n = fb; n.clear(); n.rs = 100e3; n.inj = 1; n.R(0, 1, std::exp(std::log(1.0) * (1 - shiftPos) + std::log(DEEP_R) * shiftPos)); n.C(0, 1, DEEP_C); if (UH20_FB_DC > 0) {   // 4.7k -> the DC block -> (round 7c) TIEF's second contact: shorted out, open in it puts TIEF_C in series
+              n.R(1, 3, 4700); n.C(3, 4, UH20_FB_DC); n.R(4, -1, std::exp(std::log(1.0) * (1 - shiftPos) + std::log(1e9) * shiftPos)); n.C(4, -1, TIEF_C);
+          } else n.R(1, -1, 4700); n.C(1, 2, 0.1e-6); n.R(2, -1, presenceR(p.presence)); n.out = 1; n.build(fsP); }
         rsup = 0.3; grsup = 1 / rsup; kres = 1 / (CRES * fsP); ksense = 1 / (SAG_TS * fsP);
         krt = 1 / (sp.Rr * sp.C * fsP); kat = krt + 1 / (sp.Ra * sp.C * fsP);
         rsin = std::sin(2 * kPi * 60.0 / fsP); rcos = std::cos(2 * kPi * 60.0 / fsP);

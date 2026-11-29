@@ -18,6 +18,7 @@ import os, re, sys, subprocess, tempfile, importlib.util
 import numpy as np
 
 INVOLTS = 1.6
+_DRY = [False]
 
 def _load(path, name):
     spec = importlib.util.spec_from_file_location(name, path); m = importlib.util.module_from_spec(spec)
@@ -82,7 +83,11 @@ def _resample(t, y, fs, n):
     from scipy.signal import resample
     tt = np.arange(n * UP) / (UP * fs); u = np.interp(tt, t, y); return resample(u, n)
 
-def _ngspice(net, d, timeout):
+class _Dry(Exception):
+    def __init__(self, net): self.net = net
+
+def _ngspice(net, d, timeout, dry=False):
+    if _DRY[0]: raise _Dry(net)
     f = os.path.join(d, "c.cir"); open(f, "w").write(net)
     r = subprocess.run(["ngspice", "-b", f], capture_output=True, text=True, timeout=timeout, cwd=d)
     if not any(n.endswith(".txt") and n not in ("in.pwl",) for n in os.listdir(d)):
@@ -123,7 +128,8 @@ def render(kind, repo, knobs, x, fs, dt_us=1.3, timeout=6 * 3600):
                                 "RCLS clo clk 4.7k", "DCLU clk 0 LEDU", "DCLD 0 clk LEDD", f"BCLM x 0 V={sclamp(f'{m:.9g}*V(clk)')}"])
         else: clipin = "EBX x 0 fb 0 1"
         mas = c(vr.taperMaster(master / 10), 0.001, 1); rcut = 101e3 * np.exp(-np.log(101.0) * vr.law11(vr.CUTLAW, cut / 10))
-        gl = c(glass / 10, 0, 1); tau = ((1 + 3.21) ** gl - 1) / 3.21; rglass = c((1470 + 100) / max(tau, 1e-6) - 100, 1470, 101470) if gl > 0.01 else 1e12
+        gl = c(glass / 10, 0, 1); tau = ((1 + 5.35) ** gl - 1) / 5.35   # (2026-11-29) Rindu's Glass law, as Rindu.h glassR now; Glass 10 unchanged
+        rglass = c((1470 + 100) / max(tau, 1e-6) - 100, 1470, 101470) if gl > 0.01 else 1e12
         gsag = 1 - (1 - c(sag / 10, 0, 1)) ** 2 if sag >= 0.05 else 0
         nU, nD = 0.12 / 0.025852, 0.13 / 0.025852; isU, isD = 1e-3 / np.exp(2.15 / 0.12), 1e-3 / np.exp(2.75 / 0.13)
         spkn = (70 + 8.0) / 8.0 / 70 * vr.KLM
@@ -141,3 +147,47 @@ def render(kind, repo, knobs, x, fs, dt_us=1.3, timeout=6 * 3600):
     else:
         raise ValueError(f"unknown spice_null kind {kind!r}")
     return _resample(ts, ys, fs, n)
+
+
+def netlist(kind, repo, knobs, x, fs, dt_us=1.3):
+    """the netlist render() would run, without running ngspice (the self-test's dry run)"""
+    _DRY[0] = True
+    try:
+        render(kind, repo, knobs, x, fs, dt_us)
+    except _Dry as e:
+        return e.net
+    finally:
+        _DRY[0] = False
+    raise RuntimeError("render() returned without building a netlist")
+
+REPOS = {"hanwell": ("~/hanwell", "."), "uh20": ("~/unterholz-uh20", "."), "rindu": ("~/rindu-v22", ".")}
+MARK = {"hanwell": "hardware/netlist.py", "uh20": "hardware/spice/rhythm.py", "rindu": "hardware/spice/rindu.cir.tmpl"}
+
+def selftest(verbose=True, knobs=None):
+    """each adapter on one setting (its defaults, 20 ms of a 220 Hz tone) without ngspice: the netlist must build, hold the
+    analysis, the input source and the probe, and keep no unfilled template slot (__X__) or unformatted {name}. Catches a
+    syntax or name slip in an adapter, or a generator change it no longer fits, at landing. A kind whose repo is not on this
+    machine (CI holds one repo) is skipped and said so. Returns the number of failures."""
+    import re as _re
+    fails = 0; fs = 48000; x = 0.1 * np.sin(2 * np.pi * 220 * np.arange(int(0.02 * fs)) / fs)
+    for kind, cands in REPOS.items():
+        repo = next((os.path.expanduser(p) for p in cands if os.path.exists(os.path.join(os.path.expanduser(p), MARK[kind]))), None)
+        if not repo:
+            if verbose: print(f"  SKIP  spice_null adapter {kind}: no repo here ({', '.join(cands)})")
+            continue
+        try:
+            net = netlist(kind, repo, dict(knobs or {}), x, fs)
+            probs = [p for p, ok in ((".tran", ".tran" in net.lower()), ("input", "pwl" in net.lower() or "filesource" in net.lower()),
+                                      ("wrdata", "wrdata" in net.lower())) if not ok]
+            left = _re.findall(r"__[A-Z0-9]+__|\{[a-z_]+\}", net)
+            ok = not probs and not left; detail = f"{len(net.splitlines())} lines" + (f"; missing {', '.join(probs)}" if probs else "") + (f"; unfilled {sorted(set(left))[:5]}" if left else "")
+        except Exception as e:
+            ok = False; detail = f"{type(e).__name__}: {e}"[:300]
+        fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  spice_null adapter {kind} ({repo}): {detail}")
+    return fails
+
+if __name__ == "__main__":
+    if "--selftest" in sys.argv:
+        f = selftest(); print(f"spice_null selftest: {f} failed"); sys.exit(f)
+    print(__doc__)

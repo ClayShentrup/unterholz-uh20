@@ -68,7 +68,7 @@ still 30 mV off after 12 s). So the coupling moved out of the loop:
 - ref is drain 1 through 1M / 1 uF (0.16 Hz); drain 2 and ref are each buffered by an OPA2197 follower on the 18 V supply (drain 2
   stays within 2.9-15 V, nowhere near their rails, so the engine treats them as ideal);
 - in band that is drain 2 alone, as before (round 6's 1u / 47k stays on drain 2 as its load); at DC it is the pair's differential output;
-- the feedback's 4.7k returns through 3.3 uF: unity gain at DC, full feedback from 10.3 Hz up (the LM3886 datasheet's own kind of
+- the feedback's 4.7k returns through 3.3 uF (round 7c: 1.5 uF, below): unity gain at DC, full feedback from 10.3 Hz up (the LM3886 datasheet's own kind of
   corner). At the speaker it is -0.02 dB at 82 Hz and -0.2 dB at 41 Hz, and it doubles as a subsonic filter (closed loop -6 dB at
   10 Hz, -15 dB at 2 Hz).
 
@@ -78,10 +78,34 @@ LF peaking, and a step settles with no zero crossing at unity DC gain (the same 
 transients after hard playing: 47 uF (0.72 Hz) left +1.3 V for over a second. Engine against the new netlist: clean -51.4 dB at the
 speaker, Drive 5 -49.6, Sag 10 -52.9, Volume 10 / Master 10 at 1 kHz -64.5 (it was -44.3).
 
-After hard playing a short LF transient is left: the asymmetric clipping of Q3's follower at Master 10 (it rests at 11.9 V on the
-18 V rail) is stored as its mean on the coupling capacitors ahead of the pair and released as an LF step when the playing stops, with
-the amp linear again (ngspice, a 0.3 V burst at Volume 8 / Master 10: -1.9 V in the first 0.1 s, then +0.42 V, under 20 mV from 0.4 s).
-It is the circuit's own behaviour (round 6 had -4.8 V and +0.84 V); a real asymmetric-clipping amp does the same.
+### Round 7c: the speaker's cone after hard playing; a closed-loop subsonic, and TIEF shelved off below the guitar
+After hard playing at Volume 10 / Master 10 an LF step is left when the playing stops: the preamp's asymmetric clipping (Q3's follower
+rests at 11.9 V on the 18 V rail) and the pair's gate-1 conduction both store a mean on the coupling capacitors while playing, released
+when the amp is linear again. It is the circuit's own behaviour (the engine matches the netlist; round 6 had it too), but on the
+reference 12-inch driver (the suite's speaker_dc: Eminence V128, open back, 0.1 ohm, the speaker's current-sense resistor) it moved the cone
+past half its Xmax, further than the playing itself did. Tried and measured (cone after the playing, Volume 10 / Master 10, the bright
+corner, all gain 10):
+- a Sallen-Key subsonic ahead of the power section (2nd order at 18 Hz, 4th order at 30 Hz) and a 330k stopper on the pair's gate 1:
+  the cone passes, but any filter with LF phase shift ahead of the clipping power section changes the clipped bass (the puzzle remains:
+  +2.8 dB at 79 Hz, null -14.6 dB against v0.4.1; at a -20 dB input it changed nothing), and the stopper with gate 1's 14 pF cost
+  -0.43 dB at 16 kHz. Rejected.
+- the feedback's DC block made a closed-loop subsonic: the release step comes when the amp is linear again, which is when the loop's LF
+  response rules; while the pair clips the loop is open, so the clipped sound moves far less. 3.3 uF (10.3 Hz): 1.14 / 1.11 / 1.44 mm;
+  1.5 uF (22.6 Hz): 0.52 / 0.60 / 0.56 mm (the playing: 0.89 / 1.25 / 0.84 mm); 1 uF (34 Hz): passes, but rings at one random setting and
+  costs 41 Hz. **1.5 uF** (the coordinator's ruling): at the speaker -0.06 dB at 41 Hz against 3.3 uF, nothing above 60 Hz.
+- TIEF (the depth network) took feedback off at low frequencies, so with it on the release edge reached the cone (two of 60 random
+  settings). Its second contact now puts 1.5 uF in series with the DC block when it is in: TIEF's lift stays where it is heard (clean:
+  +4.0 to +4.3 dB at 60-120 Hz, +3.2 at 160 Hz) and shelves off below the guitar (+3.8 at 30 Hz, where the subsonic takes over).
+  At gain TIEF moves the fundamental only 0.1-0.2 dB at 80-120 Hz (a sine at Volume 8 / Master 9), as before: the feedback it acts on fades when the
+  power section clips.
+
+speaker_dc (full tier, 60 random settings and every corner): 0 FAIL. ngspice: one loop-gain crossover at 501 Hz (147 degrees), with TIEF
+at 251 Hz (159 degrees); no LF peaking; a monotone step. Engine against the netlist: clean -51.4 dB, Drive 5 -49.6, TIEF -51.0, TIEF with
+Drive 8 and Sag 10 -60.1, Volume 10 / Master 10 at 1 kHz -64.5.
+
+The puzzle remains against v0.4.1 now carries a circuit-change budget (tools/puzzle_check.py): null -38.0 dB (limit -36), bands 50 Hz-6.3 kHz
+within 0.49 dB (limit 0.6): +0.14 dB at 62 Hz, +0.39 at 79, +0.40 at 100, +0.49 at 125, +0.34 at 160, +0.33 at 200, +0.09 at 250, within
+0.1 dB from 315 Hz to 5 kHz, -0.14 at 6.3 kHz; loudness +0.03 dB.
 
 ## v0.5, round 6: the smooth-cutoff J201, gate currents, verified simplifications (2026-11-29)
 
