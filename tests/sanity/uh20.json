@@ -805,5 +805,20 @@
   "seconds": 42,
   "reference": "TONEX renders of the puzzle lead cut (jfet-pre/targets/n_*.wav): john -49.0, full20s -46.9, fresh_crunch -42.3, slo_punch54 -16.1 dB re playing; 3 dB under the captures at matched saturation (P1 THD at -24 dBFS, interpolated between fresh_crunch -34.8 and slo_punch54 -9.2), never stricter than the fixed -30 (Hanwell's convention: the quieter captures keep the fixed rule)"
  },
- "_noise_line_note": "2026-11-29 (builder): the UH-20 line from its captures (coordinator's request). Saturation match on the Drive grid at the pristine base (Volume 5, Master 7.5): THD at -24 dBFS D5 -34.4 (= fresh_crunch -34.8 at D4.8), D7 -32.0, D8 -27.0, D9 -24.4, D10 -19.6; line = -30 + (-19.1 + 30) (THD + 34.8) / 25.6 at each point; flat past the ends (slo_punch54's saturation lies beyond Drive 10)"
+ "_noise_line_note": "2026-11-29 (builder): the UH-20 line from its captures (coordinator's request). Saturation match on the Drive grid at the pristine base (Volume 5, Master 7.5): THD at -24 dBFS D5 -34.4 (= fresh_crunch -34.8 at D4.8), D7 -32.0, D8 -27.0, D9 -24.4, D10 -19.6; line = -30 + (-19.1 + 30) (THD + 34.8) / 25.6 at each point; flat past the ends (slo_punch54's saturation lies beyond Drive 10)",
+ "onset_duck": {
+  "grid": {
+   "drive": [
+    0,
+    5,
+    10
+   ],
+   "master": [
+    3,
+    6.5,
+    10
+   ]
+  },
+  "_note": "2026-11-29 (QA owner, coordinator's request): the amp's level-dependent stages, every combination on top of the base (quick: each knob's ends), plus the hot corners"
+ }
 }

@@ -302,11 +302,11 @@ public:
     static constexpr double BT_CA = 15e-9, BT_CB = 205e-9, BT_RMIN = 40, BT_RMAX = 1e6;   // the crunch's bass trim (see rN1)
     static double bassTrimR(double volume) { const double t = clampd((volume - 5) / 3, 0, 1); return BT_RMIN + BT_RMAX * t * t * t; }   // cubic over Volume 5..8: the shelf (set mostly by 3k-300k) grows evenly
 #if UH20_TUNE
-    static inline double DOP_LEAD = std::getenv("DOPX") ? std::atof(std::getenv("DOPX")) : -5.9, DOP_BASE = std::getenv("DOPB") ? std::atof(std::getenv("DOPB")) : 2.0, DOP_LO = std::getenv("DOPLO") ? std::atof(std::getenv("DOPLO")) : 4.0, DOP_HI = std::getenv("DOPHI") ? std::atof(std::getenv("DOPHI")) : 12.0;
+    static inline double DOP_LEAD = std::getenv("DOPX") ? std::atof(std::getenv("DOPX")) : -3.4, DOP_BASE = std::getenv("DOPB") ? std::atof(std::getenv("DOPB")) : 1.25, DOP_LO = std::getenv("DOPLO") ? std::atof(std::getenv("DOPLO")) : 6.0, DOP_HI = std::getenv("DOPHI") ? std::atof(std::getenv("DOPHI")) : 10.0;
     static inline double PAD_LEAD = std::getenv("PADX") ? std::atof(std::getenv("PADX")) : 0.0;
     static constexpr double PAD_EASE = 0.5;
 #else
-    static constexpr double DOP_LEAD = -5.9, DOP_BASE = 2.0, DOP_LO = 4.0, DOP_HI = 12.0;   // the pad's smoothstep spans 4..12 (reaching -5 dB at 10), so it never cancels the Drive pot's own small-signal gain (the knee rule)
+    static constexpr double DOP_LEAD = -3.4, DOP_BASE = 1.25, DOP_LO = 6.0, DOP_HI = 10.0;   // (round 9c) -3.4 dB by Drive 10, quadratic from 6
     static constexpr double PAD_LEAD = 0.0, PAD_EASE = 0.5;
 #endif
 #if UH20_TUNE
@@ -363,9 +363,11 @@ public:
     static constexpr double PW_STOP = 0.0, PW_FBR = 100e3, PW_RT = 30e3;
 #endif
 #if UH20_TUNE
-    static inline double LIM_LO_DB = std::getenv("LLO") ? std::atof(std::getenv("LLO")) : 0.0, LIM_DA = std::getenv("LDA") ? std::atof(std::getenv("LDA")) : 2.0, LIM_DB = std::getenv("LDB") ? std::atof(std::getenv("LDB")) : 5.5;
+    static inline double LIM_HI_DB = std::getenv("LHI") ? std::atof(std::getenv("LHI")) : 0.0, LIM_HA = std::getenv("LHA") ? std::atof(std::getenv("LHA")) : 4.0, LIM_HB = std::getenv("LHB") ? std::atof(std::getenv("LHB")) : 12.0;
+    static inline double LIM_LO_DB = std::getenv("LLO") ? std::atof(std::getenv("LLO")) : 11.0, LIM_DA = std::getenv("LDA") ? std::atof(std::getenv("LDA")) : 0.0, LIM_DB = std::getenv("LDB") ? std::atof(std::getenv("LDB")) : 6.0;
 #else
-    static constexpr double LIM_LO_DB = 0.0, LIM_DA = 2.0, LIM_DB = 5.5;
+    static constexpr double LIM_HI_DB = 0.0, LIM_HA = 4.0, LIM_HB = 12.0;
+    static constexpr double LIM_LO_DB = 11.0, LIM_DA = 0.0, LIM_DB = 6.0;   // (round 9c) the threshold 11 dB higher at the switch, easing to the gang's law by Drive 6: the limiter rides the lead, not the blend
 #endif
 #if UH20_TUNE
     static inline bool LIM_SHARED = std::getenv("LSH") != nullptr, LIM_AVG = !std::getenv("LPEAK");
@@ -853,7 +855,7 @@ public:
         const bool donNew = p.drive >= 0.05;
         // the blend gang (linear pot, a pan); switched out, it keeps its last setting while the stage fades away
         if (donNew || first) dw = clampd(p.drive / 10 / DBLEND, 0, 1);
-        if (donNew || first) { const double t = clampd((p.drive - DOP_LO) / (DOP_HI - DOP_LO), 0, 1); dop = std::pow(10.0, (DOP_BASE + DOP_LEAD * t * t * (3 - 2 * t)) / 20); }
+        if (donNew || first) { const double t = clampd((p.drive - DOP_LO) / (DOP_HI - DOP_LO), 0, 1); dop = std::pow(10.0, (DOP_BASE + DOP_LEAD * t * t) / 20); }   // (round 9c) quadratic from DOP_LO: its slope stays under the Drive pot's own small-signal gain (the knee rule)
 
         qd.Vdd = VPRE; qd.Rd = dp.Rd; qd.src.clear(); qd.src.R(0, -1, dp.Rs); if (dp.Cs > 0) qd.src.C(0, -1, dp.Cs); qd.build(fs);
         { auto& n = dL; n.clear(); n.rs = 1; n.C(0, -1, dp.Cd); n.out = 0; n.build(fs); }   // Vdd is AC ground: the cap sits across Rd
@@ -864,7 +866,8 @@ public:
             { const double rbt = lp.RbotT > 0 ? lp.RbotT : dp.Rbot; lVth = lp.Thr * (dp.Rtop + 100e3 + rbt) / (100e3 * dv + rbt);   // the threshold amp's gain: the third gang
               // (round 9) and an MCU digital pot in its feedback: the threshold raised LIM_LO_DB below ANTRIEB LIM_DA, easing out by LIM_DB, so
               // the limiter only rides the lead: over the blend (0..6) the Drive path's hard picks are not squashed against the clean path's
-              const double t = clampd((p.drive - LIM_DA) / (LIM_DB - LIM_DA), 0, 1); lVth *= std::pow(10.0, LIM_LO_DB * (1 - t * t * (3 - 2 * t)) / 20); }
+              const double t = clampd((p.drive - LIM_DA) / (LIM_DB - LIM_DA), 0, 1); lVth *= std::pow(10.0, LIM_LO_DB * (1 - t * t * (3 - 2 * t)) / 20);
+              const double u = clampd((p.drive - LIM_HA) / (LIM_HB - LIM_HA), 0, 1); lVth *= std::pow(10.0, LIM_HI_DB * u * u * (3 - 2 * u) / 20); }
         }
         { auto& n = lN; n.clear(); n.rs = 1; n.inj = 2; n.C(0, 1, lp.Cin); n.R(1, 2, lp.Ra); n.R(2, -1, lp.Rb); n.out = 2; n.build(fs); }
         lgs.prepare(jk::J201::Cgs0, fs); lgd.prepare(jk::J201::Cgd0, fs); lT = 1 / fs;

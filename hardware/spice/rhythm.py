@@ -129,10 +129,10 @@ RPR pn 0 {presenceR(pres):.9g}
 DRIVE = dict(dcc=3.3e-9, drtop=165e3, drbot=82e3, drstop=47e3, drs=6.2e3, dcs=0.0, dcd=1e-9)   # (round 9) degenerated (no bypass), 165k / 82k, 3.3n
 # (round 9) the Drive limiter (the engine's LimParts): a J201 VCR shunt in Ra / Rb, the half-drain feedback 1M / 1M, makeup x G, peak
 # detector (round 9b: the rectifier averaged by Ratt into Ca, 20 ms), control Vc = K (env - Vth) - Voff in [VcMin, 0]
-LIM = dict(cin=3.3e-9, ra=390e3, rb=10e3, g=69.0, rg=1e6, ratt=20e3, rrel=100e3, ca=1e-6, rsm=100.0, csm=1e-6, k=4.0, voff=1.6, thr=0.95, vcmin=-6.0, vcmax=0.0, rgain=1e3, cgain=47e-6, rbott=330e3)
+LIM = dict(cin=3.3e-9, ra=390e3, rb=10e3, g=69.0, rg=1e6, ratt=20e3, rrel=100e3, ca=1e-6, rsm=100.0, csm=1e-6, k=4.0, voff=1.6, thr=0.95, vcmin=-6.0, vcmax=0.0, rgain=1e3, cgain=47e-6, rbott=330e3, lo_db=11.0)
 # (round 9) the crunch's bass trim at Q2's coupling (the engine's BT_*): 15n || (205n + a 100k digital pot from LAUT's gang)
 # (round 9) the Drive branch in the blend summer: +2 dB (an op-amp summer), and the MCU's digital pot from ANTRIEB easing in -5 dB over 6..10
-DOP = dict(base=2.0, lead=-5.9, lo=4.0, hi=12.0)   # the smoothstep spans 4..12: -5 dB at Drive 10
+DOP = dict(base=1.25, lead=-3.4, lo=6.0, hi=10.0)   # (round 9c) +1.25 dB, and -3.4 dB quadratic from Drive 6 to 10
 BT = dict(ca=15e-9, cb=205e-9, rmin=40.0, rmax=1e6)   # a 1M digital pot (X9C105-type)
 def bass_trim_r(volume):
     t = min(max((volume - 5) / 3, 0.0), 1.0); return BT["rmin"] + BT["rmax"] * t * t * t
@@ -195,8 +195,9 @@ def drive_stage(dv, kn):
     d = {k: kn.get(k, v) for k, v in DRIVE.items()}; J, JM, LIB = jm(kn)
     dw = min(max(kn.get("drive", 0) / 10 / 0.6, 0), 1)   # the blend gang: a linear pot used as a pan over the first 60% (round 9; 30% before)
     L = {k: kn.get("lim_" + k, v) for k, v in LIM.items()}
-    tq = min(max((kn.get("drive", 0) - DOP["lo"]) / (DOP["hi"] - DOP["lo"]), 0.0), 1.0); dop = 10 ** ((DOP["base"] + DOP["lead"] * tq * tq * (3 - 2 * tq)) / 20)
+    tq = min(max((kn.get("drive", 0) - DOP["lo"]) / (DOP["hi"] - DOP["lo"]), 0.0), 1.0); dop = 10 ** ((DOP["base"] + DOP["lead"] * tq * tq) / 20)
     vth = L["thr"] * (d["drtop"] + 100e3 + L["rbott"]) / (100e3 * dv + L["rbott"])
+    tl = min(max(kn.get("drive", 0) / 6.0, 0.0), 1.0); vth *= 10 ** (L["lo_db"] * (1 - tl * tl * (3 - 2 * tl)) / 20)   # (round 9c) the MCU's raise at low Drive
     return f"""* DRIVE: Q1 follower -> 1k -> {d['dcc']:.3g} -> {d['drtop']:.3g} -> 100k log pot ({d['drbot']:.3g} below) -> {d['drstop']:.3g} gate stopper
 *   -> cascaded J201 (68k || {d['dcd']:.3g}, {d['drs']:.3g} || {d['dcs']:.3g}) -> its follower
 * the limiter's reference: the 18 V supply's mid-rail (a divider and a buffer)
