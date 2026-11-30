@@ -29,7 +29,7 @@ export const amp = {
       help: 'ANTRIEB (drive): one more J201 gain stage ahead of the tone stack. 0 = switched out (the clean amp); over the first 3 it blends in, then more gain, from crunch to a saturated, singing lead at 8-10.' },
     { key: 'treble', cli: 'treble', label: 'HÖHEN', sub: 'treble', min: 0, max: 10, step: 0.1, def: 5.1, fmt: one,
       help: 'HÖHEN (treble): top end. The tone stack comes before the last gain stages, so more treble also drives them harder.' },
-    { key: 'middle', cli: 'middle', label: 'MITTEN', sub: 'middle', min: 0, max: 10, step: 0.1, def: 8.6, fmt: one,
+    { key: 'middle', cli: 'middle', label: 'MITTEN', sub: 'middle', min: 0, max: 10, step: 0.1, def: 8.2, fmt: one,
       help: 'MITTEN (middle): midrange body. Low = the scooped Mark-style stack; high = fuller, and more mids pushed into the gain stages.' },
     { key: 'bass', cli: 'bass', label: 'TIEFEN', sub: 'bass', min: 0, max: 10, step: 0.1, def: 5.1, fmt: one,
       help: 'TIEFEN (bass): low end, across the whole travel. With high LAUT or ANTRIEB keep it in the lower half, or the low end gets loose.' },

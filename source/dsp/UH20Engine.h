@@ -125,11 +125,11 @@ inline double trebleLaw(double x) {
 #endif
 }
 // MIDDLE (v0.5 round 5): the stock 2.5k mid pot (scaled) on an audio taper, (9^x - 1) / 8 (a little more of its 14.3 dB, ngspice, in the top half than
-// equal steps, which the clipping stages after the stack even out at lead). v0.4.1's Middle 7 is Middle 8.16 here (round 10b's (4^x - 1) / 3; 8.59 on round 5's (9^x - 1) / 8).
+// equal steps, which the clipping stages after the stack even out at lead). v0.4.1's Middle 7 is Middle 8.23 here ((4.5^x - 1) / 3.5; 8.16 on round 10b's (4^x - 1) / 3, 8.59 on round 5's (9^x - 1) / 8).
 #if UH20_TUNE
-inline const double MID_B = std::getenv("MIDB") ? std::atof(std::getenv("MIDB")) : 4.0;
+inline const double MID_B = std::getenv("MIDB") ? std::atof(std::getenv("MIDB")) : 4.5;
 #else
-constexpr double MID_B = 4.0;   // (round 10b) (4^x - 1) / 3: each unit moves the mids about as many dB (the 9^x taper put most of them in the top third: at the lead THD jumped 2.4 dB from 8 to 9)
+constexpr double MID_B = 4.5;   // (v0.5 final) (4.5^x - 1) / 3.5. Round 10b's (4^x - 1) / 3 left the top quarter dead at clean Master 3 (shape 0.99 dB) and lead Master 9.5 (THD 1.97 dB); 4.5 gives 1.03 / 2.07, and the lead's THD 8 -> 9 stays 1.97 dB (cliff limit 2.0; 4.75 crosses it; the 9^x taper of round 5 jumped 2.4 dB there)
 #endif
 inline double middleLaw(double x) {
 #if UH20_STOCK_TAPERS
@@ -141,7 +141,7 @@ inline double middleLaw(double x) {
 inline double clampd(double x, double lo, double hi) { return x < lo ? lo : (x > hi ? hi : x); }
 
 struct Params {
-    double volume = 5, treble = 5.1139, middle = 8.1613, bass = 5.1160, presence = 5, clip = 0, sag = 0, master = 7.841;   // the reference clean tone (v0.4.1's 5 / 3 / 7 / 5 / 6 / 6.5)
+    double volume = 5, treble = 5.1139, middle = 8.2334, bass = 5.1160, presence = 5, clip = 0, sag = 0, master = 7.841;   // the reference clean tone (v0.4.1's 5 / 3 / 7 / 5 / 6 / 6.5)
     bool bright = false, shift = false;
     int output = 0;          // 0 = REC (analog cab sim), 1 = AMP (no cab)
     double inputVolts = 1.6; // volts at 0 dBFS
@@ -617,8 +617,14 @@ public:
     double ledV = 0;   // the drive stage's output, the LEDs' open-circuit drive (tests read its peaks)
     Biquad cdrv, cmk, ccin, cref, psh, rsh; bool pshelf = false;   // cref: (round 9) the return's reference, complementary to ccin
     // LEDs: a red LED one way, two in series the other (1.8 V at 10 mA each)
-    static constexpr double NVT1 = 2.0 * jk::VT, NVT2 = 4.0 * jk::VT;
-    const double ISLED = 0.01 / std::exp(1.8 / NVT1), ISLED2 = 0.01 / std::exp(3.6 / NVT2);
+    static constexpr double NVT2 = 4.0 * jk::VT;
+#if UH20_TUNE
+    static inline const double DN_V = std::getenv("DNV") ? std::atof(std::getenv("DNV")) : 1.8, DN_N = std::getenv("DNN") ? std::atof(std::getenv("DNN")) : 2.0;
+    static inline const double NVT1 = DN_N * jk::VT;
+#else
+    static constexpr double DN_V = 1.8, NVT1 = 2.0 * jk::VT;
+#endif
+    const double ISLED = 0.01 / std::exp(DN_V / NVT1), ISLED2 = 0.01 / std::exp(3.6 / NVT2);
     // supply: 22 V AC secondary (31 V peak), bridge, 4700 uF per rail, LM3886 quiescent 50 mA
     static constexpr double VPK = 31.1 - 0.9, IQ = 0.05, DROP = 3.0;
     double CRES = 4700e-6;

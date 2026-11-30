@@ -23,7 +23,7 @@
  "base": {
   "volume": 5,
   "treble": 5.1139,
-  "middle": 8.1613,
+  "middle": 8.2334,
   "bass": 5.116,
   "presence": 5,
   "master": 7.841,
@@ -260,7 +260,7 @@
  "default_knobs": {
   "volume": 5,
   "treble": 5.1139,
-  "middle": 8.1613,
+  "middle": 8.2334,
   "bass": 5.116,
   "presence": 5,
   "master": 7.841,

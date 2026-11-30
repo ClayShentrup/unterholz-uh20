@@ -16,7 +16,7 @@ def masterLaw(x):   # (round 9c) the engine's masterLaw: the level law to 7.5, t
     a = min(u - 7.5, 1.0); db = -10 + 4 * a - 1.5 * (a ** 3 - a ** 4 / 2) + (2.5 * (u - 8.5) if u > 8.5 else 0.0)
     return 10 ** (db / 20)
 def bassLaw(x): return 0.6 * (28.0 ** x - 1) / 27   # a 15k audio pot, as a fraction of the stack's 25k (v0.5 round 5)
-def middleLaw(x): return (4.0 ** x - 1) / 3.0   # the stock 2.5k mid pot on a taper of even dB steps (round 10b; (9^x - 1) / 8 from round 5)
+def middleLaw(x): return (4.5 ** x - 1) / 3.5   # the stock 2.5k mid pot on an audio taper (v0.5 final; (4^x - 1) / 3 in round 10b, (9^x - 1) / 8 from round 5)
 def presenceR(p10):
     """Presence gang A (v0.5): 47 ohm + 2k ((10 - q) / 5)^0.6 from 5 up, 2.047k to 10.047k below (as the engine's presenceR)"""
     q = min(max(10 * p10, 0), 10); return 47 + 2000 * ((10 - q) / 5) ** 0.6 if q >= 5 else 2047 + 8000 * (5 - q) / 5
