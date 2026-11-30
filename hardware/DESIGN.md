@@ -75,6 +75,13 @@ under 0.985 and a texture descriptor past its JND, at every distorted context; t
   - After: loudness mean within ±0.28 LU, each DI within 0.5. Halves: R 0.962 / 0.971, 0.944 / 0.982, 0.936 / 0.975.
   - Volume 10 / Master 10's first half moves no single descriptor past its JND although its R is the clearest of the ten. The rule
     there is the suite's default R (descriptors over 0-10; the coordinator's ruling); the other nine pass R+desc too.
+- **Knob moves** (the deep tier's clicks check). A Drive 10 -> 2.3 move at Volume 4 / Master 0 / Clip 10 stepped 21x the playing's
+  largest step. The Drive move's own transient predates this round; there the Clip laws, extrapolated to Master 0, held 16 dB, and the
+  playing was smooth enough to unmask it.
+  - The glide rebuilds the circuit every 8 samples (was 32).
+  - The Clip controller's three gangs and the bias's DAC glide over 10 ms (the DAC through 10k / 1u, in rhythm.py too).
+  - SUMME is held to the calibrated range in the Clip laws (3..9.5 for the bias's, 3 and above for the base hold and makeup).
+  - Result: 1.4x.
 - **Netlist.** rhythm.py has the DAC, the level shifter (10k / 10k, + input at 1.024 V) and both references. compare.py at
   Volume 8 / Master 3 / Clip 10 (VB -1.11 V): the speaker within -51.6 dB of ngspice, the first stage -73.7 dB.
 
