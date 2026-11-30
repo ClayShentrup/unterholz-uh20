@@ -443,6 +443,28 @@
    {
     "name": "clean (the defaults)",
     "knobs": {}
+   },
+   {
+    "name": "lead (Drive 10)",
+    "knobs": {
+     "drive": 10
+    },
+    "gain_knob": "drive"
+   },
+   {
+    "name": "lead hot (Drive 10, Master 9.5)",
+    "knobs": {
+     "drive": 10,
+     "master": 9.5
+    },
+    "gain_knob": "drive"
+   },
+   {
+    "name": "all hot (Volume 10, Master 10)",
+    "knobs": {
+     "volume": 10,
+     "master": 10
+    }
    }
   ],
   "preamp_knobs": {
@@ -486,7 +508,9 @@
   },
   "audibility_steps": 2,
   "pdl_window": "real",
-  "half_rule": "R+desc"
+  "half_rule": "R",
+  "_hot_contexts_note": "2026-11-30 (coordinator): knob audibility applies everywhere, so Clip's halves are also judged at the hottest settings, where the bias fades with the LED drive (touch)",
+  "_half_rule_note": "2026-11-30 (coordinator's ruling): the suite's default R (R by halves, descriptors over 0-10), the rule every amp is held to. The UH-20 also passes the stricter R+desc at 9 of 10 contexts; the exception is Volume 10 / Master 10, whose 0-5 half (R 0.936, the clearest change of all 10) moves no single descriptor past its JND (5-10: spread -1.7 dB), the descriptor blindness Hanwell's evidence showed"
  },
  "quarter_knobs": [
   "volume",
@@ -661,6 +685,98 @@
    "knobs": {
     "volume": 7.5,
     "master": 7.5
+   }
+  },
+  {
+   "name": "clip 7.5, drive 8",
+   "knobs": {
+    "drive": 8,
+    "clip": 7.5
+   }
+  },
+  {
+   "name": "clip 10, drive 8",
+   "knobs": {
+    "drive": 8,
+    "clip": 10
+   }
+  },
+  {
+   "name": "clip 7.5, drive 10",
+   "knobs": {
+    "drive": 10,
+    "clip": 7.5
+   }
+  },
+  {
+   "name": "clip 10, drive 10",
+   "knobs": {
+    "drive": 10,
+    "clip": 10
+   }
+  },
+  {
+   "name": "clip 7.5, drive 10, master 9.5",
+   "knobs": {
+    "drive": 10,
+    "master": 9.5,
+    "clip": 7.5
+   }
+  },
+  {
+   "name": "clip 10, drive 10, master 9.5",
+   "knobs": {
+    "drive": 10,
+    "master": 9.5,
+    "clip": 10
+   }
+  },
+  {
+   "name": "clip 7.5, volume 10, master 10",
+   "knobs": {
+    "volume": 10,
+    "master": 10,
+    "clip": 7.5
+   }
+  },
+  {
+   "name": "clip 10, volume 10, master 10",
+   "knobs": {
+    "volume": 10,
+    "master": 10,
+    "clip": 10
+   }
+  },
+  {
+   "name": "clip 7.5, high Master (volume 6, master 9.5)",
+   "knobs": {
+    "volume": 6,
+    "master": 9.5,
+    "clip": 7.5
+   }
+  },
+  {
+   "name": "clip 10, high Master (volume 6, master 9.5)",
+   "knobs": {
+    "volume": 6,
+    "master": 9.5,
+    "clip": 10
+   }
+  },
+  {
+   "name": "clip 7.5, drive 8, master 9.5",
+   "knobs": {
+    "drive": 8,
+    "master": 9.5,
+    "clip": 7.5
+   }
+  },
+  {
+   "name": "clip 10, drive 8, master 9.5",
+   "knobs": {
+    "drive": 8,
+    "master": 9.5,
+    "clip": 10
    }
   }
  ],
@@ -910,5 +1026,6 @@
    ]
   },
   "_extra_measures_note": "2026-11-29 (coordinator's ruling (a)): ANTRIEB's upper half acts through sustain and compression (the limiter holds the stage's level), which shape / THD / attack / LU cannot see where the power section (Master 9.5) or Q2-Q3 (the crunch) dominate those"
- }
+ },
+ "_touch_contexts_clip_note": "2026-11-30 (coordinator, after Hanwell's release blocker): Clip 7.5 and 10 at the lead and hot contexts, judged by the general touch_db (3 dB clean-up): Clip 10 must not make soft picks as dirty as hard ones where gain is high. Measured at 9d91db6 before the fix: drive 10 / master 9.5 Clip 10 -0.6 dB, volume 10 / master 10 Clip 7.5 +1.0 and Clip 10 -3.5; after (the bias fades with the LED drive over +2..+7 dB, the knee rises below onset 0.55): every row >= 5.4 dB"
 }

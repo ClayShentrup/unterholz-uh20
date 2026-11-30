@@ -158,7 +158,7 @@ def bass_trim_r(volume, drive=0.0):
 SAG = dict(law=0.75, reff=50.0, ra=33e3, rr=100e3, c=1e-6, kl=0.5, kp=22e3 / (2 * 30e3), dmax=17.0)
 # CLIP parts (v0.5, the character Clip), as ClipParts and clipGain in the engine: the MCU's law from its ONSET table
 # (source/dsp/UH20Onset.inc), the two PGA2311 channels as gain blocks (the plug-in, like this netlist, moves the gain continuously)
-CLIP = dict(rs=4.7e3, vsat=13.5, vk=1.45, g0=0.2, gmax=101, cpow=0.35, k_lo=3.9, k_hi=1.0, km_lo=3.0, km_hi=9.5, onset_clean=1.05, onset_hot=0.2, hot_pow=0.3, mkb=0.09, mkh=0.0, mk_on=0.5, gmin=0.035, ease=0.5)   # mkh 0 as the engine since 6bac2b7 (alias_music)
+CLIP = dict(rs=4.7e3, vsat=13.5, vk=1.45, g0=0.2, gmax=101, cpow=0.35, k_lo=3.9, k_hi=1.0, km_lo=3.0, km_hi=9.5, onset_clean=1.05, onset_hot=0.55, hot_pow=1.0, mkb=0.09, mkh=0.0, mk_on=0.5, gmin=0.035, ease=0.5)   # mkh 0 as the engine since 6bac2b7 (alias_music)
 def onset_table():
     import re
     src = open(os.path.join(H, "../../source/dsp/UH20Onset.inc")).read()
@@ -181,19 +181,29 @@ def clip_gain(clip, drive, volume, master):
     t = min(max(clip / c["ease"], 0.0), 1.0); w = t * t * (3 - 2 * t)   # (round 9) eased up from gmin over the first 0.5
     return math.exp(math.log(c["gmin"]) + (math.log(g) - math.log(c["gmin"])) * w)
 # (round 10, the calibrated Clip) the hold and the post-distortion makeup, as the engine's clipTrimDb / clipPostDb
-CLIPCAL = dict(tr_a=-5.23, tr_b=-5.04, tr_m=0.393, tr_h=0.452, tr_pow=1.0, xb_a=-5.64, xb_b=-4.614, xb_m=1.116, xb_d=4.552, xb_p=2.0, pb_k=1.0, pb_0=0.1224, pb_b=0.0926, pb_m=-0.1217, pb_d=1.0309, cbias=-0.8, cb_lo=2.5, cb_p=1.0, cb_m=-0.08, cb_on0=0.95, cb_on1=1.1, px_a=4.057, px_b=6.712, px_m=-0.687, px_d=-0.752, px_pow=1.312, px_q1=-0.323, px_h=-0.625)
+CLIPCAL = dict(tr_a=-5.23, tr_b=-5.04, tr_m=0.393, tr_h=0.452, tr_g=-0.15, tr_pow=1.0, xb_a=-5.64, xb_b=-4.614, xb_m=1.116, xb_d=4.552, xb_p=2.0, pb_k=1.0, pb_0=0.1224, pb_b=0.0926, pb_m=-0.1217, pb_d=1.0309, cbias=-0.8, cb_lo=2.5, cb_p=1.0, cb_m=-0.08, cb_on0=0.95, cb_on1=1.1, cb_ld0=2.0, cb_ld1=7.0, px_a=4.057, px_b=6.712, px_m=-0.687, px_d=-0.752, px_pow=1.312, px_q1=-0.323, px_h=-0.625, px_g=-0.14)
 def clip_trim_db(clip, drive, volume, master):
     if clip < 0.05: return 0.0
     c = CLIPCAL; on = max(onset_at(drive, volume, master), 1e-3); t = min(max(clip / 10, 0.0), 1.0)
-    return min(0.0, c["tr_a"] + c["tr_b"] * math.log(on) + c["tr_m"] * (min(max(master, 0), 10) - 7.84) + c["tr_h"] * max(0.0, min(max(master, 0), 10) - 7.84)) * t ** c["tr_pow"] + bias_hold_db(clip, drive, volume, master)
+    return base_hold_law(drive, volume, master) * t ** c["tr_pow"] + bias_hold_db(clip, drive, volume, master)
+def base_hold_law(drive, volume, master):   # the base hold at Clip 10 (engine baseHoldLaw): TR_H above SUMME 7.84, TR_G past a drive G of 5 dB
+    c = CLIPCAL; on = max(onset_at(drive, volume, master), 1e-3)
+    return (min(0.0, c["tr_a"] + c["tr_b"] * math.log(on) + c["tr_m"] * (min(max(master, 0), 10) - 7.84) + c["tr_h"] * max(0.0, min(max(master, 0), 10) - 7.84))
+            + c["tr_g"] * hot_excess_db(drive, volume, master))
+def hot_excess_db(drive, volume, master):   # how far the drive G at Clip 10 is past 5 dB (the hottest settings)
+    return max(0.0, 20 * math.log10(clip_gain(10, drive, volume, master)) - 5.0)
 def bias_hold_db(clip, drive, volume, master):   # the bias's own hold, in step with the bias's share squared
     c = CLIPCAL
     if clip < 0.05 or c["cbias"] == 0: return 0.0
     on = max(onset_at(drive, volume, master), 1e-3)
     xb = min(0.0, c["xb_a"] + c["xb_b"] * math.log(on) + c["xb_m"] * (min(max(master, 0), 10) - 7.84) + c["xb_d"] * min(max(drive, 0), 10) / 10)
     return xb * bias_fade(drive, volume, master) * bias_frac(clip) ** c["xb_p"]
-def bias_fade(drive, volume, master):   # the bias fades out where the stages after the LEDs barely squash (clean onsets)
-    c = CLIPCAL; x = min(max((onset_at(drive, volume, master) - c["cb_on0"]) / (c["cb_on1"] - c["cb_on0"]), 0.0), 1.0); return 1 - x * x * (3 - 2 * x)
+def base_led_drive_db(drive, volume, master):   # how hard the LEDs are driven at Clip 10 by the base hold alone
+    return 20 * math.log10(clip_gain(10, drive, volume, master)) + base_hold_law(drive, volume, master)
+def bias_fade(drive, volume, master):   # the bias fades out where the stages after the LEDs barely squash (clean onsets), and where the LEDs are driven hard (touch)
+    c = CLIPCAL; x = min(max((onset_at(drive, volume, master) - c["cb_on0"]) / (c["cb_on1"] - c["cb_on0"]), 0.0), 1.0)
+    y = min(max((base_led_drive_db(drive, volume, master) - c["cb_ld0"]) / (c["cb_ld1"] - c["cb_ld0"]), 0.0), 1.0)
+    return (1 - x * x * (3 - 2 * x)) * (1 - y * y * (3 - 2 * y))
 def bias_volts(drive, volume, master):   # the bias at Clip 10, set from SUMME by the controller (CLIPCAL cbias at SUMME 7.84)
     c = CLIPCAL; return c["cbias"] * min(max(1 + c["cb_m"] * (min(max(master, 0), 10) - 7.84), 0.5), 1.5) * bias_fade(drive, volume, master)
 def bias_frac(clip):   # the share of the LEDs' bias (the drive op-amp's reference) at this Clip position
@@ -203,6 +213,7 @@ def clip_post_db(clip, drive, volume, master):
     c = CLIPCAL; on = max(onset_at(drive, volume, master), 1e-3); t = min(max(clip / 10, 0.0), 1.0)
     qp = min(max(c["px_pow"] + c["px_q1"] * math.log(on), 0.3), 4.0)
     return (max(0.0, c["px_a"] + c["px_b"] * math.log(on) + c["px_m"] * (min(max(master, 0), 10) - 7.84) + c["px_h"] * max(0.0, min(max(master, 0), 10) - 7.84) + c["px_d"] * min(max(drive, 0), 10) / 10) * t ** qp
+            + c["px_g"] * hot_excess_db(drive, volume, master) * t ** CLIP["cpow"]
             - c["pb_k"] * bias_hold_db(clip, drive, volume, master)
             + (0.0 if c["cbias"] == 0 else (c["pb_0"] + c["pb_b"] * math.log(on) + c["pb_m"] * (min(max(master, 0), 10) - 7.84) + c["pb_d"] * min(max(drive, 0), 10) / 10) * bias_fade(drive, volume, master) * bias_frac(clip) ** c["xb_p"]))
 def clip_stage(jub, kn):
