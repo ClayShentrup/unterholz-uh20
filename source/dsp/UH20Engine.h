@@ -125,18 +125,23 @@ inline double trebleLaw(double x) {
 #endif
 }
 // MIDDLE (v0.5 round 5): the stock 2.5k mid pot (scaled) on an audio taper, (9^x - 1) / 8 (a little more of its 14.3 dB, ngspice, in the top half than
-// equal steps, which the clipping stages after the stack even out at lead). v0.4.1's Middle 7 is Middle 8.59 here.
+// equal steps, which the clipping stages after the stack even out at lead). v0.4.1's Middle 7 is Middle 8.16 here (round 10b's (4^x - 1) / 3; 8.59 on round 5's (9^x - 1) / 8).
+#if UH20_TUNE
+inline const double MID_B = std::getenv("MIDB") ? std::atof(std::getenv("MIDB")) : 4.0;
+#else
+constexpr double MID_B = 4.0;   // (round 10b) (4^x - 1) / 3: each unit moves the mids about as many dB (the 9^x taper put most of them in the top third: at the lead THD jumped 2.4 dB from 8 to 9)
+#endif
 inline double middleLaw(double x) {
 #if UH20_STOCK_TAPERS
     return x;   // the stock stack's pots (25k audio bass, linear treble, 2.5k linear mid): the reference for the per-amp tone floors
 #else
-    return (std::pow(9.0, x) - 1) / 8.0;
+    return (std::pow(MID_B, x) - 1) / (MID_B - 1);
 #endif
 }
 inline double clampd(double x, double lo, double hi) { return x < lo ? lo : (x > hi ? hi : x); }
 
 struct Params {
-    double volume = 5, treble = 5.1139, middle = 8.5884, bass = 5.1160, presence = 5, clip = 0, sag = 0, master = 7.841;   // the reference clean tone (v0.4.1's 5 / 3 / 7 / 5 / 6 / 6.5)
+    double volume = 5, treble = 5.1139, middle = 8.1613, bass = 5.1160, presence = 5, clip = 0, sag = 0, master = 7.841;   // the reference clean tone (v0.4.1's 5 / 3 / 7 / 5 / 6 / 6.5)
     bool bright = false, shift = false;
     int output = 0;          // 0 = REC (analog cab sim), 1 = AMP (no cab)
     double inputVolts = 1.6; // volts at 0 dBFS
@@ -311,10 +316,10 @@ public:
     // within 0.7 dB), so Volume has no pad term of its own any more: round 8's Volume term was for a JTM45 crunch, now withdrawn)
     static constexpr double BT_CA = 15e-9, BT_CB = 205e-9, BT_RMIN = 40, BT_RMAX = 1e6;
 #if UH20_TUNE
-    static inline bool BT_DBFADE = !std::getenv("BTOHM"), BT_SS = std::getenv("BTSS") != nullptr; static inline double BT_FREF = std::getenv("BTF") ? std::atof(std::getenv("BTF")) : 150.0, BT_D1 = std::getenv("BTD1") ? std::atof(std::getenv("BTD1")) : 5.0;
-    static inline double DW_K = std::getenv("DWK") ? std::atof(std::getenv("DWK")) : 0.0;
+    static inline bool BT_DBFADE = !std::getenv("BTOHM"), BT_SS = std::getenv("BTSS") != nullptr; static inline double BT_FREF = std::getenv("BTF") ? std::atof(std::getenv("BTF")) : 100.0, BT_D1 = std::getenv("BTD1") ? std::atof(std::getenv("BTD1")) : 8.5, BT_Q = std::getenv("BTQ") ? std::atof(std::getenv("BTQ")) : 1.0;
+    static inline double DW_K = std::getenv("DWK") ? std::atof(std::getenv("DWK")) : 2.5;
 #else
-    static constexpr bool BT_DBFADE = false, BT_SS = false; static constexpr double BT_FREF = 150.0, BT_D1 = 5.0, DW_K = 0.0;
+    static constexpr bool BT_DBFADE = true, BT_SS = false; static constexpr double BT_FREF = 100.0, BT_D1 = 8.5, BT_Q = 1.0, DW_K = 2.5;
 #endif   // the crunch's bass trim (see rN1)
     static double bassTrimR(double volume, double drive) {   // cubic over Volume 5..8: the shelf (set mostly by 3k-300k) grows evenly;
         // (round 9c) and it fades out as ANTRIEB comes in (0..4: the lead has its own trims ahead of the Drive stage), so Volume at the lead does not step its tone
@@ -322,19 +327,21 @@ public:
         if (d <= 0 || !BT_DBFADE) return d <= 0 ? rv : BT_RMIN + BT_RMAX * t * t * t * (1 - d * d * (3 - 2 * d));
         // (round 10) the fade in dB: the MCU sets the pot so the shelf's loss at BT_FREF falls evenly with ANTRIEB (a smoothstep in dB), not
         // in ohms (the shelf acts mostly over 3k-300k, so a fade in ohms came all at once near its end: +2.8 dB at 196 Hz from Drive 3 to 4)
-        const double target = btLossDb(rv) * (1 - (BT_SS ? d * d * (3 - 2 * d) : d));
+        const double target = btLossDb(rv) * (1 - (BT_SS ? d * d * (3 - 2 * d) : std::pow(d, BT_Q)));
         double lo = std::log(BT_RMIN), hi = std::log(rv); for (int it = 0; it < 40; ++it) { const double m = 0.5 * (lo + hi); if (btLossDb(std::exp(m)) < target) hi = m; else lo = m; }
         return std::exp(0.5 * (lo + hi)); }
     static double btLossDb(double r) {   // |H| at BT_FREF of (BT_CA || (BT_CB + r)) into 100k, dB re the shelf with r = 0 (<= 0)
         const double w = 2 * kPi * BT_FREF; auto H = [&](double rr) { const std::complex<double> zA(0, -1 / (w * BT_CA)), zB = std::complex<double>(rr, -1 / (w * BT_CB)), z = zA * zB / (zA + zB); return std::abs(100e3 / (100e3 + z)); };
         return 20 * std::log10(H(r) / H(BT_RMIN)); }
 #if UH20_TUNE
+    static inline double DOP_K = std::getenv("DOPK") ? std::atof(std::getenv("DOPK")) : 0.5;
     static inline double DOP_LEAD = std::getenv("DOPX") ? std::atof(std::getenv("DOPX")) : -3.4, DOP_BASE = std::getenv("DOPB") ? std::atof(std::getenv("DOPB")) : 1.25, DOP_LO = std::getenv("DOPLO") ? std::atof(std::getenv("DOPLO")) : 6.0, DOP_HI = std::getenv("DOPHI") ? std::atof(std::getenv("DOPHI")) : 10.0;
-    static inline double PAD_LEAD = std::getenv("PADX") ? std::atof(std::getenv("PADX")) : 0.0;
+    static inline double PAD_LEAD = std::getenv("PADX") ? std::atof(std::getenv("PADX")) : 0.0, PAD_A = std::getenv("PADA") ? std::atof(std::getenv("PADA")) : 5.0, PAD_B = std::getenv("PADB") ? std::atof(std::getenv("PADB")) : 8.0;
     static constexpr double PAD_EASE = 0.5;
 #else
+    static constexpr double DOP_K = 0.5;   // (round 10b) the Drive output pad as a gang of the Drive pot: half its gain into the stage above Drive 6 (the knee rule: THD over small-signal gain <= 6 dB per dB along Drive)
     static constexpr double DOP_LEAD = -3.4, DOP_BASE = 1.25, DOP_LO = 6.0, DOP_HI = 10.0;   // (round 9c) -3.4 dB by Drive 10, quadratic from 6
-    static constexpr double PAD_LEAD = 0.0, PAD_EASE = 0.5;
+    static constexpr double PAD_LEAD = 0.0, PAD_EASE = 0.5, PAD_A = 5.0, PAD_B = 8.0;
 #endif
 #if UH20_TUNE
     static inline double PAD_STACK = std::getenv("PSTK") ? std::atof(std::getenv("PSTK")) : 1.8;
@@ -348,7 +355,7 @@ public:
         // (round 9) with the limiter holding the Drive stage's peaks, the lead's level into Q3 and the power section is set by the pad alone:
         // ANTRIEB takes it PAD_LEAD dB below its rest, easing in from 5 to 8 (smoothstep), so the LM3886 has the headroom of the crunch at
         // Master 9.5 (it clipped there by 4-5 dB before)
-        const double t = clampd((q.drive - 5) / 3, 0, 1);
+        const double t = clampd((q.drive - PAD_A) / (PAD_B - PAD_A), 0, 1);
         return PAD_LEAD * t * t * (3 - 2 * t) - PAD_STACK * f * padEase(q.volume - 5);
     }
     static double padR(const Params& q) {   // the pad's bottom leg (1k + the digital pot): 6.8k at rest
@@ -393,10 +400,10 @@ public:
     static constexpr double PW_STOP = 0.0, PW_FBR = 100e3, PW_RT = 30e3;
 #endif
 #if UH20_TUNE
-    static inline double LIM_HI_DB = std::getenv("LHI") ? std::atof(std::getenv("LHI")) : 0.0, LIM_HA = std::getenv("LHA") ? std::atof(std::getenv("LHA")) : 4.0, LIM_HB = std::getenv("LHB") ? std::atof(std::getenv("LHB")) : 12.0;
+    static inline double LIM_HI_DB = std::getenv("LHI") ? std::atof(std::getenv("LHI")) : -1.5, LIM_HA = std::getenv("LHA") ? std::atof(std::getenv("LHA")) : 7.5, LIM_HB = std::getenv("LHB") ? std::atof(std::getenv("LHB")) : 10.0;
     static inline double LIM_LO_DB = std::getenv("LLO") ? std::atof(std::getenv("LLO")) : 8.0, LIM_DA = std::getenv("LDA") ? std::atof(std::getenv("LDA")) : -3.0, LIM_DB = std::getenv("LDB") ? std::atof(std::getenv("LDB")) : 8.0;
 #else
-    static constexpr double LIM_HI_DB = 0.0, LIM_HA = 4.0, LIM_HB = 12.0;
+    static constexpr double LIM_HI_DB = -1.5, LIM_HA = 7.5, LIM_HB = 10.0;   // (round 10b) the hold eased 1.5 dB over Drive 7.5..10 (smoothstep: the MCU's digital pot in the threshold amp): the ganged pad lets the top of the knob 0.7 dB hotter into the power section, and this keeps Drive 10's chord as clear at Master 9.5
     static constexpr double LIM_LO_DB = 8.0, LIM_DA = -3.0, LIM_DB = 8.0;   // (round 9c) the threshold raised (7.1 dB at the switch, a smoothstep from -3 to 8 of the knob), easing to the gang's law by Drive 8: the limiter rides the lead, not the blend
 #endif
 #if UH20_TUNE
@@ -539,7 +546,7 @@ public:
         const double on = onsetAt(q.drive, q.volume, q.master), c = std::pow(clampd(q.clip / 10, 0, 1), CPOW);
         // (round 5) where the stages only begin to squash on the hardest picks (an onset above ONSET_CLEAN at the node), the knee moves
         // out with the onset, so a clean setting keeps its few squashed peaks as they were (Clip is subtle there, as the spec says)
-        const double g10 = cp.VK / (kappaAt(q.master) * std::max(1.0, on / ONSET_CLEAN) * std::pow(std::max(1.0, ONSET_HOT / on), HOT_POW) * on);
+        double g10 = cp.VK / (kappaAt(q.master) * std::max(1.0, on / ONSET_CLEAN) * std::pow(std::max(1.0, ONSET_HOT / on), HOT_POW) * on);
         // the PGA2311 steps its gain in 0.5 dB steps at zero crossings; the plug-in moves it continuously (the steps ticked)
         const double g = clampd(std::pow(G0T, 1 - c) * std::pow(std::max(g10, G0T), c), G0T, cp.Gmax);
         // (round 9) over the first CLIP_EASE of the knob the drive eases up from CLIP_GMIN (the LEDs' knee far past anything the follower
@@ -556,19 +563,31 @@ public:
         const double on = onsetAt(q.drive, q.volume, q.master);
         return std::pow(std::max(clipGain(q), G0T) / G0T, MKB + MKH * std::max(0.0, std::log(MK_ON / std::max(on, ONSET_MIN))));
     }
-    // (round 10, the calibrated Clip) the hold: the return channel lowered by clipHoldDb at Clip 10 (dB, <= 0), so Clip 10 rates as the
-    // same apparent distortion as Clip 0 on the calibrated metric (pdl(Clip 10) - pdl(Clip 0) = -0.17 dB on the puzzle phrase, Clay's
-    // Hanwell anchor); a smooth law in the log of the onset (the setting's own saturation, the MCU's table), and the post-distortion
-    // makeup clipPostDb restores the loudness after every distorting preamp stage (the Clip controller's third gang: a digital-pot gain
-    // stage after Q3's follower). Both scale with the knob as t^HOLD_POW / t^POST_POW (t = Clip / 10).
+    // (round 10) the makeup clipPostDb restores the loudness the hold takes, after every distorting stage: the Clip controller's third gang
+    // is the REC and AMP jacks' dividers' lower legs (a digital pot), so it adds no distortion of its own (made up ahead of the power
+    // section, each dB of it drove the pair that much harder, and the hold had to grow with it); the speaker itself plays the held level.
+    // Scaled as t^POST_POW (t = Clip / 10)
     static double hld(double on, double a, double b, double c) { const double x = std::log(std::max(1e-3, on)); return a + b * x + c * x * x; }
-    double clipHoldDb(const Params& q) const {
+    // (round 10, the calibrated Clip) the hold: at Clip 10 the LEDs' drive and the return are lowered together by clipTrimDb, so the mix
+    // (the LEDs' knee against the stages' onset, KAPPA) stays and the whole squash is held back until Clip 10 rates as Clip 0's apparent
+    // distortion on the calibrated metric (pdl(Clip 10) - pdl(Clip 0) = -0.17 dB on the puzzle phrase: Clay's Hanwell anchor). Solved per
+    // clip_character context, it is a smooth law in the log of the onset and in SUMME (both the MCU has): TR_A + TR_B ln(onset) +
+    // TR_M (SUMME - 7.84), never above 0 dB (where saturation flattens the metric it continues that trend), scaled along the knob as
+    // TR_POW of Clip / 10
+    double clipTrimDb(const Params& q) const {
         if (q.clip < 0.05) return 0.0;
         const double on = onsetAt(q.drive, q.volume, q.master), t = clampd(q.clip / 10, 0, 1);
 #if UH20_TUNE
-        if (std::getenv("HXFIX")) return std::atof(std::getenv("HXFIX")) * std::pow(t, HOLD_POW);
+        if (std::getenv("TRFIX")) return std::atof(std::getenv("TRFIX")) * std::pow(t, TR_POW);
 #endif
-        return std::min(0.0, hld(on, HX_A, HX_B, HX_C)) * std::pow(t, HOLD_POW);
+        return std::min(0.0, TR_A + TR_B * std::log(std::max(on, ONSET_MIN)) + TR_M * (clampd(q.master, 0, 10) - 7.84)) * std::pow(t, TR_POW);
+    }
+    // below every knee Clip is a pure gain: the held drive times the return (the makeup at the held drive) and the jacks' makeup
+    double clipSmallSignalGain(const Params& q) const {
+        if (q.clip < 0.05) return 1.0;
+        const double G = clipGain(q), tr = std::pow(10.0, clipTrimDb(q) / 20), on = onsetAt(q.drive, q.volume, q.master);
+        const double mk = std::pow(std::max(G * tr, G0T) / G0T, MKB + MKH * std::max(0.0, std::log(MK_ON / std::max(on, ONSET_MIN))));
+        return tr * mk * std::pow(10.0, clipPostDb(q) / 20);
     }
     double clipPostDb(const Params& q) const {
         if (q.clip < 0.05) return 0.0;
@@ -576,13 +595,15 @@ public:
 #if UH20_TUNE
         if (std::getenv("PXFIX")) return std::atof(std::getenv("PXFIX")) * std::pow(t, POST_POW);
 #endif
-        return std::max(0.0, hld(on, PX_A, PX_B, PX_C)) * std::pow(t, POST_POW);
+        const double lo = std::log(std::max(on, ONSET_MIN)), qp = clampd(POST_POW + PX_Q1 * lo, 0.3, 4.0);
+        return std::max(0.0, hld(on, PX_A, PX_B, PX_C) + PX_M * (clampd(q.master, 0, 10) - 7.84) + PX_D * clampd(q.drive, 0, 10) / 10) * std::pow(t, qp);
     }
 #if UH20_TUNE
-    static inline double HX_A = std::getenv("HXA") ? std::atof(std::getenv("HXA")) : 0.0, HX_B = std::getenv("HXB") ? std::atof(std::getenv("HXB")) : 0.0, HX_C = std::getenv("HXC") ? std::atof(std::getenv("HXC")) : 0.0, HOLD_POW = std::getenv("HXP") ? std::atof(std::getenv("HXP")) : 3.0;
-    static inline double PX_A = std::getenv("PXA") ? std::atof(std::getenv("PXA")) : 0.0, PX_B = std::getenv("PXB") ? std::atof(std::getenv("PXB")) : 0.0, PX_C = std::getenv("PXC") ? std::atof(std::getenv("PXC")) : 0.0, POST_POW = std::getenv("PXP") ? std::atof(std::getenv("PXP")) : 3.0;
+    static inline double TR_A = std::getenv("TRA") ? std::atof(std::getenv("TRA")) : -5.23, TR_B = std::getenv("TRB") ? std::atof(std::getenv("TRB")) : -5.04, TR_M = std::getenv("TRM") ? std::atof(std::getenv("TRM")) : 0.393, TR_POW = std::getenv("TRP") ? std::atof(std::getenv("TRP")) : 1.0;
+    static inline double PX_A = std::getenv("PXA") ? std::atof(std::getenv("PXA")) : 4.057, PX_B = std::getenv("PXB") ? std::atof(std::getenv("PXB")) : 6.712, PX_C = std::getenv("PXC") ? std::atof(std::getenv("PXC")) : 0.0, PX_M = std::getenv("PXM") ? std::atof(std::getenv("PXM")) : -0.687, PX_D = std::getenv("PXD") ? std::atof(std::getenv("PXD")) : -0.752, POST_POW = std::getenv("PXP") ? std::atof(std::getenv("PXP")) : 1.312, PX_Q1 = std::getenv("PXQ1") ? std::atof(std::getenv("PXQ1")) : -0.323;
 #else
-    static constexpr double HX_A = 0.0, HX_B = 0.0, HX_C = 0.0, HOLD_POW = 3.0, PX_A = 0.0, PX_B = 0.0, PX_C = 0.0, POST_POW = 3.0;
+    static constexpr double TR_A = -5.23, TR_B = -5.04, TR_M = 0.393, TR_POW = 1.0;
+    static constexpr double PX_A = 4.057, PX_B = 6.712, PX_C = 0.0, PX_M = -0.687, PX_D = -0.752, POST_POW = 1.312, PX_Q1 = -0.323;
 #endif
     double postG = 1;
 #if UH20_PROBE
@@ -825,7 +846,6 @@ public:
         pr[2] = g3; pr[3] = q3.vd;
 #endif
         UH20_LAP(7);
-        if (postG != 1) b3 = q3.vd0 + softRail((b3 - q3.vd0) * postG, -13.5, 13.5, 0.5);   // (round 10) Clip's post-distortion makeup (unity at Clip 0)
         if (pshelf) b3 = q3.vd0 + softRail(psh.process(b3 - q3.vd0), -13.5, 13.5, 0.5);   // Presence gang B (flat at 5: bypassed), within its rails (saturating smoothly)
         const double g1raw = rN3.injV(b3), g1rout = rN3.Zi;
         igL = 0;
@@ -841,7 +861,7 @@ public:
         }
         rN3.process(b3, -igL / PR);   // the pair's first gate current (its mean over the power section's samples) charges the coupling network
         // outputs: REC = the speaker voltage through the 1/20 divider into the cab simulator; AMP = the same, uncabbed
-        const double y = vo * KREC;
+        const double y = vo * KREC * postG;   // (round 10) Clip's makeup in the jacks' dividers (unity at Clip 0): after every distorting stage, the power section included
         // the cab simulator runs whichever jack is read, so switching to REC starts it settled, not from stale states
         double c = chp.process(y * csc);
         c = c + a1 * cp1.process(c) + a2 * cp2.process(c);
@@ -895,7 +915,9 @@ public:
         {
             // the drive G and the return 1 / G (flat across the audio band: the op-amps' own bandwidth is far above it)
             const double G = clipGain(p), K = 2 * fs;
-            cdrv.set(G, 0, 0, 0, 0); cmk.set(clipMakeup(p) * std::pow(10.0, clipHoldDb(p) / 20) / G, 0, 0, 0, 0); postG = std::pow(10.0, clipPostDb(p) / 20);
+            { const double tr = std::pow(10.0, clipTrimDb(p) / 20), on = onsetAt(p.drive, p.volume, p.master);
+              const double mk = std::pow(std::max(G * tr, G0T) / G0T, MKB + MKH * std::max(0.0, std::log(MK_ON / std::max(on, ONSET_MIN))));   // the makeup at the held drive
+              cdrv.set(G * tr, 0, 0, 0, 0); cmk.set(mk / G, 0, 0, 0, 0); postG = std::pow(10.0, clipPostDb(p) / 20); }
             ccin.firstOrder(0, CLIP_CIN * 100e3, 1, CLIP_CIN * 100e3, K); cref.firstOrder(1, 0, 1, CLIP_CIN * 100e3, K);   // (round 9) the return buffer's reference: the follower through 100k / 2.2u, the coupling's exact complement, so Clip switches in seamlessly   // (round 7) 2.2 uF into the op-amp's 100k bias resistor: 0.72 Hz (10 uF stored the LEDs' asymmetric mean for seconds after hard playing)
         }
         const double ma = clampd(masterLaw(p.master / 10), 0.0005, 0.9995);
@@ -921,7 +943,12 @@ public:
         const bool donNew = p.drive >= 0.05;
         // the blend gang (linear pot, a pan); switched out, it keeps its last setting while the stage fades away
         if (donNew || first) { const double u = clampd(p.drive / 10 / DBLEND, 0, 1); dw = DW_K > 1 ? (std::pow(DW_K, u) - 1) / (DW_K - 1) : u; }
-        if (donNew || first) { const double t = clampd((p.drive - DOP_LO) / (DOP_HI - DOP_LO), 0, 1); dop = std::pow(10.0, (DOP_BASE + DOP_LEAD * t * t) / 20); }   // (round 9c) quadratic from DOP_LO: its slope stays under the Drive pot's own small-signal gain (the knee rule)
+        if (donNew || first) {
+            if (DOP_K > 0) {   // (round 10b) the output pad as a gang of the Drive pot: -DOP_K x the pot's own gain into the stage above DOP_LO
+                auto gdb = [&](double d) { return 20 * std::log10(100e3 * clampd(levelLaw(d / 10), 0.0005, 0.9995) + dp.Rbot); };
+                dop = std::pow(10.0, (DOP_BASE - DOP_K * std::max(0.0, gdb(p.drive) - gdb(DOP_LO))) / 20);
+            } else { const double t = clampd((p.drive - DOP_LO) / (DOP_HI - DOP_LO), 0, 1); dop = std::pow(10.0, (DOP_BASE + DOP_LEAD * t * t) / 20); }
+        }   // (round 9c) quadratic from DOP_LO: its slope stays under the Drive pot's own small-signal gain (the knee rule)
 
         qd.Vdd = VPRE; qd.Rd = dp.Rd; qd.vgBias = dp.Vb; qd.src.clear(); qd.src.R(0, -1, dp.Rs); if (dp.Cs > 0) qd.src.C(0, -1, dp.Cs); qd.build(fs);
         if (dp.Cs == 0) {   // the rest drain voltage at this bias (the blend reads the stage about it, as its coupling would), states untouched

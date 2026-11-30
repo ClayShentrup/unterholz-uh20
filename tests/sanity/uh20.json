@@ -23,7 +23,7 @@
  "base": {
   "volume": 5,
   "treble": 5.1139,
-  "middle": 8.5884,
+  "middle": 8.1613,
   "bass": 5.116,
   "presence": 5,
   "master": 7.841,
@@ -260,7 +260,7 @@
  "default_knobs": {
   "volume": 5,
   "treble": 5.1139,
-  "middle": 8.5884,
+  "middle": 8.1613,
   "bass": 5.116,
   "presence": 5,
   "master": 7.841,
@@ -448,7 +448,42 @@
   "preamp_knobs": {
    "master": 1
   },
-  "_preamp_knobs_note": "2026-11-29 (QA owner): Clip 0's pdl for the clean weight is read with these laid over each context, to keep the power section linear (Master 1); builders: confirm the setting keeps your power section linear, or name a better one"
+  "_preamp_knobs_note": "2026-11-29 (QA owner): Clip 0's pdl for the clean weight is read with these laid over each context, to keep the power section linear (Master 1); builders: confirm the setting keeps your power section linear, or name a better one",
+  "loudness_dis": {
+   "dis": [
+    "tests/reference/signals/the-puzzle-remains-lead.flac",
+    "tests/reference/signals/red-rocks-riff.flac",
+    "tests/reference/signals/shape-of-the-almost-rhythm.flac",
+    "tests/reference/signals/shape-of-the-almost-chorus-lead.flac"
+   ],
+   "seconds": 20,
+   "mean_tol_lu": 0.3,
+   "each_tol_lu": 1.0
+  },
+  "loudness": {
+   "real_dis": [
+    "tests/reference/signals/the-puzzle-remains-lead.flac",
+    "tests/reference/signals/red-rocks-riff.flac",
+    "tests/reference/signals/shape-of-the-almost-rhythm.flac",
+    "tests/reference/signals/shape-of-the-almost-chorus-lead.flac"
+   ],
+   "seconds": 20,
+   "mean_max_lu": 0.3,
+   "each_max_lu": 1.0,
+   "synthetic": "warn",
+   "reason": "2026-11-29 (the coordinator's ruling for every amp, mirrored from the Hanwell): Clip's loudness hold is judged on Clay's four real DIs (the mean Clip step - Clip 0 change within 0.3 LU at every step, each DI within 1 LU); the synthetic DI measures plucks, not playing, so for Clip's loudness rule only it is a WARN"
+  },
+  "clip_calib": {
+   "metric": "clip_character's apparent distortion pdl (perceptual.pdl_of: Rnonlin of the output against its linear-level copy), cab on (REC)",
+   "anchor": {
+    "source": "Clay's blind A/B on the Hanwell, 2026-11-29: Clip 10 with 4 dB less hold matched Clip 0's distortion (loudness-matched, the puzzle lead DI)",
+    "delta_db": {
+     "puzzle": -0.17
+    }
+   },
+   "hold": "(round 10c) at Clip 10 the LEDs' drive and the return are lowered together by X = min(0, -5.23 - 5.04 ln(onset) + 0.393 (SUMME - 7.84)) dB, times Clip / 10: solved per context for pdl(Clip 10) - pdl(Clip 0) = -0.17 dB on the puzzle phrase (X -2.9 .. -6.8 dB; the law's rms residual 0.49 dB)",
+   "makeup": "(round 10c) the Clip controller's third gang in the REC / AMP jacks' dividers, after the power section: P = max(0, 4.057 + 6.712 ln(onset) - 0.687 (SUMME - 7.84) - 0.752 ANTRIEB / 10) dB x (Clip / 10)^(1.312 - 0.323 ln(onset)), fitted so the mean four-DI loudness change is within 0.25 LU at Clip 2.5 / 5 / 7.5 / 10 in every context (each DI within 0.62 LU)"
+  }
  },
  "quarter_knobs": [
   "volume",
@@ -863,5 +898,14 @@
    }
   },
   "_reference_note": "2026-11-29 (UH-20 builder, coordinator's brief): TONEX renders of the suite's onset stimulus (target_render calibration) with their 40 dB-down twins, anchored along Drive at the captures' saturation-matched points on this circuit at the base (Volume 5, Master 7.84): the mean of the Drive where the UH-20's compression at -6 dBFS (pristine.py) and its P4 sustain factor equal the capture's (john cmp -6.9 / sus 1.05: D1.1 / D1.0; full20s -12.0 / 1.14: D3.7 / D2.4; fresh_crunch -15.1 / 1.43: D5.4 / D6.2), so 1, 3 and 5.8; flat past the ends. slo_punch54 is diagnostic only: its 40 dB-down twin is itself saturated (8 LU down, not a linear reference: its 18.85 s duck reads 2.4 dB against the twin, 0.3 dB against the input), and it lies past Drive 10 on both measures (cmp -29.5, sus 29)"
+ },
+ "quarters": {
+  "extra_measures": {
+   "drive": [
+    "sustain",
+    "comp6"
+   ]
+  },
+  "_extra_measures_note": "2026-11-29 (coordinator's ruling (a)): ANTRIEB's upper half acts through sustain and compression (the limiter holds the stage's level), which shape / THD / attack / LU cannot see where the power section (Master 9.5) or Q2-Q3 (the crunch) dominate those"
  }
 }

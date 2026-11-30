@@ -1,8 +1,8 @@
 {
   "about": "Written by tools/build_web.sh. CI checks sources_sha256 against the source and wasm_sha256 against the file.",
   "emscripten": "7.0.1",
-  "flags": "-std=c++20 -O3 -fno-exceptions -fno-rtti --no-entry -sSTANDALONE_WASM -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=33554432 -sSTACK_SIZE=1048576",
-  "sources": "source/dsp/UH20Engine.h source/dsp/JfetKit.h web/uh20_web.cpp tools/build_web.sh",
-  "sources_sha256": "55a4d25407822bbd0119d48431c269a5bec9226e679c2360cd3bfa8375214b0c",
-  "wasm_sha256": "ce10fbf8b1c66af16717ba918c1fa357d0790c44b5d2c891c66a6859c88ae2e0"
+  "flags": "-std=c++20 -O3 -Iextern/rootstock/include -fno-exceptions -fno-rtti --no-entry -sSTANDALONE_WASM -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=33554432 -sSTACK_SIZE=1048576",
+  "sources": "source/dsp/UH20Engine.h source/dsp/JfetKit.h source/dsp/UH20Onset.inc web/uh20_web.cpp tools/build_web.sh extern/rootstock/include/rootstock/dsp.h extern/rootstock/include/rootstock/dsp/adaa.h extern/rootstock/include/rootstock/dsp/guards.h extern/rootstock/include/rootstock/dsp/halfband_designs.h extern/rootstock/include/rootstock/dsp/jfet.h extern/rootstock/include/rootstock/dsp/junction.h extern/rootstock/include/rootstock/dsp/knobs.h extern/rootstock/include/rootstock/dsp/oversampling.h extern/rootstock/include/rootstock/dsp/polyblamp.h extern/rootstock/include/rootstock/dsp/zdf.h",
+  "sources_sha256": "d3e9eff29d5e15078f5258d0d19171b9a4a0b56521bdaf772a8d2ffbdbb7a445",
+  "wasm_sha256": "9677fefd20a65a9468bedd6fc6325a890ae3a5d8ed259ac2628ea73bc4bcd505"
 }

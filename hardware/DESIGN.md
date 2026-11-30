@@ -18,6 +18,47 @@ The deliverable is a schematic of ordinary parts. The plugin (`source/dsp/UH20En
 - First results: cold clipper 0.3%, gain stage 0.7%, input stage 1.0% of swing.
 - Interstage dividers are the tube divider × the next stage's input scale × the previous stage's output scale.
 
+## v0.5, round 10c: Clip calibrated on Clay's anchor (2026-11-30)
+
+Clay's anchor (from the Hanwell, blind and loudness-matched): Clip 10 sounds like the same amount of distortion as Clip 0 when the
+calibrated metric (clip_character's pdl, Rnonlin of the output against its linear-level copy) reads 0.17 dB less for it on the puzzle
+phrase. On the round 10 circuit (its onset table regenerated) Clip 10 read 0.75 to 5.8 dB MORE than Clip 0: the LEDs' knee, KAPPA
+times the onset, sat well into the playing.
+
+- **The hold.** Lowering only the return (the stages after the LEDs driven less) could not get there: with the return 18 dB down,
+  the LEDs' own clipping still read 1-5.6 dB over Clip 0. Lowering only the LEDs' drive ends at Clip 0 itself. So the hold lowers
+  both PGA2311 channels together, the LEDs' drive and the return, by X dB at Clip 10: the LEDs' knee keeps its place against the
+  stages' onset (the mix of how the distortion is made), and the whole squash is held back. Solved at each clip_character context,
+  X is -2.9 to -6.8 dB; the MCU's law is X = -5.23 - 5.04 ln(onset) + 0.393 (SUMME - 7.84) dB, never above 0 (where saturation
+  flattens the metric it continues that trend), times Clip / 10.
+- **The loudness.** The held squash is quieter, so the Clip controller's third gang is a digital pot in the lower legs of the REC
+  and AMP jacks' dividers: after every distorting stage, the power section included, so it adds no distortion of its own (ahead of
+  the power section, each dB of makeup drove the pair that much harder at Master 7.8 and the hold had to grow with it, without a
+  fixed point). The speaker itself plays the held level. The makeup is P = 4.057 + 6.712 ln(onset) - 0.687 (SUMME - 7.84) - 0.752
+  ANTRIEB / 10 dB at Clip 10 (0.8-5.4 dB at the contexts), times (Clip / 10)^(1.312 - 0.323 ln(onset)).
+- **Result** (Clay's four DIs, 20 s each; the puzzle phrase for pdl): the mean loudness within 0.25 LU of Clip 0 at Clip 2.5, 5,
+  7.5 and 10 in all seven contexts, each DI within 0.62 LU; pdl(Clip 10) - pdl(Clip 0) -0.71 to +0.36 dB (the target -0.17).
+
+## v0.5, round 10b: the knobs' laws, for even travel (2026-11-30)
+
+The suite's cliffs and knee rules, on round 10:
+- **The blend in even dB steps.** The pan from Q1's follower to the Drive path is (2.5^u - 1) / 1.5 over the first half of the knob
+  (u = Drive / 5), not linear: the Drive branch is about 2.5 times the clean branch in band, so a linear pan put most of the
+  change in the first unit (the level-matched spectrum moved 1.9 dB from Drive 0 to 1, against a median of 0.5 per unit).
+- **The crunch's bass trim fades in dB.** Its digital pot (15n || (205n + pot) at Q2's coupling, set from LAUT) fades out as ANTRIEB
+  comes in, now over 0..8.5 and evenly in dB at 100 Hz: the MCU solves the pot for that loss. Faded in ohms over 0..4, it came all at
+  once near the end (the shelf acts over 3k-300k): +2.8 dB at 196 Hz from Drive 3 to 4 at the crunch.
+- **The Drive output pad is a gang of the Drive pot.** -0.5 x the pot's own gain into the stage above Drive 6 (+1.25 dB in the
+  summer, as before), in place of -3.4 dB on a quadratic: the quadratic's slope near 10 cancelled most of the pot's small-signal gain,
+  so at Master 3 THD rose 7.2 dB per dB of it from 8 to 9 (the knee rule: 6). Now at most 5.5 dB per dB.
+- **The hold eased at the top.** The ganged pad lets Drive 10 into the power section 0.7 dB hotter; the threshold amp's digital pot
+  eases the hold 1.5 dB over Drive 7.5..10 (a smoothstep), so Drive 10's chord stays as clear at Master 9.5.
+- **Middle's taper.** (4^x - 1) / 3 of the stock 2.5k mid pot (round 5: (9^x - 1) / 8), so each unit moves the mids about the same
+  number of dB (0.7-0.9); the old taper put most of the change in the top third, and at the lead THD jumped 2.4 dB from 8 to 9. The
+  reference clean's Middle (v0.4.1's 7) is now 8.16 (8.59 before): the same resistance.
+- rhythm.py mirrors every law (compare.py: the Drive node within -54.7 dB of ngspice at Drive 8 / 0.1 V; Volume 7.5 / Master 7.5
+  with Drive 3, -54.8; Drive 10 at 0.3 V, the speaker -40.5 dB).
+
 ## v0.5, round 10: the blend in step, the Drive stage biased up, the limiter's rest clamp (2026-11-29)
 
 Three faults, each traced to a part.

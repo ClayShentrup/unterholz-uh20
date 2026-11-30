@@ -289,11 +289,11 @@ int main(int argc, char** argv) {
         check(std::abs(f.ltp.d2 - d0) < 0.15, "Sag: the pair's resting output stays put with its rails 4 V down", "%.3f V moved (limit %.2f)", std::abs(f.ltp.d2 - d0), 0.15);
     }
     {   // Clip (v0.5, a character knob) takes over the clipping without adding gain: for a soft note far below every knee, Clip 10
-        // renders what Clip 0 does (the drive G and its return 1 / G cancel; the makeup is a pure gain, 1 at clean settings), at clean and hot settings alike
+        // renders what Clip 0 does (the drive G and its return 1 / G cancel; the hold, its makeup and the jacks' makeup are pure gains: round 10c), at clean and hot settings alike
         for (auto& [nm, base] : std::vector<std::pair<const char*, Params>>{{"clean", Params{}}, {"volume 8", P({{"volume", 8}})}, {"drive 8", P({{"drive", 8}})}}) {
             Params a = base, b = base; a.output = b.output = 1; b.clip = 10;
             const Out oa = render(a, sine(196, -66, 1.2)), ob = render(b, sine(196, -66, 1.2));
-            double e = 0, r = 0; for (size_t i = (size_t)(0.6 * FS); i < oa.L.size(); ++i) { const double d = ob.L[i] / Engine().clipMakeup(b) - oa.L[i]; e += d * d; r += oa.L[i] * oa.L[i]; }
+            double e = 0, r = 0; for (size_t i = (size_t)(0.6 * FS); i < oa.L.size(); ++i) { const double d = ob.L[i] / Engine().clipSmallSignalGain(b) - oa.L[i]; e += d * d; r += oa.L[i] * oa.L[i]; }
             const double res = 10 * std::log10(e / r + 1e-30);
             check(res < -40, (std::string("Clip 10 is gain-neutral for a soft note at ") + nm).c_str(), "%.1f dB residual against Clip 0 (limit -40)", res, -40);
         }

@@ -16,7 +16,7 @@ def masterLaw(x):   # (round 9c) the engine's masterLaw: the level law to 7.5, t
     a = min(u - 7.5, 1.0); db = -10 + 4 * a - 1.5 * (a ** 3 - a ** 4 / 2) + (2.5 * (u - 8.5) if u > 8.5 else 0.0)
     return 10 ** (db / 20)
 def bassLaw(x): return 0.6 * (28.0 ** x - 1) / 27   # a 15k audio pot, as a fraction of the stack's 25k (v0.5 round 5)
-def middleLaw(x): return (9.0 ** x - 1) / 8.0   # the stock 2.5k mid pot on an audio taper (v0.5 round 5)
+def middleLaw(x): return (4.0 ** x - 1) / 3.0   # the stock 2.5k mid pot on a taper of even dB steps (round 10b; (9^x - 1) / 8 from round 5)
 def presenceR(p10):
     """Presence gang A (v0.5): 47 ohm + 2k ((10 - q) / 5)^0.6 from 5 up, 2.047k to 10.047k below (as the engine's presenceR)"""
     q = min(max(10 * p10, 0), 10); return 47 + 2000 * ((10 - q) / 5) ** 0.6 if q >= 5 else 2047 + 8000 * (5 - q) / 5
@@ -137,11 +137,23 @@ DRIVE = dict(dcc=3.3e-9, drtop=165e3, drbot=82e3, drstop=47e3, drs=6.2e3, dcs=0.
 LIM = dict(cin=3.3e-9, lsh=330e3, ra=390e3, rb=10e3, g=81.6, rg=1e6, ratt=50e3, rrel=100e3, ca=1e-6, rsm=100.0, csm=1e-6, k=0.7, voff=1.6, thr=1.35, vcmin=-2.5, vcmax=0.0, rgain=1e3, cgain=47e-6, rbott=330e3, lo_db=8.0)
 # (round 9) the crunch's bass trim at Q2's coupling (the engine's BT_*): 15n || (205n + a 100k digital pot from LAUT's gang)
 # (round 9) the Drive branch in the blend summer: +2 dB (an op-amp summer), and the MCU's digital pot from ANTRIEB easing in -5 dB over 6..10
-DOP = dict(base=1.25, lead=-3.4, lo=6.0, hi=10.0)   # (round 9c) +1.25 dB, and -3.4 dB quadratic from Drive 6 to 10
+DOP = dict(base=1.25, k=0.5, lo=6.0)   # (round 10b) +1.25 dB, less half the Drive pot's own gain into the stage above Drive 6 (a gang)
 BT = dict(ca=15e-9, cb=205e-9, rmin=40.0, rmax=1e6)   # a 1M digital pot (X9C105-type)
 def bass_trim_r(volume, drive=0.0):
-    t = min(max((volume - 5) / 3, 0.0), 1.0); d = min(max(drive / 4, 0.0), 1.0)
-    return BT["rmin"] + BT["rmax"] * t * t * t * (1 - d * d * (3 - 2 * d))   # (round 9c) fading out with ANTRIEB over 0..4
+    """the crunch trim's digital pot: cubic over Volume 5..8; (round 10b) fading out with ANTRIEB over 0..8.5 evenly in dB at 100 Hz (the MCU solves the pot for that loss)"""
+    import cmath
+    t = min(max((volume - 5) / 3, 0.0), 1.0); d = min(max(drive / 8.5, 0.0), 1.0); rv = BT["rmin"] + BT["rmax"] * t * t * t
+    if d <= 0: return rv
+    w = 2 * math.pi * 100.0
+    def h(r):
+        za = complex(0, -1 / (w * BT["ca"])); zb = complex(r, -1 / (w * BT["cb"])); z = za * zb / (za + zb); return abs(100e3 / (100e3 + z))
+    loss = lambda r: 20 * math.log10(h(r) / h(BT["rmin"]))
+    target = loss(rv) * (1 - d); lo, hi = math.log(BT["rmin"]), math.log(rv)
+    for _ in range(40):
+        m = 0.5 * (lo + hi)
+        if loss(math.exp(m)) < target: hi = m
+        else: lo = m
+    return math.exp(0.5 * (lo + hi))
 # SAG parts (v0.5), as SagParts in the engine
 SAG = dict(law=0.75, reff=50.0, ra=33e3, rr=100e3, c=1e-6, kl=0.5, kp=22e3 / (2 * 30e3), dmax=17.0)
 # CLIP parts (v0.5, the character Clip), as ClipParts and clipGain in the engine: the MCU's law from its ONSET table
@@ -168,10 +180,21 @@ def clip_gain(clip, drive, volume, master):
     g = min(max(c["g0"] ** (1 - x) * max(g10, c["g0"]) ** x, c["g0"]), c["gmax"])
     t = min(max(clip / c["ease"], 0.0), 1.0); w = t * t * (3 - 2 * t)   # (round 9) eased up from gmin over the first 0.5
     return math.exp(math.log(c["gmin"]) + (math.log(g) - math.log(c["gmin"])) * w)
+# (round 10, the calibrated Clip) the hold and the post-distortion makeup, as the engine's clipTrimDb / clipPostDb
+CLIPCAL = dict(tr_a=-5.23, tr_b=-5.04, tr_m=0.393, tr_pow=1.0, px_a=4.057, px_b=6.712, px_m=-0.687, px_d=-0.752, px_pow=1.312, px_q1=-0.323)
+def clip_trim_db(clip, drive, volume, master):
+    if clip < 0.05: return 0.0
+    c = CLIPCAL; on = max(onset_at(drive, volume, master), 1e-3); t = min(max(clip / 10, 0.0), 1.0)
+    return min(0.0, c["tr_a"] + c["tr_b"] * math.log(on) + c["tr_m"] * (min(max(master, 0), 10) - 7.84)) * t ** c["tr_pow"]
+def clip_post_db(clip, drive, volume, master):
+    if clip < 0.05: return 0.0
+    c = CLIPCAL; on = max(onset_at(drive, volume, master), 1e-3); t = min(max(clip / 10, 0.0), 1.0)
+    qp = min(max(c["px_pow"] + c["px_q1"] * math.log(on), 0.3), 4.0)
+    return max(0.0, c["px_a"] + c["px_b"] * math.log(on) + c["px_m"] * (min(max(master, 0), 10) - 7.84) + c["px_d"] * min(max(drive, 0), 10) / 10) * t ** qp
 def clip_stage(jub, kn):
     """CLIP at Q1's follower (node b1 -> b1c): 2.2u into the drive (PGA2311 channel 1 with its x1/4 and x4: a gain block G), Rs, the
     LEDs (two in series +, one -), buffer, channel 2 at 1/G, a buffer referenced to the follower's resting voltage"""
-    c = CLIP; G = clip_gain(jub, kn.get("drive", 0), kn["volume"], kn["master"])
+    c = CLIP; G0_ = clip_gain(jub, kn.get("drive", 0), kn["volume"], kn["master"]); G = G0_ * 10 ** (clip_trim_db(jub, kn.get("drive", 0), kn["volume"], kn["master"]) / 20)   # (round 10) the held drive
     return f"""* CLIP (v0.5, character): b1 -> 10u -> drive G = {G:.6f} (op-amp output, saturating smoothly within 0.5 V of +/-{c['vsat']:g} V, as the engine's softRail) -> Rs {c['rs']:.3g} -> LEDs
 *   (two red in series on the positive swing, one on the negative) -> buffer -> 1/G -> buffer at the follower's rest -> b1c
 CCIN b1 cip 2.2u
@@ -181,7 +204,7 @@ RCS co cl {c['rs']:.6g}
 DC1 cl cl2 LED
 DC2 cl2 0 LED
 DC3 0 cl LED
-BREF b1c 0 V=V(cl)*{(max(G, c["g0"]) / c["g0"]) ** (c["mkb"] + c["mkh"] * max(0.0, math.log(c["mk_on"] / max(onset_at(kn.get("drive", 0), kn["volume"], kn["master"]), 1e-3)))) / G:.9g}+V(vref)
+BREF b1c 0 V=V(cl)*{(max(G, c["g0"]) / c["g0"]) ** (c["mkb"] + c["mkh"] * max(0.0, math.log(c["mk_on"] / max(onset_at(kn.get("drive", 0), kn["volume"], kn["master"]), 1e-3)))) / G0_:.9g}+V(vref)
 * (round 9) the return's reference: the follower through 100k / 2.2u, buffered: the input coupling's exact complement, so Clip switches in seamlessly
 RREF b1 vrf 100k
 CREF vrf 0 2.2u
@@ -199,12 +222,14 @@ def pad_r(volume, drive):
     r = 6.8 / 106.8 * 10 ** (db / 20); return min(max(100e3 * r / (1 - r), 1e3), 101e3)
 def drive_stage(dv, kn):
     d = {k: kn.get(k, v) for k, v in DRIVE.items()}; J, JM, LIB = jm(kn)
-    dw = min(max(kn.get("drive", 0) / 10 / 0.5, 0), 1)   # the blend gang: a linear pot used as a pan over the first half (round 10; 60% in round 9)
+    u = min(max(kn.get("drive", 0) / 10 / 0.5, 0), 1); dw = (2.5 ** u - 1) / 1.5   # the blend gang over the first half, in even dB steps (round 10b: (2.5^u - 1) / 1.5)
     L = {k: kn.get("lim_" + k, v) for k, v in LIM.items()}
-    tq = min(max((kn.get("drive", 0) - DOP["lo"]) / (DOP["hi"] - DOP["lo"]), 0.0), 1.0); dop = 10 ** ((DOP["base"] + DOP["lead"] * tq * tq) / 20)
+    gdb = lambda dd: 20 * math.log10(100e3 * min(max(10 ** (-2 * (1 - dd / 10)) if dd / 10 >= 0.02 else 10 ** -1.96 * (dd / 10) / 0.02, 0.0005), 0.9995) + d["drbot"])
+    dop = 10 ** ((DOP["base"] - DOP["k"] * max(0.0, gdb(kn.get("drive", 0)) - gdb(DOP["lo"]))) / 20)
     vb = d["dvb"]   # (round 10) the gate return's bias
     vth = L["thr"] * (d["drtop"] + 100e3 + L["rbott"]) / (100e3 * dv + L["rbott"])
     tl = min(max((kn.get("drive", 0) + 3.0) / 11.0, 0.0), 1.0); vth *= 10 ** (L["lo_db"] * (1 - tl * tl * (3 - 2 * tl)) / 20)   # (round 9c) the MCU's raise at low Drive (smoothstep -3..8)
+    th = min(max((kn.get("drive", 0) - 7.5) / 2.5, 0.0), 1.0); vth *= 10 ** (-1.5 * th * th * (3 - 2 * th) / 20)   # (round 10b) the hold eased 1.5 dB over Drive 7.5..10
     return f"""* DRIVE: Q1 follower -> 1k -> {d['dcc']:.3g} -> {d['drtop']:.3g} -> 100k log pot ({d['drbot']:.3g} below) -> {d['drstop']:.3g} gate stopper
 *   -> cascaded J201 (68k || {d['dcd']:.3g}, {d['drs']:.3g} || {d['dcs']:.3g}) -> its follower
 * the limiter's reference: the 18 V supply's mid-rail (a divider and a buffer)
@@ -260,6 +285,11 @@ RRFD bd rfd 1Meg
 CRFD rfd 0 10u
 BBLD bdx 0 V=V(rf1)+{1 - dw:.9g}*(V(b1c)-V(rf1))-{dw * dop:.9g}*(V(bd)-V(rfd))
 RTH1 bdx d1b 6.8k"""
+def jack(kn):
+    """(round 10) the REC / AMP jacks: the speaker through the 19.1k / 1k divider (1/20), its lower leg carrying Clip's makeup
+    (clip_post_db: unity at Clip 0); both jacks read it (REC through the cab simulator after it, AMP direct)"""
+    jb = kn.get("jubilee", 0); db = clip_post_db(jb, kn.get("drive", 0), kn["volume"], kn["master"]) if jb >= 0.05 else 0.0
+    return f"\n* the jacks' divider with Clip's makeup ({db:+.2f} dB)\nBJACK jack 0 V=V(out)*{10 ** (db / 20) / 20:.9g}"
 def netlist(amp, kn, out):
     J, JM, LIB = jm(kn)
     t = min(max((6.0 ** (kn["treble"] / 10) - 1) / 5, 0.0004), 0.9996); b = max(bassLaw(kn["bass"] / 10), 0.0004); m = max(middleLaw(kn["middle"] / 10), 0.004)
@@ -317,6 +347,7 @@ RD3 dd d3 47k
 RS3 s3 0 2.2k
 CS3 s3 0 22u
 {opamp('BUF3', 'd3', 'V(b3)', 'b3', OPA['gbw'], OPA['sr'], 0.02, 17.98, 0.25, srail('V(d3)', 0.02, 17.98, 0.25), kn)}
+* (round 10) Clip's makeup is in the REC / AMP jacks' dividers (jack(), clip_post_db), after the speaker
 {presence_shelf(pres)}
 RTH3 b3s d3b 4.7k
 C4 d3b a4 1u
@@ -325,10 +356,11 @@ RM1 mw mv {100e3*(1-ma):.6g}
 RM2 mv 0 {100e3*ma:.6g}
 C5 mv lg1 1u
 RL1 lg1 0 100k
-{power(pres, rail, kn)}.tran 2.6u 0.5 {kn.get("tstart", 0.3)} 2.6u
+{power(pres, rail, kn)}{jack(kn)}
+.tran 2.6u 0.5 {kn.get("tstart", 0.3)} 2.6u
 .control
 run
-wrdata {out} v({'dq' if don else 'd1'}) v(d3) v(pb) v(out)
+wrdata {out} v({'dq' if don else 'd1'}) v(d3) v(pb) v(out) v(jack)
 .endc
 .end
 """

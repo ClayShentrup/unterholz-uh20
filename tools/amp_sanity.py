@@ -1204,6 +1204,7 @@ LIMITS.update({
     "cliff_ratio": 2.5,           # one knob unit's change over the knob's median per-unit change ...
     "cliff_floor_lu": 1.0, "cliff_floor_thd_db": 2.0, "cliff_floor_shape_db": 1.5,   # ... and above these floors: a cliff
     "cliff_max_lu": 3.0, "cliff_max_thd_db": 6.0,          # hard limits per unit, anywhere the amp is not near mute
+    "quarter_thd_floor_db": -60.0,   # (2026-11-29) the THD criterion counts only where a quarter's larger end THD is at least this
     "quarter_shape_db": 1.0, "quarter_thd_db": 2.0, "quarter_attack_db": 1.0,   # a quarter of any knob, in any context: one of these
     "quarter_level_db": 1.0,      # ... or, for a level or gain knob (level_knobs), this much loudness
     "dynamics_min_db": 6.0,       # output difference for a 15.6 dB pick difference
@@ -1399,6 +1400,73 @@ def quarter_floor(amp, k, cn):
     f = amp.s.get("quarter_floors", {}).get(k, {}).get(cn, {})
     return (float(f.get("shape_db", LIMITS["quarter_shape_db"])), float(f.get("thd_db", LIMITS["quarter_thd_db"])), float(f.get("attack_db", LIMITS["quarter_attack_db"])))
 
+QUARTER_SUSTAIN_DBS = 0.5   # (2026-11-29, ruled) quarters' sustain measure: the pluck's decay rate moves 0.5 dB/s (1 dB over its 2 s)
+QUARTER_COMP6_DB = 1.0      # ... and comp6: compression at -6 dBFS moves 1 dB
+
+def quarter_extra(amp, kn):
+    """(2026-11-29) the quarters' extra measures at a setting, AMP output (cab off), as pristine.py measures them: sustain, the
+    P4 pluck's decay rate (dB/s over 0.3-2.0 s: 196 Hz from -12 dBFS, decaying 10 dB/s), and comp6, the 220 Hz steps'
+    compression at -6 dBFS (jfet-pre/lead_targets.py's "comp")"""
+    PR = _pristine_mod(); t = np.arange(int(2.5 * SR)) / SR
+    pl = np.r_[np.zeros(int(0.3 * SR)), PR.a(-12) * 10 ** (-10 * t / 20) * np.sin(2 * np.pi * 196 * t), np.zeros(int(0.2 * SR))]
+    y = amp.render(pl, kn, cab=False)[int(0.3 * SR):int(2.8 * SR)]; FL_ = 480
+    e = 20 * np.log10(np.sqrt(np.convolve(y ** 2, np.ones(FL_) / FL_, "same"))[::FL_] + 1e-12); te = np.arange(len(e)) * FL_ / SR; m = (te > 0.3) & (te < 2.0)
+    rate = float(np.polyfit(te[m], e[m], 1)[0])
+    st = np.zeros(int(12.5 * SR))
+    for i, L in enumerate(PR.LV):
+        i0 = int((0.5 + 2 * i) * SR); st[i0:i0 + int(1.5 * SR)] = PR.sines([220], [PR.a(L)], 1.5)
+    c6 = PR.compression(amp.render(st, kn, cab=False))[-6]
+    return {"sustain": rate, "comp6": float(c6)}
+
+def quarters_extra_selftest(verbose=True):
+    """(2026-11-29) the quarters' extra measures on a mock compressor (-40 dBFS, ratio 10, instant attack): a knob that changes only
+    its release time (0.3 to 4.8 s) must PASS, with the sustain measure alone moving 0.5 dB/s in every quarter; a knob that does nothing
+    must still FAIL with the extra measures on. Returns the number of failures."""
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    class Mock:
+        def __init__(s): s.s = {"knobs": ["rel", "dead"], "gain_knobs": [], "base": {"rel": 5, "dead": 5}, "fixed": {}, "contexts": [{"name": "base", "knobs": {}}],
+                                "quarters": {"extra_measures": {"rel": ["sustain"], "dead": ["sustain", "comp6"]}}}
+        def render(s, x, kn, cab=True, **a):
+            x = np.asarray(x, float); tau = 300.0 * 2.0 ** ({**s.s["base"], **kn}["rel"] / 2.5)   # ms: 300, 600, 1200, 2400, 4800 (slower than any waveform)
+            L = _env_db_1ms(np.r_[np.zeros(int(0.05 * SR)), x], win=0.05)   # (a 50 ms rms detector: steady tones and a held chord's beating give it no ripple)
+            L = np.r_[L, np.full(max(0, len(x) // 48 + 2 - len(L)), L[-1] if len(L) else -200)][:len(x) // 48 + 2]
+            det = np.empty(len(L)); v = -200.0; rr = np.exp(-1 / tau)
+            for i, l in enumerate(L):
+                v = l if l > v else rr * v + (1 - rr) * l; det[i] = v
+            g = -np.maximum(0.0, det - (-40.0)) * 0.9   # (the gain interpolated between 1 ms frames: no stepping distortion)
+            return x * 10 ** (np.interp(np.arange(len(x)) / 48.0, np.arange(len(g)), g) / 20)
+    class Pool:
+        def map(s, f, it): return list(map(f, it))
+    import io, contextlib
+    Rp = Report()
+    with contextlib.redirect_stdout(io.StringIO()): t_quarters(Mock(), Rp, Pool(), True, guitar_di(seed=2))
+    rows = {r["case"]: r for r in Rp.rows}; rl, dd = rows.get("rel (base)"), rows.get("dead (base)")
+    import re as _re_q
+    m2 = Mock(); m2.s["quarters"] = {"extra_measures": {}}; R2 = Report()
+    with contextlib.redirect_stdout(io.StringIO()): t_quarters(m2, R2, Pool(), True, guitar_di(seed=2))
+    r2 = {r["case"]: r for r in R2.rows}.get("rel (base)")
+    su = [float(v) for v in _re_q.findall(r"sustain ([0-9.]+) dB/s", rl["detail"])] if rl else []
+    chk("the release-only knob's sustain moves in every quarter", len(su) == 4 and min(su) >= QUARTER_SUSTAIN_DBS, f"sustain by quarter {su} dB/s (each at least {QUARTER_SUSTAIN_DBS:g})")
+    chk("... and passes on sustain alone", r2 is not None and r2["status"] == "FAIL", f"without the extra measure the row reads {r2['status'] if r2 else '?'} (its THD, -85 to -115 dB, is residue under the floor): {r2['detail'][:120] if r2 else ''}")
+    # the THD floor itself: a knob whose only change is THD, as residue (-85 -> -115 dB) must FAIL; a real one (-40 -> -35) must PASS
+    class MockT:   # an H2 term set so the medium sine's THD runs from lo at the knob's 0 by step dB per quarter
+        def __init__(s, lo, step): s.lo, s.step = lo, step; s.s = {"knobs": ["t"], "gain_knobs": [], "base": {"t": 5}, "fixed": {}, "contexts": [{"name": "base", "knobs": {}}]}
+        def render(s, x, kn, cab=True, **a):
+            x = np.asarray(x, float); v = {**s.s["base"], **kn}["t"]; d = s.lo + s.step * v / 2.5
+            return x + 2 * 10 ** (d / 20) / 0.1 * x ** 2   # (x + k x^2: H2 re H1 = k a / 2 for a sine of amplitude a, 0.1 here)
+    for lo, step, want in ((-85.0, -7.5, "FAIL"), (-40.0, 5.0, "PASS")):
+        hi = lo + 4 * step
+        Rt = Report()
+        with contextlib.redirect_stdout(io.StringIO()): t_quarters(MockT(lo, step), Rt, Pool(), True, guitar_di(seed=2))
+        rt = {r["case"]: r for r in Rt.rows}.get("t (base)")
+        chk(f"THD floor: THD alone {lo:g} -> {hi:g} dB ({abs(step):g} dB a quarter)", rt is not None and rt["status"] == want, f"{rt['status'] if rt else '?'} (want {want}): {rt['detail'][:120] if rt else ''}")
+    chk("a release-only knob passes on sustain", rl is not None and rl["status"] == "PASS", rl["detail"][:220] if rl else "no row")
+    chk("a dead knob still fails", dd is not None and dd["status"] == "FAIL", dd["detail"][:160] if dd else "no row")
+    return fails
+
 def t_quarters(amp, R, pool, quick, di):
     """(UH-20 review 4, Hanwell 4) every knob does something in every quarter of its travel at every context: each quarter must
     move the level-matched spectral shape by quarter_shape_db, or medium-picking THD by quarter_thd_db, or a held chord's attack
@@ -1423,6 +1491,10 @@ def t_quarters(amp, R, pool, quick, di):
         ci, k, v = j; kn = dict(ctx_kn(ci, k), **{k: v}); y = amp.render(clip, kn)
         return j, (shape_of(y), medium_thd(amp, kn), attack_db(amp.render(ch, kn, cab=False)), loud_level(y))
     res = dict(pool.map(run, jobs))
+    # (2026-11-29, ruled) extra quarter measures for knobs that act through sustain and compression (spec
+    # quarters.extra_measures {knob: ["sustain", "comp6"]}, or quarter_extra_measures): OR'd with the others
+    xm = dict(amp.s.get("quarter_extra_measures", {}), **amp.s.get("quarters", {}).get("extra_measures", {}))
+    xres = dict(pool.map(lambda j: (j, quarter_extra(amp, dict(ctx_kn(j[0], j[1]), **{j[1]: j[2]}))), [j for j in jobs if j[1] in xm])) if xm else {}
     # (2026-11-28, approved by the coordinator for the Hanwell builder) the clip_character knob is skipped in any context that
     # clip_character classes as clean (Clip 0's pdl under its exempt_pdl_db, default -10.5 dB), as range_cc skips its range:
     # Clay's character-Clip spec accepts that Clip is subtle at clean settings (little distortion to convert)
@@ -1465,15 +1537,31 @@ def t_quarters(amp, R, pool, quick, di):
                 R.check("quarters", f"{k} ({cn})", not bad, ("not a heard change of texture: " + ", ".join(bad) + "; " if bad else "")
                         + f"by clip_character's measures at weight {wq[ci]:.2f} (preamp Clip 0 pdl {allp[ci]:.1f} dB; R under {1 - wq[ci] * (1 - aud):.4f}, a descriptor past {wq[ci]:.2f} of its JND), by quarter: " + "; ".join(desc))
                 continue
-            r = [res[(ci, k, v)] for v in st]; bad = []; desc = []; lvk = k in amp.s.get("level_knobs", amp.s.get("cliff_lu_exempt", []))
+            r = [res[(ci, k, v)] for v in st]; bad = []; desc = []; floored = []; lvk = k in amp.s.get("level_knobs", amp.s.get("cliff_lu_exempt", []))
             for i in range(4):
                 s = float(np.max(np.abs(r[i + 1][0] - r[i][0]))); t = abs(r[i + 1][1] - r[i][1]); at = max(abs(r[i + 1][2][0] - r[i][2][0]), abs(r[i + 1][2][1] - r[i][2][1]))
+                # (2026-11-29, ruled) THD counts only where the larger of the two ends is at least quarter_thd_floor_db (-60 dB, 0.1 %):
+                # below it a THD change is numerical residue (a mock read -85 -> -115 dB, a "30 dB change", from nothing audible)
+                traw = t
+                if max(r[i + 1][1], r[i][1]) < LIMITS["quarter_thd_floor_db"]: t = 0.0
                 lu = abs(r[i + 1][3] - r[i][3]) if lvk else 0.0   # a level or gain knob's own job is loudness: a level change counts
                 desc.append(f"{s:.1f}/{t:.1f}/{at:.1f}" + (f"/{lu:.1f} LU" if lvk else ""))
                 # (2026-11-28, UH-20) per-amp floors from the amp's own reference circuit (spec quarter_floors): see quarter_floor
                 fs_, ft_, fa_ = quarter_floor(amp, k, cn)
-                if s < fs_ and t < ft_ and at < fa_ and lu < LIMITS["quarter_level_db"]: bad.append(f"{st[i]:g}-{st[i + 1]:g}")
-            R.check("quarters", f"{k} ({cn})", not bad, ("dead: " + ", ".join(bad) + "; " if bad else "") + "shape/THD/attack-or-decay by quarter (dB): " + ", ".join(desc))
+                xok = False
+                if k in xm:
+                    x0, x1 = xres[(ci, k, st[i])], xres[(ci, k, st[i + 1])]; parts_ = []
+                    if "sustain" in xm[k]:
+                        dsu = abs(x1["sustain"] - x0["sustain"]); xok |= dsu >= QUARTER_SUSTAIN_DBS; parts_.append(f"sustain {dsu:.2f} dB/s")
+                    if "comp6" in xm[k]:
+                        dc6 = abs(x1["comp6"] - x0["comp6"]); xok |= dc6 >= QUARTER_COMP6_DB; parts_.append(f"comp6 {dc6:.1f} dB")
+                    desc[-1] += " [" + ", ".join(parts_) + "]"
+                if s < fs_ and t < ft_ and at < fa_ and lu < LIMITS["quarter_level_db"] and not xok:
+                    bad.append(f"{st[i]:g}-{st[i + 1]:g}")
+                    if traw >= ft_: floored.append(f"{st[i]:g}-{st[i + 1]:g} (THD {r[i][1]:.0f} -> {r[i + 1][1]:.0f} dB)")
+            R.check("quarters", f"{k} ({cn})", not bad, ("dead: " + ", ".join(bad) + "; " if bad else "")
+                    + (f"[dead only by the THD floor ({LIMITS['quarter_thd_floor_db']:g} dB): {', '.join(floored)}] " if floored else "") + "shape/THD/attack-or-decay by quarter (dB): " + ", ".join(desc)
+                    + (f" (extra measures [{', '.join(xm[k])}]: sustain moves {QUARTER_SUSTAIN_DBS:g} dB/s, comp6 {QUARTER_COMP6_DB:g} dB)" if k in xm else ""))
 
 def ss_response(amp, kn, cab):
     rng = np.random.default_rng(1); x = rng.standard_normal(3 * SR) * 0.002
@@ -3861,7 +3949,7 @@ def main():
         out = sys.argv[sys.argv.index("--write-onset-stimulus") + 1]; x, ons = onset_stimulus(False); sf.write(out, x.astype(np.float32), SR, subtype="FLOAT")
         json.dump([[n, int(o)] for n, o in ons], open(os.path.splitext(out)[0] + "_onsets.json", "w"), indent=0); print(f"wrote {out} ({len(x) / SR:.1f} s, {len(ons)} onsets)"); return
     if "--selftest" in sys.argv:
-        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest()
+        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + quarters_extra_selftest()
         try:
             import peaq
         except ImportError:
