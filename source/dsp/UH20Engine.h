@@ -594,7 +594,7 @@ public:
 #if UH20_TUNE
         if (std::getenv("TRFIX")) return std::atof(std::getenv("TRFIX")) * std::pow(t, TR_POW) + biasHoldDb(q);
 #endif
-        return std::min(0.0, TR_A + TR_B * std::log(std::max(on, ONSET_MIN)) + TR_M * (clampd(q.master, 0, 10) - 7.84) + TR_D * clampd(q.drive, 0, 10) / 10) * std::pow(t, TR_POW) + biasHoldDb(q);
+        return std::min(0.0, TR_A + TR_B * std::log(std::max(on, ONSET_MIN)) + TR_M * (clampd(q.master, 0, 10) - 7.84) + TR_H * std::max(0.0, clampd(q.master, 0, 10) - 7.84) + TR_D * clampd(q.drive, 0, 10) / 10) * std::pow(t, TR_POW) + biasHoldDb(q);   // TR_H (v0.5 final): above SUMME 7.84 the power section squashes too, and the hold eases
     }
     // the bias's own hold (dB), in step with the bias's share squared: the lopsided LEDs clip more at the same drive
     double biasHoldDb(const Params& q) const {
@@ -620,15 +620,15 @@ public:
         if (std::getenv("PXFIX")) return std::atof(std::getenv("PXFIX")) * std::pow(t, POST_POW);
 #endif
         const double lo = std::log(std::max(on, ONSET_MIN)), qp = clampd(POST_POW + PX_Q1 * lo, 0.3, 4.0);
-        return std::max(0.0, hld(on, PX_A, PX_B, PX_C) + PX_M * (clampd(q.master, 0, 10) - 7.84) + PX_D * clampd(q.drive, 0, 10) / 10) * std::pow(t, qp)
+        return std::max(0.0, hld(on, PX_A, PX_B, PX_C) + PX_M * (clampd(q.master, 0, 10) - 7.84) + PX_H * std::max(0.0, clampd(q.master, 0, 10) - 7.84) + PX_D * clampd(q.drive, 0, 10) / 10) * std::pow(t, qp)
                - PB_K * biasHoldDb(q) + (CBIAS == 0 ? 0.0 : (PB_0 + PB_B * lo + PB_M * (clampd(q.master, 0, 10) - 7.84) + PB_D * clampd(q.drive, 0, 10) / 10) * biasFade(q) * std::pow(biasFrac(q), XB_P));   // the bias's makeup: its hold given back after the power section, and a small law for the loudness the lopsided edge itself moves
     }
 #if UH20_TUNE
-    static inline double TR_A = std::getenv("TRA") ? std::atof(std::getenv("TRA")) : -5.23, TR_B = std::getenv("TRB") ? std::atof(std::getenv("TRB")) : -5.04, TR_M = std::getenv("TRM") ? std::atof(std::getenv("TRM")) : 0.393, TR_D = std::getenv("TRD") ? std::atof(std::getenv("TRD")) : 0.0, TR_LED = std::getenv("TRL") ? std::atof(std::getenv("TRL")) : 1.0, TR_POW = std::getenv("TRP") ? std::atof(std::getenv("TRP")) : 1.0;
-    static inline double PX_A = std::getenv("PXA") ? std::atof(std::getenv("PXA")) : 4.057, PX_B = std::getenv("PXB") ? std::atof(std::getenv("PXB")) : 6.712, PX_C = std::getenv("PXC") ? std::atof(std::getenv("PXC")) : 0.0, PX_M = std::getenv("PXM") ? std::atof(std::getenv("PXM")) : -0.687, PX_D = std::getenv("PXD") ? std::atof(std::getenv("PXD")) : -0.752, POST_POW = std::getenv("PXP") ? std::atof(std::getenv("PXP")) : 1.312, PX_Q1 = std::getenv("PXQ1") ? std::atof(std::getenv("PXQ1")) : -0.323;
+    static inline double TR_A = std::getenv("TRA") ? std::atof(std::getenv("TRA")) : -5.23, TR_B = std::getenv("TRB") ? std::atof(std::getenv("TRB")) : -5.04, TR_M = std::getenv("TRM") ? std::atof(std::getenv("TRM")) : 0.393, TR_D = std::getenv("TRD") ? std::atof(std::getenv("TRD")) : 0.0, TR_H = std::getenv("TRH") ? std::atof(std::getenv("TRH")) : 0.452, TR_LED = std::getenv("TRL") ? std::atof(std::getenv("TRL")) : 1.0, TR_POW = std::getenv("TRP") ? std::atof(std::getenv("TRP")) : 1.0;
+    static inline double PX_A = std::getenv("PXA") ? std::atof(std::getenv("PXA")) : 4.057, PX_B = std::getenv("PXB") ? std::atof(std::getenv("PXB")) : 6.712, PX_C = std::getenv("PXC") ? std::atof(std::getenv("PXC")) : 0.0, PX_M = std::getenv("PXM") ? std::atof(std::getenv("PXM")) : -0.687, PX_D = std::getenv("PXD") ? std::atof(std::getenv("PXD")) : -0.752, POST_POW = std::getenv("PXP") ? std::atof(std::getenv("PXP")) : 1.312, PX_Q1 = std::getenv("PXQ1") ? std::atof(std::getenv("PXQ1")) : -0.323, PX_H = std::getenv("PXH") ? std::atof(std::getenv("PXH")) : -0.625;
 #else
-    static constexpr double TR_A = -5.23, TR_B = -5.04, TR_M = 0.393, TR_D = 0.0, TR_LED = 1.0, TR_POW = 1.0;
-    static constexpr double PX_A = 4.057, PX_B = 6.712, PX_C = 0.0, PX_M = -0.687, PX_D = -0.752, POST_POW = 1.312, PX_Q1 = -0.323;
+    static constexpr double TR_A = -5.23, TR_B = -5.04, TR_M = 0.393, TR_D = 0.0, TR_H = 0.452, TR_LED = 1.0, TR_POW = 1.0;
+    static constexpr double PX_A = 4.057, PX_B = 6.712, PX_C = 0.0, PX_M = -0.687, PX_D = -0.752, POST_POW = 1.312, PX_Q1 = -0.323, PX_H = -0.625;
 #endif
     double postG = 1;
 #if UH20_PROBE
@@ -711,16 +711,16 @@ public:
     static double biasFracOf(double clip, double lo, double pw) { return std::pow(clampd((clip - lo) / (10 - lo), 0, 1), pw); }   // the LEDs' bias (tune prototype): the drive's reference offset and the string's output there
 #if UH20_TUNE
 #define UH20_ENVD(n, d) (std::getenv(n) ? std::atof(std::getenv(n)) : (d))
-    static inline const double CBIAS = UH20_ENVD("CBIAS", -0.8), CB_LO = UH20_ENVD("CBLO", 2.5), CB_P = UH20_ENVD("CBP", 1.0), CB_M = UH20_ENVD("CBM", -0.08), CB_ON0 = UH20_ENVD("CBON0", 1.0), CB_ON1 = UH20_ENVD("CBON1", 1.3);
-    static inline const double XB_A = UH20_ENVD("XBA", -5.545), XB_B = UH20_ENVD("XBB", -6.909), XB_M = UH20_ENVD("XBM", 1.548), XB_D = UH20_ENVD("XBD", 3.291), XB_P = UH20_ENVD("XBP", 2.0);
-    static inline const double PB_K = UH20_ENVD("PBK", 1.0), PB_0 = UH20_ENVD("PB0", 0.2903), PB_B = UH20_ENVD("PBB", 0.3295), PB_M = UH20_ENVD("PBM", -0.1124), PB_D = UH20_ENVD("PBD", 0.8607);
+    static inline const double CBIAS = UH20_ENVD("CBIAS", -0.8), CB_LO = UH20_ENVD("CBLO", 2.5), CB_P = UH20_ENVD("CBP", 1.0), CB_M = UH20_ENVD("CBM", -0.08), CB_ON0 = UH20_ENVD("CBON0", 0.95), CB_ON1 = UH20_ENVD("CBON1", 1.1);
+    static inline const double XB_A = UH20_ENVD("XBA", -5.64), XB_B = UH20_ENVD("XBB", -4.614), XB_M = UH20_ENVD("XBM", 1.116), XB_D = UH20_ENVD("XBD", 4.552), XB_P = UH20_ENVD("XBP", 2.0);
+    static inline const double PB_K = UH20_ENVD("PBK", 1.0), PB_0 = UH20_ENVD("PB0", 0.1224), PB_B = UH20_ENVD("PBB", 0.0926), PB_M = UH20_ENVD("PBM", -0.1217), PB_D = UH20_ENVD("PBD", 1.0309);
 #undef UH20_ENVD
 #else
     // (v0.5 final) the LEDs' bias, set by the Clip controller (a DAC on the drive op-amp's and the return buffer's reference): -0.8 V at
     // Clip 10 and SUMME 7.84, shared in from Clip 2.5, scaled 1 - 0.08 (SUMME - 7.84); its hold XB x share^2 and makeup (DESIGN: v0.5 final)
-    static constexpr double CBIAS = -0.8, CB_LO = 2.5, CB_P = 1.0, CB_M = -0.08, CB_ON0 = 1.0, CB_ON1 = 1.3;
-    static constexpr double XB_A = -5.545, XB_B = -6.909, XB_M = 1.548, XB_D = 3.291, XB_P = 2.0;
-    static constexpr double PB_K = 1.0, PB_0 = 0.2903, PB_B = 0.3295, PB_M = -0.1124, PB_D = 0.8607;
+    static constexpr double CBIAS = -0.8, CB_LO = 2.5, CB_P = 1.0, CB_M = -0.08, CB_ON0 = 0.95, CB_ON1 = 1.1;
+    static constexpr double XB_A = -5.64, XB_B = -4.614, XB_M = 1.116, XB_D = 4.552, XB_P = 2.0;
+    static constexpr double PB_K = 1.0, PB_0 = 0.1224, PB_B = 0.0926, PB_M = -0.1217, PB_D = 1.0309;
 #endif
     static double biasFrac(const Params& q) { return biasFracOf(q.clip, CB_LO, CB_P); }
     // the bias at Clip 10, set by the controller from SUMME: more where the power section is clean (low SUMME: the LEDs alone make the

@@ -35,22 +35,31 @@ under 0.985 and a texture descriptor past its JND, at every distorted context; t
   - A negative VB brings the single LED in sooner and the pair later: the 2:1 asymmetry turns lopsided, with more even harmonics.
     A positive bias, toward symmetric, made Clip 10 sound like Clip 0.
   - The controller sets VB = -0.8 V x share x (1 - 0.08 (SUMME - 7.84)) x fade, with share = (Clip - 2.5) / 7.5. That gives
-    -1.11 V at SUMME 3 (the LEDs alone make the texture there) and -0.69 V at 9.5 (the lopsided edge changed loudness differently
-    from one DI to another).
-  - fade = 1 - smoothstep((onset - 1.0) / 0.3) removes it at clean onsets. There it only clipped the hardest picks, and the makeup
-    for the loudness they lost lifted soft notes: Clip 10 was 0.2 dB off gain-neutral, failing the unit test's -40 dB.
-- **Its hold and makeup.** The bias's own hold is XB x fade x share^2, with XB = -5.545 - 6.909 ln(onset) + 1.548 (SUMME - 7.84)
-  + 3.291 ANTRIEB / 10 dB.
-  - It is on both PGA2311 channels, as round 10c's hold, and fitted at the seven contexts (rms 0.35 dB) for pdl(10) - pdl(0) =
-    -0.17.
-  - The square keeps Clip 5's amount: with share^1, Clip 5 read 1.6-2.1 dB less pdl than Clip 0.
-  - Its makeup, in the jacks' gang after the power section, is -1.0 x that hold plus (0.290 + 0.330 ln(onset) - 0.112
-    (SUMME - 7.84) + 0.861 ANTRIEB / 10) x fade x share^2. This is minimax-fitted on Clay's four DIs: the mean within 0.28 LU at
-    every step, each DI within 0.90 LU.
-- **Per half** (R 0->5 / 5->10 on the synthetic DI; every half moves at least one descriptor past its JND):
-  - low gain 0.968 / 0.962; mid gain 0.963 / 0.954; crunch 0.969 / 0.957; Drive 8 0.973 / 0.968
-  - Volume 8 / Master 3 0.977 / 0.972; high Master 0.975 / 0.967; clean 0.984 / 0.990 (weight 0.03)
-  - Clip 5's pdl on the puzzle phrase stays within -0.2..+0.7 dB of Clip 0's (clean +1.2, its window 3.0).
+    -1.11 V at SUMME 3 (the LEDs alone make the texture there) and at most -0.69 V at 9.5: there the lopsided edge changed loudness
+    differently from one DI to another, and the onset fade below removes it altogether at Volume 6.
+  - fade = 1 - smoothstep((onset - 0.95) / 0.15) removes it where the stages after the LEDs barely squash (clean, and high SUMME,
+    where the power section squashes instead). At clean the bias only clipped the hardest picks, and the makeup for the loudness they
+    lost lifted soft notes: Clip 10 was 0.2 dB off gain-neutral, failing the unit test's -40 dB. Where the fade is partial, the hold the
+    bias needs is threshold-like in the volts actually applied, and no smooth law fitted it. With the bias gone there, those two
+    contexts still pass both halves on the LEDs alone (their texture thresholds are weighted down: 0.9967, 0.9996).
+- **Its hold and makeup.** The bias's own hold is XB x fade x share^2, on both PGA2311 channels as round 10c's hold, with
+  XB = -5.64 - 4.614 ln(onset) + 1.116 (SUMME - 7.84) + 4.552 ANTRIEB / 10 dB.
+  - XB is solved per context for pdl(10) - pdl(0) = -0.17 on the puzzle phrase. At mid gain and Volume 8 / Master 3 it is nudged
+    toward the centre of the suite's real-DI window (the mean over Clay's four DIs), within the puzzle phrase's ±0.3 dB.
+  - Fitted residual <= 0.08 dB. The square keeps Clip 5's amount: with share^1, Clip 5 read 1.6-2.1 dB less pdl than Clip 0.
+  - The base hold gains TR_H = 0.452 dB per SUMME unit above 7.84: at Master 9.5, round 10c's law held 0.75 dB too much (puzzle
+    delta -0.71), and the four-DI mean sat 0.04 dB inside its window.
+  - The makeup, in the jacks' gang after the power section, is -1.0 x the bias's hold plus (0.122 + 0.093 ln(onset) - 0.122
+    (SUMME - 7.84) + 1.031 ANTRIEB / 10) x fade x share^2, plus PX_H = -0.625 dB per SUMME unit above 7.84 on the base makeup.
+    Minimax-fitted on Clay's four DIs: the mean within 0.23 LU at every step, each DI within 0.77 LU (0.77 of the limits).
+- **Result** (suite quick tier, clip_character / quarters / cliffs / switch_in / switches: 0 FAIL of 206). R 0->5 / 5->10 on the
+  synthetic DI, with every half moving at least one descriptor past its JND:
+  - low gain 0.969 / 0.963; mid gain 0.964 / 0.952; crunch 0.969 / 0.957; Drive 8 0.973 / 0.968; Volume 8 / Master 3 0.977 / 0.971
+  - without the bias: high Master 0.980 / 0.987 (under 0.9967 at weight 0.22); clean 0.985 / 0.994 (under 0.9996, weight 0.03)
+  - The pdl window on the four DIs (mean, every step): low gain -0.6, mid +0.5 (window 1.0), crunch -0.3, Drive 8 -0.5 (1.0),
+    Volume 8 / Master 3 -1.5 (2.0), high Master -0.6 (1.4), clean -1.0 (3.0).
+  - On the puzzle phrase, Clip 10 against Clip 0: -0.21, -0.36, -0.12, -0.17, +0.04, -0.17 (the anchor -0.17); clean +0.36
+    (round 10c's base law, weight 0.03).
 - **Netlist.** rhythm.py has the DAC, the level shifter (10k / 10k, + input at 1.024 V) and both references. compare.py at
   Volume 8 / Master 3 / Clip 10 (VB -1.11 V): the speaker within -51.6 dB of ngspice, the first stage -73.7 dB.
 

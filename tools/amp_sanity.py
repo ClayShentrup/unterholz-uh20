@@ -1204,7 +1204,9 @@ LIMITS.update({
     "cliff_ratio": 2.5,           # one knob unit's change over the knob's median per-unit change ...
     "cliff_floor_lu": 1.0, "cliff_floor_thd_db": 2.0, "cliff_floor_shape_db": 1.5,   # ... and above these floors: a cliff
     "cliff_max_lu": 3.0, "cliff_max_thd_db": 6.0,          # hard limits per unit, anywhere the amp is not near mute
-    "cliff_low_thd_db": -40.0, "cliff_max_thd_pp": 0.5, "cliff_floor_thd_pp": 0.4,   # (2026-11-29) under 1 % THD at both ends: percentage points
+    # (2026-11-30) THD on one continuous offset-log scale: 20 log10((THD_b + c) / (THD_a + c)), THD in %, c = cliff_thd_offset_pct
+    "cliff_thd_offset_pct": 1.0, "cliff_max_thd_scale": 4.5, "cliff_floor_thd_scale": 2.0,
+    "cliff_low_thd_db": -40.0, "cliff_max_thd_pp": 0.5, "cliff_floor_thd_pp": 0.4,   # (deprecated 2026-11-30: no longer read; kept so old references resolve)
     "quarter_thd_floor_db": -60.0,   # (2026-11-29) the THD criterion counts only where a quarter's larger end THD is at least this
     "quarter_shape_db": 1.0, "quarter_thd_db": 2.0, "quarter_attack_db": 1.0,   # a quarter of any knob, in any context: one of these
     "quarter_level_db": 1.0,      # ... or, for a level or gain knob (level_knobs), this much loudness
@@ -1356,17 +1358,14 @@ def t_cliffs(amp, R, pool, quick, di):
                 if ratio[i] > LIMITS["knee_db"]: bad.append(f"THD rises {dt[i]:.1f} dB for {dg[i]:.1f} dB of small-signal gain from {vals[i]:g} to {vals[i + per]:g} ({ratio[i]:.1f} dB per dB, limit {LIMITS['knee_db']})")
                 mg = float(np.median(dg[live])); i = int(np.argmax(np.where(live, dg, -1)))
                 if dg[i] > LIMITS["cliff_ratio"] * mg and dg[i] > LIMITS["cliff_floor_lu"]: bad.append(f"small-signal gain jumps {dg[i]:.1f} dB from {vals[i]:g} to {vals[i + per]:g} ({dg[i] / max(mg, 1e-9):.1f}x its median {mg:.1f})")
-            # (2026-11-29, ruled) THD perceptual and continuous: where both ends of a unit are under cliff_low_thd_db (-40 dB, 1 %), the
-            # step is judged in percentage points (a harmonic null between two near-inaudible clean figures, Hanwell's Bass at clean
-            # M9.5, 0.8 -> 0.5 %, is 4.3 dB but 0.3 pp): over cliff_max_thd_pp (0.5) per unit, or cliff_ratio x the median pp step and
-            # over cliff_floor_thd_pp (0.4: under it a near-clean step is not a heard cliff, whatever its ratio); the dB rules judge the other steps
-            low = (th[per:] < LIMITS["cliff_low_thd_db"]) & (th[:-per] < LIMITS["cliff_low_thd_db"]); pp = np.abs(100 * 10 ** (th[per:] / 20) - 100 * 10 ** (th[:-per] / 20))
-            if not exempt and (low & live).any():
-                mpp = float(np.median(pp[live])); i = int(np.argmax(np.where(low & live, pp, -1))); a, b = vals[i], vals[i + per]
-                if pp[i] > LIMITS["cliff_max_thd_pp"]: bad.append(f"THD moves {pp[i]:.2f} percentage points from {a:g} to {b:g} (both under 1 %: limit {LIMITS['cliff_max_thd_pp']} pp per unit)")
-                elif pp[i] > LIMITS["cliff_ratio"] * mpp and pp[i] > LIMITS["cliff_floor_thd_pp"]: bad.append(f"THD jumps {pp[i]:.2f} percentage points from {a:g} to {b:g} ({pp[i] / max(mpp, 1e-9):.1f}x its median {mpp:.2f} pp; both under 1 %)")
-            dbm = live & ~(low if not exempt else np.zeros(len(low), bool))   # (the dB rules on the steps not judged in pp)
-            for nm, d, floor, hard, lm in (("loudness", dl, LIMITS["cliff_floor_lu"], lu_hard, live), ("THD", dt, LIMITS["cliff_floor_thd_db"], None if exempt else LIMITS["cliff_max_thd_db"], dbm),
+            # (2026-11-30, ruled) THD on one continuous offset-log scale, step = 20 log10((THD_b + c) / (THD_a + c)) with THD in % and c
+            # cliff_thd_offset_pct (1 %): about percentage points under 1 %, about dB well above it, no switch between them (the
+            # -40 dB switch was itself a discontinuity: Hanwell's Bass at clean M9.5, 1.06 -> 0.81 % from 6 to 7, fell to the dB rule
+            # because Bass 6 sat 0.5 dB over it). The cliff criteria apply on it: over cliff_max_thd_scale (4.5) per unit, or
+            # cliff_ratio x its median and over cliff_floor_thd_scale (2.0). Gain and level knobs keep their THD-along-gain rule
+            pc = 100 * 10 ** (th / 20); cth = LIMITS["cliff_thd_offset_pct"]; dts = np.abs(20 * np.log10((pc[per:] + cth) / (pc[:-per] + cth)))
+            dbm = live
+            for nm, d, floor, hard, lm in (("loudness", dl, LIMITS["cliff_floor_lu"], lu_hard, live), ("THD", dt if exempt else dts, LIMITS["cliff_floor_thd_db"] if exempt else LIMITS["cliff_floor_thd_scale"], None if exempt else LIMITS["cliff_max_thd_scale"], dbm),
                                            ("shape", ds, LIMITS["cliff_floor_shape_db"], None, live)):
                 if not lm.any(): continue
                 med = float(np.median(d[lm])); i = int(np.argmax(np.where(lm, d, -1))); a, b = vals[i], vals[i + per]
@@ -1379,7 +1378,7 @@ def t_cliffs(amp, R, pool, quick, di):
                 elif hard is not None and d[i] > hard: bad.append(f"{nm} moves {d[i]:.1f} from {a:g} to {b:g} (limit {hard})")
             if hs > LIMITS["tone_half_step_db"]: bad.append(f"shape moves {hs:.1f} dB in one half step (limit {LIMITS['tone_half_step_db']})")
             R.check("cliffs", f"{k} ({cn})", not bad, "; ".join(bad) if bad else
-                    f"per unit at most {dl[live].max() if live.any() else 0:.1f} LU, {dt[live].max() if live.any() else 0:.1f} dB THD, {ds[live].max() if live.any() else 0:.1f} dB shape")
+                    f"per unit at most {dl[live].max() if live.any() else 0:.1f} LU, " + (f"{dt[live].max() if live.any() else 0:.1f} dB THD" if exempt else f"{dts[live].max() if live.any() else 0:.2f} THD (offset-log, c {LIMITS['cliff_thd_offset_pct']:g} %)") + f", {ds[live].max() if live.any() else 0:.1f} dB shape")
 
 def t_switch_in(amp, R, pool, quick, di):
     """(UH-20 review 3, Hanwell 6) a knob just past its switch (spec switch_in) is the same amp as at 0, not "less than off":
@@ -1600,9 +1599,9 @@ def clip_pdl_real_selftest(verbose=True):
     return fails
 
 def cliffs_thd_selftest(verbose=True):
-    """(2026-11-29, ruled) cliffs' THD near clean: a mock whose medium-picking THD follows a set curve (an H2 term) with no level or
-    shape change. A harmonic null (0.8 % -> 0.5 % between 7 and 8, 4.1 dB but 0.3 pp) must PASS; a near-clean jump of 0.7 pp in
-    one unit (0.2 -> 0.9 %) must FAIL; a distorted cliff (2 -> 6 %, 9.5 dB in one unit) must still FAIL. Returns the failures."""
+    """(2026-11-30, ruled) cliffs' THD on the offset-log scale: a mock whose medium-picking THD follows a set curve (an H2 term)
+    with no level or shape change. Hanwell's Bass at clean M9.5 (1.06 -> 0.81 %: 1.12 on the scale) and a harmonic null (0.8 ->
+    0.5 %: 1.58) must PASS; a near-clean jump (0.1 -> 0.9 %: 4.75) and a distorted cliff (2 -> 6 %: 7.36) must FAIL."""
     fails = 0
     def chk(name, ok, detail):
         nonlocal fails; fails += not ok
@@ -1615,8 +1614,9 @@ def cliffs_thd_selftest(verbose=True):
     class Pool:
         def map(s, f, it): return list(map(f, it))
     import io, contextlib
-    cases = (("a harmonic null, 0.8 -> 0.5 %", [0.6, 0.62, 0.64, 0.66, 0.7, 0.72, 0.76, 0.8, 0.5, 0.55, 0.6], "PASS"),
-             ("a near-clean jump, 0.2 -> 0.9 %", [0.1, 0.12, 0.14, 0.16, 0.18, 0.2, 0.9, 0.92, 0.94, 0.96, 0.98], "FAIL"),
+    cases = (("Hanwell's Bass at clean M9.5 (1.06 -> 0.81 % from 6 to 7, then the null)", [1.4, 1.35, 1.3, 1.25, 1.18, 1.12, 1.06, 0.81, 0.5, 0.55, 0.6], "PASS"),
+             ("a harmonic null, 0.8 -> 0.5 %", [0.6, 0.62, 0.64, 0.66, 0.7, 0.72, 0.76, 0.8, 0.5, 0.55, 0.6], "PASS"),
+             ("a near-clean jump, 0.1 -> 0.9 %", [0.05, 0.06, 0.07, 0.08, 0.09, 0.1, 0.9, 0.92, 0.94, 0.96, 0.98], "FAIL"),
              ("a distorted cliff, 2 -> 6 %", [1.6, 1.7, 1.8, 1.9, 2.0, 6.0, 6.2, 6.4, 6.6, 6.8, 7.0], "FAIL"))
     for nm, curve, want in cases:
         Rp = Report()

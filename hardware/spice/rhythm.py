@@ -181,11 +181,11 @@ def clip_gain(clip, drive, volume, master):
     t = min(max(clip / c["ease"], 0.0), 1.0); w = t * t * (3 - 2 * t)   # (round 9) eased up from gmin over the first 0.5
     return math.exp(math.log(c["gmin"]) + (math.log(g) - math.log(c["gmin"])) * w)
 # (round 10, the calibrated Clip) the hold and the post-distortion makeup, as the engine's clipTrimDb / clipPostDb
-CLIPCAL = dict(tr_a=-5.23, tr_b=-5.04, tr_m=0.393, tr_pow=1.0, xb_a=-5.545, xb_b=-6.909, xb_m=1.548, xb_d=3.291, xb_p=2.0, pb_k=1.0, pb_0=0.2903, pb_b=0.3295, pb_m=-0.1124, pb_d=0.8607, cbias=-0.8, cb_lo=2.5, cb_p=1.0, cb_m=-0.08, cb_on0=1.0, cb_on1=1.3, px_a=4.057, px_b=6.712, px_m=-0.687, px_d=-0.752, px_pow=1.312, px_q1=-0.323)
+CLIPCAL = dict(tr_a=-5.23, tr_b=-5.04, tr_m=0.393, tr_h=0.452, tr_pow=1.0, xb_a=-5.64, xb_b=-4.614, xb_m=1.116, xb_d=4.552, xb_p=2.0, pb_k=1.0, pb_0=0.1224, pb_b=0.0926, pb_m=-0.1217, pb_d=1.0309, cbias=-0.8, cb_lo=2.5, cb_p=1.0, cb_m=-0.08, cb_on0=0.95, cb_on1=1.1, px_a=4.057, px_b=6.712, px_m=-0.687, px_d=-0.752, px_pow=1.312, px_q1=-0.323, px_h=-0.625)
 def clip_trim_db(clip, drive, volume, master):
     if clip < 0.05: return 0.0
     c = CLIPCAL; on = max(onset_at(drive, volume, master), 1e-3); t = min(max(clip / 10, 0.0), 1.0)
-    return min(0.0, c["tr_a"] + c["tr_b"] * math.log(on) + c["tr_m"] * (min(max(master, 0), 10) - 7.84)) * t ** c["tr_pow"] + bias_hold_db(clip, drive, volume, master)
+    return min(0.0, c["tr_a"] + c["tr_b"] * math.log(on) + c["tr_m"] * (min(max(master, 0), 10) - 7.84) + c["tr_h"] * max(0.0, min(max(master, 0), 10) - 7.84)) * t ** c["tr_pow"] + bias_hold_db(clip, drive, volume, master)
 def bias_hold_db(clip, drive, volume, master):   # the bias's own hold, in step with the bias's share squared
     c = CLIPCAL
     if clip < 0.05 or c["cbias"] == 0: return 0.0
@@ -202,7 +202,7 @@ def clip_post_db(clip, drive, volume, master):
     if clip < 0.05: return 0.0
     c = CLIPCAL; on = max(onset_at(drive, volume, master), 1e-3); t = min(max(clip / 10, 0.0), 1.0)
     qp = min(max(c["px_pow"] + c["px_q1"] * math.log(on), 0.3), 4.0)
-    return (max(0.0, c["px_a"] + c["px_b"] * math.log(on) + c["px_m"] * (min(max(master, 0), 10) - 7.84) + c["px_d"] * min(max(drive, 0), 10) / 10) * t ** qp
+    return (max(0.0, c["px_a"] + c["px_b"] * math.log(on) + c["px_m"] * (min(max(master, 0), 10) - 7.84) + c["px_h"] * max(0.0, min(max(master, 0), 10) - 7.84) + c["px_d"] * min(max(drive, 0), 10) / 10) * t ** qp
             - c["pb_k"] * bias_hold_db(clip, drive, volume, master)
             + (0.0 if c["cbias"] == 0 else (c["pb_0"] + c["pb_b"] * math.log(on) + c["pb_m"] * (min(max(master, 0), 10) - 7.84) + c["pb_d"] * min(max(drive, 0), 10) / 10) * bias_fade(drive, volume, master) * bias_frac(clip) ** c["xb_p"]))
 def clip_stage(jub, kn):
