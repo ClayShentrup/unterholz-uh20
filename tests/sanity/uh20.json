@@ -762,10 +762,6 @@
       "ref": "full20s",
       "margin_db": 1.0
      },
-     "P2_odd_chord18_max": {
-      "ref": "full20s",
-      "margin_db": 0.4
-     },
      "P2_spread_chord18_max": {
       "ref": "full20s",
       "margin_db": 1.0
@@ -773,8 +769,41 @@
      "P3_lows_max": -6.0
     }
    },
-   "_limits_hi_note": "2026-11-29 (coordinator's ruling): Master is power-section drive; above Master 7.5 the clarity limits go linearly to full20s itself (a cranked 20/20 power section with this preamp's character) with margin <= 1 dB at Master 10 (fizz -17.4, odd -9.8, spread -15.4); lows keep the -6 floor"
+   "_limits_hi_note": "2026-11-29 (coordinator's rulings): Master is power-section drive; above Master 7.5 the clarity limits go linearly to full20s itself (a cranked 20/20 power section with this preamp's character) with margin <= 1 dB at Master 10 (fizz -17.4, spread -15.4); lows keep the -6 floor. Odd IMD stays on the lead's own fresh_crunch-derived limit (-8.0) at every Master (full20s is a crunch-gain capture; the lead's chord IMD is bounded by the lead reference)"
   },
   "_mirror_note": "2026-11-29 (QA owner): mirrored from the UH-20 repo (5ad81f9), each limit as its reference capture's own figure plus the builder's margin (the suite analyses jfet-pre/targets/p_<tag>.wav itself), the ceiling's compression finalised as compression_-6_between"
- }
+ },
+ "noise_line": {
+  "knob": "drive",
+  "points": [
+   [
+    4.8,
+    -30.0
+   ],
+   [
+    7,
+    -28.8
+   ],
+   [
+    8,
+    -26.7
+   ],
+   [
+    9,
+    -25.6
+   ],
+   [
+    10,
+    -23.5
+   ]
+  ],
+  "di": [
+   "tests/reference/signals/puzzle_lead_cut.flac",
+   "~/hanwell/work/src/puzzle_lead_cut.wav"
+  ],
+  "start_s": 0,
+  "seconds": 42,
+  "reference": "TONEX renders of the puzzle lead cut (jfet-pre/targets/n_*.wav): john -49.0, full20s -46.9, fresh_crunch -42.3, slo_punch54 -16.1 dB re playing; 3 dB under the captures at matched saturation (P1 THD at -24 dBFS, interpolated between fresh_crunch -34.8 and slo_punch54 -9.2), never stricter than the fixed -30 (Hanwell's convention: the quieter captures keep the fixed rule)"
+ },
+ "_noise_line_note": "2026-11-29 (builder): the UH-20 line from its captures (coordinator's request). Saturation match on the Drive grid at the pristine base (Volume 5, Master 7.5): THD at -24 dBFS D5 -34.4 (= fresh_crunch -34.8 at D4.8), D7 -32.0, D8 -27.0, D9 -24.4, D10 -19.6; line = -30 + (-19.1 + 30) (THD + 34.8) / 25.6 at each point; flat past the ends (slo_punch54's saturation lies beyond Drive 10)"
 }

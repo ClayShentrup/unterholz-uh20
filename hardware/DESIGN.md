@@ -18,6 +18,87 @@ The deliverable is a schematic of ordinary parts. The plugin (`source/dsp/UH20En
 - First results: cold clipper 0.3%, gain stage 0.7%, input stage 1.0% of swing.
 - Interstage dividers are the tube divider × the next stage's input scale × the previous stage's output scale.
 
+## v0.5, round 9: the pristine lead, a JFET limiter ahead of the Drive stage (2026-11-29)
+
+Clay's brief for the lead: the Studio Pre's glassy crunch at higher gain, keeping the clean's pristine, singing quality. The suite's
+`pristine` check measures it against TONEX captures (fresh_crunch, an SLO crunch: the clarity bound; slo_punch54, the SLO overdrive:
+the "too far" bound) on one stimulus (tools/pristine.py): fizz (H8-H15 against H2-H5), odd intermodulation and its spread on a G
+major triad, the low E against the high E, a decaying pluck's sustain and tail, and the compression at -6 dBFS.
+
+### Why a limiter and not more gain
+No static saturating curve passes. Swept through pristine.py, every shape tried (tanh, algebraic, atan, asinh, square law, asymmetric
+tanh, and tanh between a pre-emphasis and its de-emphasis of up to 14 dB) gives the same conflict:
+- the triad's spread at -18 dBFS per tone (<= -17) needs the knee at or above about -17 dBFS;
+- Drive 10's compression at -6 dBFS (at least fresh_crunch's -15.1 dB) and a sustain of at least x1.4 need it at or below about -23.
+
+The J201 Drive stage itself behaves the same way: degenerated and biased in every way tried, Drive 10 failed spread, the lows and,
+at Master 9.5, fizz. What the measures want is level-dependent gain ahead of the saturating stage: the stage is driven past its knee
+only by so much, however hard you play, and the Drive knob raises the gain into it. That is a limiter (the coordinator's ruling: a
+discrete JFET-VCR limiter, as the 1176 builds one, so every part is in ngspice's own J201 card).
+
+### The circuit
+- **Audio path.** Q1's follower -> 3.3 nF -> 390k -> node v (10k to the 18 V supply's mid-rail reference, and a J201's channel: drain
+  at v, source on the reference) -> an op-amp at x69 (1 + 68k / (1k + 47 uF): unity at DC, so the control voltage's DC that the
+  half-drain feedback puts into v, Vc / 2M, never reaches the detector) -> the Drive pot. The J201's gate takes 1M from the control
+  voltage and 1M from its own drain: the half-drain feedback that cancels the channel's even-order term, so the VCR stays a resistor.
+  The signal across it is the limited signal at 1/40 (tens of mV), where that holds.
+- **Detector.** A precision full-wave rectifier on the makeup amp's output, averaged by 20k into 1 uF (20 ms), buffered, into the
+  control amp, Vc = 4 (env - Vth) - 1.6 V, held between -6 and 0 V by diodes, so the gate never conducts. (The first version was a
+  peak detector, 3.3k into 1 uF with 100k across it and a 10 ms RC after it: on a hard pick its capacitor charged to the transient
+  before the gain reduction arrived, Vc pinned at full reduction until the 100 ms release let it go, and the note's first 70 ms sat
+  about 10 dB under its own sustain, a dip that swells back. Averaging, a pick cannot charge it past the note.)
+- **Threshold.** The threshold amp's input resistor is the Drive pot's third gang (its lower section with 330k in series, a rheostat):
+  Vth = 0.95 V (165k + 100k + 330k) / (100k dv + 330k). Referred to the Drive stage's gate the hold level (as a sine's peak) rises with
+  Drive (about 0.70 V at 5.5, 0.84 V at 8, 1.08 V at 10): Drive 8 holds a long, sustaining note, Drive 10 a hotter one whose tail still cleans up.
+- **The Drive stage** is degenerated (Rs 6.2k, no source bypass) and its pot is gentler (165k above the 100k log pot, 82k below: Drive 8
+  to 10 is 3.5 dB): the limiter, not raw gain, carries the top of the knob. Its 3.3 nF coupling capacitor is a bass trim after the
+  limiter, so the low strings drive the stage less. The blend from Q1's follower to the Drive path now spans the first 60% of the knob
+  (30% before): the trimmed, limited path fades in without the low strings dropping 6 dB between steps, and the distortion of a soft
+  note rises steadily from Drive 0. With Drive in, Volume above 5 takes the Q2 -> Q3 pad 1.8 dB per unit below its rest (2.4 before).
+- **The inverter** that keeps the Drive path's polarity moved from ahead of the Drive stage to after it. Ahead of it, the Drive
+  stage's second harmonic arrived at Q2 in antiphase to Q2's own and cancelled it: Drive 3-5 read cleaner than Drive 0.
+- **The lead's level.** The blend summer gives the Drive branch +2 dB (an op-amp summer), and an MCU digital pot on the Drive stage's
+  output eases in -5 dB by ANTRIEB 10 (a smoothstep spanning 4 to 12, so it never cancels the Drive pot's own small-signal gain). The LM3886 never comes within 4.5 V of its clip at any setting; at Master 9.5 the
+  long-tailed pair's own swing limit saturates (for the clean as well), and this keeps the lead's pair drive in check there while the
+  sweep's loudness stays within 1.5 dB across Drive.
+
+### Clip switches in seamlessly
+The Clip stage's 2.2 uF input coupling now charges whether Clip is on or not, and the return buffer's reference is the follower
+through 100k / 2.2 uF, the coupling's exact complement: below the LEDs' knee the stage returns exactly what it took, so switching
+Clip in or out no longer steps (an HF burst 40-44 dB under the note, at HEAD too).
+
+### The crunch's bass trim
+At the crunch (Volume 7.5, Master 7.5) the low E broke up as early as the high E (lows -1.0 dB against Full 20s's -10.3), and that
+distortion was in Q2 and Q3, not the power section: it read the same at Master 5.5. Q2's coupling capacitor is now 15 nF in
+parallel with 205 nF through a 100k digital pot that the MCU sets from LAUT's gang: 0 at Volume 5 and below (the clean keeps its
+220 nF), rising as the cube of the travel to the top by Volume 8 (the shelf is set mostly by 3k-300k, so it grows evenly). (The pot is a 1M
+digital pot, an X9C105 type.) That is a shelf of about 4 dB on the low E against the high E ahead of both stages.
+
+### Verified against ngspice
+rhythm.py carries every part (LIM, BT, PAD_LEAD; the J201 VCR is the J201MX card; the rectifier, ideal diode and control amp are
+ideal op-amp B-sources, as elsewhere in the netlist). compare.py at Drive 8 and 10, 0.3 V: the Drive stage's drain within -65 dB of
+ngspice, the speaker within -40 dB.
+
+### The checks (suite pristine, quick)
+0 FAIL of 16: the crunch against Full 20s; the lead on the Drive grid 5.5-10 at Master 7.5 and 9.5 (above Master 7.5 the clarity
+limits move toward Full 20s itself at Master 10, the coordinator's ruling: Master is power-section drive); the tail against the
+point's own sustain; Drive 8 between fresh_crunch and slo_punch54 in THD and sustain; Drive 10 / Master 9.5 within slo_punch54's
+ceiling.
+
+## v0.5, round 8: gain staging, the Studio Pre crunch, and the alias fix (2026-11-29)
+
+- **Round 8 (Clay's gain-staging ruling).** The Q2 -> Q3 pad's bottom leg became 1k plus a 100k digital pot that the MCU sets from the
+  Volume and Drive pots' second gangs (6.8k at rest, so the clean defaults stay as they were). The Drive stage's divider and bypass
+  were retuned for a singing lead at ANTRIEB 8 (later superseded by round 9).
+- **Round 8b/8c.** A smooth pad law (C1 ease past 5); with the Drive stage in, Volume above 5 takes the pad below its rest (the
+  stacked-gain pad: Drive 10 + Volume 10 between-note hiss -5.5 -> -23.7 dB re the playing). Round 9 sets that term at 1.8 dB per unit.
+- **Round 8d (Clay's redirect: the Studio Pre itself).** The crunch is the circuit at Volume 7.5 / Master 7.5 with the pad at rest:
+  within 2 dB of TONEX 'UH Full 20s' THD at -36..-6 dBFS and 0.7 dB of its compression. Round 8's Volume pad term (for a withdrawn
+  JTM45 crunch target) is gone.
+- **alias_music.** Clay's DIs against the 32x build found the Clip stage's high-gain makeup ((G / G0)^(0.09 ln(0.5 / onset)), up to
+  +11 dB at all gain 10) driving the stages after the LEDs into aliasing below 200 Hz. The makeup's high-gain term is off (MKH 0), and
+  the Clip stage's rails and LEDs run with first-order ADAA in the 8x path (the 32x build keeps the exact diode solve).
+
 ## v0.5, round 7: the J201 junction capacitances, the LM3886 macro, and a DC-coupled power stage (2026-11-29)
 
 ### The junction capacitances, in the engine as in the netlist
