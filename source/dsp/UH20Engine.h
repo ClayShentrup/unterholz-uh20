@@ -94,6 +94,15 @@ inline double audioLaw(double x) { return (std::pow(81.0, x) - 1) / 80; }
 // cliff against the knob's saturated top half.
 // (round 5) the fade to zero only over the bottom 2% of the travel (it was 10%: at high gain 0.5 -> 1.5 jumped 5-8 LU)
 inline double levelLaw(double x) { return x >= 0.02 ? std::pow(10.0, -2 * (1 - x)) : std::pow(10.0, -1.96) * x / 0.02; }
+// (round 9c) SUMME's taper: the level law to 7.5, then its slope eases from 4 to 2.5 dB per unit over 7.5..8.5 (smoothstep), so the
+// long-tailed pair's onset at the top of the knob is spread over more travel (a 4 dB per unit top stepped the lead's tone 8 -> 9);
+// Master 10 is 3 dB under the plain law. (MASTER_TOP_DB: the dB at 10 relative to the level law's 0)
+inline double masterLaw(double x) {
+    const double u = 10 * x; if (u <= 7.5) return levelLaw(x);
+    const double a = std::min(u - 7.5, 1.0), lo = 4 * a - 1.5 * (a * a * a - a * a * a * a / 2);   // integral of 4 - 1.5 smoothstep(a)
+    const double db = -10 + lo + (u > 8.5 ? 2.5 * (u - 8.5) : 0);
+    return std::pow(10.0, db / 20);
+}
 // BASS (v0.5 round 5): a 15k audio pot (about 13% at half), 0.6 (28^x - 1) / 27 as a fraction of the stack's 25k. On the stock stack
 // (ngspice, hardware/spice/stack_bass.py) the bass at 63 Hz spans 9.4 dB and is complete by about 60% of a 25k pot, at 100 Hz 6.4 dB
 // by 29%; this taper gives each quarter of the knob a share of both. v0.4.1's Bass 5 (2.5k) is Bass 5.12 here.
@@ -300,7 +309,9 @@ public:
     // 'Full 20s', which the circuit meets at Volume 7.5 / Master 7.5 with the pad at rest (THD within 2 dB at -36..-6 dBFS, compression
     // within 0.7 dB), so Volume has no pad term of its own any more: round 8's Volume term was for a JTM45 crunch, now withdrawn)
     static constexpr double BT_CA = 15e-9, BT_CB = 205e-9, BT_RMIN = 40, BT_RMAX = 1e6;   // the crunch's bass trim (see rN1)
-    static double bassTrimR(double volume) { const double t = clampd((volume - 5) / 3, 0, 1); return BT_RMIN + BT_RMAX * t * t * t; }   // cubic over Volume 5..8: the shelf (set mostly by 3k-300k) grows evenly
+    static double bassTrimR(double volume, double drive) {   // cubic over Volume 5..8: the shelf (set mostly by 3k-300k) grows evenly;
+        // (round 9c) and it fades out as ANTRIEB comes in (0..4: the lead has its own trims ahead of the Drive stage), so Volume at the lead does not step its tone
+        const double t = clampd((volume - 5) / 3, 0, 1), d = clampd(drive / 4, 0, 1); return BT_RMIN + BT_RMAX * t * t * t * (1 - d * d * (3 - 2 * d)); }
 #if UH20_TUNE
     static inline double DOP_LEAD = std::getenv("DOPX") ? std::atof(std::getenv("DOPX")) : -3.4, DOP_BASE = std::getenv("DOPB") ? std::atof(std::getenv("DOPB")) : 1.25, DOP_LO = std::getenv("DOPLO") ? std::atof(std::getenv("DOPLO")) : 6.0, DOP_HI = std::getenv("DOPHI") ? std::atof(std::getenv("DOPHI")) : 10.0;
     static inline double PAD_LEAD = std::getenv("PADX") ? std::atof(std::getenv("PADX")) : 0.0;
@@ -364,21 +375,23 @@ public:
 #endif
 #if UH20_TUNE
     static inline double LIM_HI_DB = std::getenv("LHI") ? std::atof(std::getenv("LHI")) : 0.0, LIM_HA = std::getenv("LHA") ? std::atof(std::getenv("LHA")) : 4.0, LIM_HB = std::getenv("LHB") ? std::atof(std::getenv("LHB")) : 12.0;
-    static inline double LIM_LO_DB = std::getenv("LLO") ? std::atof(std::getenv("LLO")) : 11.0, LIM_DA = std::getenv("LDA") ? std::atof(std::getenv("LDA")) : 0.0, LIM_DB = std::getenv("LDB") ? std::atof(std::getenv("LDB")) : 6.0;
+    static inline double LIM_LO_DB = std::getenv("LLO") ? std::atof(std::getenv("LLO")) : 8.0, LIM_DA = std::getenv("LDA") ? std::atof(std::getenv("LDA")) : -3.0, LIM_DB = std::getenv("LDB") ? std::atof(std::getenv("LDB")) : 8.0;
 #else
     static constexpr double LIM_HI_DB = 0.0, LIM_HA = 4.0, LIM_HB = 12.0;
-    static constexpr double LIM_LO_DB = 11.0, LIM_DA = 0.0, LIM_DB = 6.0;   // (round 9c) the threshold 11 dB higher at the switch, easing to the gang's law by Drive 6: the limiter rides the lead, not the blend
+    static constexpr double LIM_LO_DB = 8.0, LIM_DA = -3.0, LIM_DB = 8.0;   // (round 9c) the threshold raised (7.1 dB at the switch, a smoothstep from -3 to 8 of the knob), easing to the gang's law by Drive 8: the limiter rides the lead, not the blend
 #endif
 #if UH20_TUNE
     static inline bool LIM_SHARED = std::getenv("LSH") != nullptr, LIM_AVG = !std::getenv("LPEAK");
+    static inline double LIM_AV2 = std::getenv("LAV2") ? std::atof(std::getenv("LAV2")) : 0.0;
     static inline double LIM_PK = std::getenv("LPK") ? std::atof(std::getenv("LPK")) : 0.0, LIM_PKR = std::getenv("LPKR") ? std::atof(std::getenv("LPKR")) : 15e3;
 #else
     static constexpr bool LIM_SHARED = false, LIM_AVG = true;
+    static constexpr double LIM_AV2 = 0.0;
     static constexpr double LIM_PK = 0.0, LIM_PKR = 15e3;
 #endif
     static constexpr double LREF = VPRE / 2;
-    struct LimParts { double Cin = 3.3e-9, Ra = 390e3, Rb = 10e3, G = 69, Rg = 1e6, Ratt = 20e3, Rrel = 100e3, Ca = 1e-6, Rsm = 100, Csm = 1e-6,
-                      K = 4, Voff = 1.6, Thr = 0.95, VcMin = -6, VcMax = 0, Rgain = 1e3, Cgain = 47e-6, RbotT = 330e3;
+    struct LimParts { double Cin = 3.3e-9, Ra = 390e3, Rb = 10e3, G = 69, Rg = 1e6, Ratt = 50e3, Rrel = 100e3, Ca = 1e-6, Rsm = 100, Csm = 1e-6,
+                      K = 0.7, Voff = 1.6, Thr = 0.85, VcMin = -6, VcMax = 0, Rgain = 1e3, Cgain = 47e-6, RbotT = 330e3;
 
 #if UH20_TUNE
         LimParts() { auto e = [](const char* k, double& v) { if (auto x = std::getenv(k)) v = std::atof(x); };
@@ -426,7 +439,7 @@ public:
         if (LIM_PK > 0) {   // (probe) a parallel fast peak detector (3.3k / 1u, release LIM_PKR), its output scaled LIM_PK: env = max
             double q = (lpk + kT * a / 3.3e3) / (1 + kT * (1 / 3.3e3 + 1 / LIM_PKR)); if (q > a) q = lpk / (1 + kT / LIM_PKR); lpk = q; e = std::max(e, LIM_PK * q);
         }
-        if (LIM_AVG) lsm = e;   // (round 9b) the averager drives the control amp through a buffer
+        if (LIM_AVG) { if (LIM_AV2 > 0) { const double k2 = lT / (LIM_AV2 * lp.Ca); lsm = (lsm + k2 * e) / (1 + k2); } else lsm = e; }   // (round 9b) the averager drives the control amp through a buffer (LIM_AV2: a second buffered RC)
         else { const double ks = lT / (lp.Rsm * lp.Csm); lsm = (lsm + ks * e) / (1 + ks); }
         lVc = clampd(lp.K * (lsm - lVth) - lp.Voff, lp.VcMin, lp.VcMax);
         return m;
@@ -801,7 +814,7 @@ public:
         // Q1 drain -> 4.7k -> A; Mark III stack from A (250p, 250k treble, 100k slope, 0.1u, 0.047u, 250k bass, 25k mid); w -> Volume
         {
             const double t = clampd(trebleLaw(p.treble / 10), 0.0004, 0.9996), b = std::max(bassLaw(p.bass / 10), 0.0004), m = std::max(middleLaw(p.middle / 10), 0.004);
-            const double vv = clampd(levelLaw(p.volume / 10), 0.0005, 0.9995);
+            const double vv = clampd(masterLaw(p.volume / 10), 0.0005, 0.9995);   // (round 9c) LAUT on the same gentler top as SUMME
             // every pot <= 100k: the network is the original scaled by 1/10 (R) and 10 (C), driven by the drain's follower through
             // 6.8k (Q1's 68k drain resistance / 10), so its transfer is unchanged
             auto& n = rN1; n.clear(); n.rs = 6800; n.inj = 8;   // inj: Q2's gate, whose current goes back into the network
@@ -818,7 +831,7 @@ public:
             // (round 9) the crunch's bass trim, ahead of Q2 and Q3 (where the crunch's low E broke up as early as the high one: P3): Q2's
             // coupling is 15n alone in parallel with 205n through a 100k digital pot the MCU sets from LAUT's gang (0 at Volume <= 5, so the
             // clean keeps its 220n; rising smoothly to its top by Volume 7.5): a shelf that takes about 4 dB off the low E against the high E
-            n.C(7, 8, BT_CA); n.C(7, 10, BT_CB); n.R(10, 8, bassTrimR(p.volume)); n.R(8, -1, 100e3);     // 8 = Q2 gate
+            n.C(7, 8, BT_CA); n.C(7, 10, BT_CB); n.R(10, 8, bassTrimR(p.volume, p.drive)); n.R(8, -1, 100e3);     // 8 = Q2 gate
             n.out = 8; n.build(fs);
         }
         q2.Vdd = VPRE; q2.Rd = 47e3; q2.src.clear(); q2.src.R(0, -1, 2200); q2.src.C(0, -1, 22e-6); q2.build(fs);
@@ -832,7 +845,7 @@ public:
             cdrv.set(G, 0, 0, 0, 0); cmk.set(clipMakeup(p) / G, 0, 0, 0, 0);
             ccin.firstOrder(0, CLIP_CIN * 100e3, 1, CLIP_CIN * 100e3, K); cref.firstOrder(1, 0, 1, CLIP_CIN * 100e3, K);   // (round 9) the return buffer's reference: the follower through 100k / 2.2u, the coupling's exact complement, so Clip switches in seamlessly   // (round 7) 2.2 uF into the op-amp's 100k bias resistor: 0.72 Hz (10 uF stored the LEDs' asymmetric mean for seconds after hard playing)
         }
-        const double ma = clampd(levelLaw(p.master / 10), 0.0005, 0.9995);
+        const double ma = clampd(masterLaw(p.master / 10), 0.0005, 0.9995);
         { auto& n = rN3; n.clear(); n.rs = 4700; n.inj = 4; n.C(0, 1, 1e-6); n.R(1, 2, 4700); n.R(2, -1, 1e9);   // Q3 follower, 47k / 10
           n.R(2, 3, 100e3 * (1 - ma)); n.R(3, -1, 100e3 * ma); n.C(3, 4, 1e-6); n.R(4, -1, 100e3); if (PW_STOP > 0) { n.R(4, 5, PW_STOP); n.out = 5; n.inj = 5; } else n.out = 4; n.build(fs); }
         {   // Presence gang B: the treble shelf, (1 + s t A) / (1 + s t) above 5 (A = its gain at the top), the inverse below; t puts

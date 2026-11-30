@@ -2830,7 +2830,10 @@ TESTS["pristine"] = t_pristine
 # envelope less the input's (5 ms RMS, 1 ms hop, dB; the output aligned by its own latency): the input's own decay, however its
 # shape, is taken out, so a smooth decay is never a duck. g at the input's attack peak and g's mean over 150-300 ms after the pick
 # define a straight line; FAIL if g falls more than onset_duck_db (2 dB) below that line anywhere 15-150 ms after the pick (a
-# dip, then a swell back to the sustain). (The same setting's render of the input 40 dB down stands for the input: the amp's
+# dip, then a swell back to the sustain). (2026-11-29, coordinator's ruling) and below the amp's own static expectation: each
+# setting's steady-tone compression curve (82-1319 Hz, -50 to 0 dBFS rms) at the input's level at that instant; the depth is the
+# smaller of the two dips, so a fast-attack limiter's L-shaped envelope (a pick spike, then an even sustain) is no duck, while a
+# gain held under the static curve (a peak-detector hold, a lagging sag rail) still is. References keep the line measure. (The same setting's render of the input 40 dB down stands for the input: the amp's
 # linear EQ moves a real note's envelope as its spectrum changes, up to 3 dB, and that is not a duck.) Grid: spec onset_duck.grid {knob: [values]} (every combination; quick tier: each knob's
 # ends), on top of the base, plus the hot corners; amps without the field run the hot corners only.
 LIMITS["onset_duck_db"] = 2.0
@@ -2867,11 +2870,37 @@ def onset_stimulus(quick):
             parts += [gap, seg]; pos += len(gap) + len(seg)
     parts.append(gap); return np.concatenate(parts), ons
 
-def onset_duck_measure(x, y, ons, yl=None):
+ONSET_STATIC_FREQS = (82.41, 164.81, 329.63, 659.26, 1318.5)
+ONSET_STATIC_LEVELS = tuple(range(-50, 1, 5))
+
+def onset_static_stimulus(freqs=ONSET_STATIC_FREQS, levels=ONSET_STATIC_LEVELS, step=0.5):
+    """steady tones for the static compression curve: at each frequency, levels (dBFS rms) rising in steps of step s, 0.3 s of
+    silence between the frequencies; returns (x, [(f, L, s0, s1)]) with s0..s1 each step's last 0.2 s"""
+    parts, idx, pos = [], [], 0; n = int(step * SR); t = np.arange(n) / SR; gap = np.zeros(int(0.3 * SR))
+    for f in freqs:
+        for L in levels:
+            a = np.sqrt(2) * 10 ** (L / 20); seg = a * np.sin(2 * np.pi * f * t); parts.append(seg); idx.append((f, L, pos + n - int(0.2 * SR), pos + n)); pos += n
+        parts.append(gap); pos += len(gap)
+    return np.concatenate(parts), idx
+
+def onset_static_curve(render, freqs=ONSET_STATIC_FREQS):
+    """the setting's static compression curve on steady tones: {"freqs", "levels", "g_low": [nf, nl] (out less the 40 dB-down
+    render's out, dB: the frame onset_duck_measure uses with yl), "g_in": [nf, nl] (out less in)}; render(x) -> y"""
+    x, idx = onset_static_stimulus(freqs); y = np.asarray(render(x), float); yl = np.asarray(render(x * 0.01), float) * 100.0
+    lv = lambda v, a, b: 10 * np.log10(np.mean(v[a:b] ** 2) + 1e-30)
+    gl = np.array([[lv(y, a, b) - lv(yl, a, b) for (f_, L, a, b) in idx if f_ == f] for f in freqs])
+    gi = np.array([[lv(y, a, b) - L for (f_, L, a, b) in idx if f_ == f] for f in freqs])
+    return {"freqs": list(freqs), "levels": list(ONSET_STATIC_LEVELS), "g_low": gl, "g_in": gi}
+
+def onset_duck_measure(x, y, ons, yl=None, static=None, detail=False):
     """[(name, worst dip dB below the line, at ms)] for each onset; y aligned to x by its latency first. With yl (the same
     setting's render of the input 40 dB down, scaled back up), the trajectory is env(y) - env(yl): the level-dependent gain only.
     A real note's spectrum changes as it rings (the attack's highs die first), and the amp's own linear EQ turns that into up to
-    3 dB of envelope movement (UH-20 Drive 0 and Rindu at its base, both on the same Red Rocks onsets), which is not a duck"""
+    3 dB of envelope movement (UH-20 Drive 0 and Rindu at its base, both on the same Red Rocks onsets), which is not a duck.
+    (2026-11-29, coordinator's ruling) With static (onset_static_curve), the depth at each instant is the smaller of the dip
+    below the line and the dip below the amp's own static expectation (its steady-tone curve at the input's current level, at
+    the onset's dominant frequency, interpolated in log f): a fast-attack limiter's pick spike then even sustain is no duck, a
+    gain held below what the amp gives at that level (a peak-detector hold, a lagging sag rail) is. detail: also the line dip."""
     m = min(len(x), len(y)); X = np.fft.rfft(x[:m], 2 * m); Y = np.fft.rfft(y[:m], 2 * m); cc = np.fft.irfft(Y * np.conj(X), 2 * m)
     lag = int(np.argmax(np.abs(np.r_[cc[:int(0.01 * SR)], cc[-int(0.01 * SR):]])))
     lag = lag if lag < int(0.01 * SR) else lag - 2 * int(0.01 * SR)
@@ -2882,7 +2911,17 @@ def onset_duck_measure(x, y, ons, yl=None):
         if i0 + 300 >= len(g): continue
         tp = i0 + int(np.argmax(ex[i0:i0 + 30])); gs = 10 * np.log10(np.mean(10 ** (g[i0 + 150:i0 + 300] / 10)))
         t = np.arange(i0 + 15, i0 + 150); line = g[tp] + (gs - g[tp]) * (t - tp) / max(i0 + 225 - tp, 1)
-        d = line - g[t]; k = int(np.argmax(d)); out.append((nm, float(d[k]), int(t[k] - i0)))
+        dl = line - g[t]
+        if static is not None:
+            seg = x[o + int(0.02 * SR):o + int(0.15 * SR)]; F = np.abs(np.fft.rfft(seg * np.hanning(len(seg)))); fq = np.fft.rfftfreq(len(seg), 1 / SR)
+            f0 = float(fq[np.argmax(F * (fq > 60))]); lf = np.log(np.array(static["freqs"])); G = static["g_low" if yl is not None else "g_in"]
+            row = np.array([np.interp(np.log(max(f0, 1.0)), lf, G[:, j]) for j in range(G.shape[1])])
+            tt = np.arange(i0 + 5, i0 + 160); ds = np.interp(ex[tt], static["levels"], row) - g[tt]   # (flat past the curve's ends)
+            # (over 20 ms: a chord's beating moves a 5 ms envelope faster than any detector follows; a duck lasts tens of ms)
+            ds = np.convolve(ds, np.ones(20) / 20, "same")[10:10 + len(t)]
+            d = np.minimum(dl, ds)
+        else: d = dl
+        k = int(np.argmax(d)); out.append((nm, float(d[k]), int(t[k] - i0)) + ((float(dl.max()),) if detail else ()))
     return out
 
 def onset_reference(amp, od):
@@ -3020,10 +3059,12 @@ def t_onset_duck(amp, R, pool, quick):
     if refd and refd.get("along"):
         nolow = sorted({t for _, ts in od["reference"]["along"]["anchors"] for t in ts} - set(od["reference"].get("renders_low", {})))
         if nolow: R.check("onset_duck", "reference renders_low", False, f"[not covered] no 40 dB-down twin for {', '.join(nolow)}: the input stands in as their reference (their linear EQ movement counts in their duck: the lenient side)", warn_only=True)
+    fq = ONSET_STATIC_FREQS if not quick else ONSET_STATIC_FREQS[::2]
     def run(p):
         nm, kn = p; y = amp.render(x, kn); yl = amp.render(x * 0.01, kn) * 100.0
         if not (np.all(np.isfinite(y)) and np.all(np.isfinite(yl))): return nm, kn, None, None
-        return nm, kn, onset_duck_measure(x, y, ons, yl), (onset_duck_measure(x, y, ons) if refd and refd.get("along") else None)
+        st = onset_static_curve(lambda v: amp.render(v, kn), fq)
+        return nm, kn, onset_duck_measure(x, y, ons, yl, st), (onset_duck_measure(x, y, ons, None, st) if refd and refd.get("along") else None)
     res = list(pool.map(run, pts)); bad = []; worst = (-99, None, None, None); cov = []; dbad = []
     for nm, kn, r, ri in res:
         if r is None: bad.append(f"{nm}: NaN/Inf"); continue
@@ -3171,6 +3212,35 @@ def onset_reference_selftest(verbose=True):
     l4, l6 = lim_of(a4), lim_of(a6)
     chk("cap.fade: the full cap, the midpoint, no cap", l4 and l6 and abs(l6[0] - (l4[0] + rm0) / 2) < 0.06 and abs(l4[0] - cv0) < 0.06 and b8["status"] == "PASS",
         f"the A2 hard limit: k 4 {l4[0] if l4 else '?'} (the cap {cv0:.2f}), k 6 {l6[0] if l6 else '?'} (halfway to ref + margin {rm0:.2f}), k 8 a 6 dB duck {b8['status']} (ref + margin governs)")
+    return fails
+
+def onset_static_selftest(verbose=True):
+    """(2026-11-29) the static expectation on dynamics mocks (a limiter at -30 dBFS rms, ratio 8, its detector varied): a peak
+    detector holding 70 ms must FAIL; a fast-attack averaging detector (2 ms attack, 20 ms release) must PASS; a static tanh
+    clipper must PASS; a sag-like lag (instant attack, 80 ms release) must FAIL. Returns the number of failures."""
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    T, Rt = -30.0, 8.0; G = lambda L: -np.maximum(0.0, L - T) * (1 - 1 / Rt)
+    def lim(kind):
+        def f(x):
+            x = np.asarray(x, float); L = _env_db_1ms(np.r_[np.zeros(int(0.005 * SR)), x])[:len(x) // 48 + 1]; L = np.r_[L, np.full(len(x) // 48 + 2 - len(L), L[-1])]
+            if kind == "peak": det = np.array([L[max(0, i - 70):i + 1].max() for i in range(len(L))])
+            else:
+                det = np.empty(len(L)); v = -200.0; aa, rr = (np.exp(-1 / 2.0), np.exp(-1 / 20.0)) if kind == "avg" else (0.0, np.exp(-1 / 80.0))
+                for i, l in enumerate(L):
+                    c = aa if l > v else rr; v = c * v + (1 - c) * l; det[i] = v
+            g = np.repeat(G(det), 48)[:len(x)]; return x * 10 ** (g / 20)
+        return f
+    amps = {"peak detector (70 ms hold)": (lim("peak"), "FAIL"), "fast-attack averaging limiter": (lim("avg"), "PASS"),
+            "static tanh clipper": ((lambda x: np.tanh(3 * np.asarray(x, float)) / 3), "PASS"), "sag-like lag (80 ms release)": (lim("sag"), "FAIL")}
+    x, ons = onset_stimulus(True); syn = [(n, o) for n, o in ons if not n.endswith(" s")]
+    for nm, (f, want) in amps.items():
+        st = onset_static_curve(f, ONSET_STATIC_FREQS[::2]); y = f(x); yl = f(x * 0.01) * 100.0
+        r = onset_duck_measure(x, y, syn, yl, st, detail=True); w = max(r, key=lambda t: t[1])
+        got = "FAIL" if w[1] > LIMITS["onset_duck_db"] else "PASS"
+        chk(f"static expectation: {nm}", got == want, f"{got} (want {want}): worst depth {w[1]:.1f} dB ({w[0]}, {w[2]} ms; its line dip {w[3]:.1f} dB)")
     return fails
 
 def onset_duck_selftest(verbose=True):
@@ -3585,7 +3655,7 @@ def main():
         out = sys.argv[sys.argv.index("--write-onset-stimulus") + 1]; x, ons = onset_stimulus(False); sf.write(out, x.astype(np.float32), SR, subtype="FLOAT")
         json.dump([[n, int(o)] for n, o in ons], open(os.path.splitext(out)[0] + "_onsets.json", "w"), indent=0); print(f"wrote {out} ({len(x) / SR:.1f} s, {len(ons)} onsets)"); return
     if "--selftest" in sys.argv:
-        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest()
+        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest()
         try:
             import peaq
         except ImportError:

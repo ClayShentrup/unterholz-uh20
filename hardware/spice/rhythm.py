@@ -10,6 +10,11 @@ import supply
 def taperA(x): return 0.2 * x if x <= 0.5 else 0.1 + 1.8 * (x - 0.5)
 def audioLaw(x): return (81.0 ** x - 1) / 80   # the smooth audio law (v0.5)
 def levelLaw(x): return 10 ** (-2 * (1 - x)) if x >= 0.02 else 10 ** -1.96 * x / 0.02   # LAUT, SUMME, ANTRIEB (v0.5)
+def masterLaw(x):   # (round 9c) the engine's masterLaw: the level law to 7.5, the slope easing to 2.5 dB per unit by 8.5
+    u = 10 * x
+    if u <= 7.5: return levelLaw(x)
+    a = min(u - 7.5, 1.0); db = -10 + 4 * a - 1.5 * (a ** 3 - a ** 4 / 2) + (2.5 * (u - 8.5) if u > 8.5 else 0.0)
+    return 10 ** (db / 20)
 def bassLaw(x): return 0.6 * (28.0 ** x - 1) / 27   # a 15k audio pot, as a fraction of the stack's 25k (v0.5 round 5)
 def middleLaw(x): return (9.0 ** x - 1) / 8.0   # the stock 2.5k mid pot on an audio taper (v0.5 round 5)
 def presenceR(p10):
@@ -129,13 +134,14 @@ RPR pn 0 {presenceR(pres):.9g}
 DRIVE = dict(dcc=3.3e-9, drtop=165e3, drbot=82e3, drstop=47e3, drs=6.2e3, dcs=0.0, dcd=1e-9)   # (round 9) degenerated (no bypass), 165k / 82k, 3.3n
 # (round 9) the Drive limiter (the engine's LimParts): a J201 VCR shunt in Ra / Rb, the half-drain feedback 1M / 1M, makeup x G, peak
 # detector (round 9b: the rectifier averaged by Ratt into Ca, 20 ms), control Vc = K (env - Vth) - Voff in [VcMin, 0]
-LIM = dict(cin=3.3e-9, ra=390e3, rb=10e3, g=69.0, rg=1e6, ratt=20e3, rrel=100e3, ca=1e-6, rsm=100.0, csm=1e-6, k=4.0, voff=1.6, thr=0.95, vcmin=-6.0, vcmax=0.0, rgain=1e3, cgain=47e-6, rbott=330e3, lo_db=11.0)
+LIM = dict(cin=3.3e-9, ra=390e3, rb=10e3, g=69.0, rg=1e6, ratt=50e3, rrel=100e3, ca=1e-6, rsm=100.0, csm=1e-6, k=0.7, voff=1.6, thr=0.85, vcmin=-6.0, vcmax=0.0, rgain=1e3, cgain=47e-6, rbott=330e3, lo_db=8.0)
 # (round 9) the crunch's bass trim at Q2's coupling (the engine's BT_*): 15n || (205n + a 100k digital pot from LAUT's gang)
 # (round 9) the Drive branch in the blend summer: +2 dB (an op-amp summer), and the MCU's digital pot from ANTRIEB easing in -5 dB over 6..10
 DOP = dict(base=1.25, lead=-3.4, lo=6.0, hi=10.0)   # (round 9c) +1.25 dB, and -3.4 dB quadratic from Drive 6 to 10
 BT = dict(ca=15e-9, cb=205e-9, rmin=40.0, rmax=1e6)   # a 1M digital pot (X9C105-type)
-def bass_trim_r(volume):
-    t = min(max((volume - 5) / 3, 0.0), 1.0); return BT["rmin"] + BT["rmax"] * t * t * t
+def bass_trim_r(volume, drive=0.0):
+    t = min(max((volume - 5) / 3, 0.0), 1.0); d = min(max(drive / 4, 0.0), 1.0)
+    return BT["rmin"] + BT["rmax"] * t * t * t * (1 - d * d * (3 - 2 * d))   # (round 9c) fading out with ANTRIEB over 0..4
 # SAG parts (v0.5), as SagParts in the engine
 SAG = dict(law=0.75, reff=50.0, ra=33e3, rr=100e3, c=1e-6, kl=0.5, kp=22e3 / (2 * 30e3), dmax=17.0)
 # CLIP parts (v0.5, the character Clip), as ClipParts and clipGain in the engine: the MCU's law from its ONSET table
@@ -197,7 +203,7 @@ def drive_stage(dv, kn):
     L = {k: kn.get("lim_" + k, v) for k, v in LIM.items()}
     tq = min(max((kn.get("drive", 0) - DOP["lo"]) / (DOP["hi"] - DOP["lo"]), 0.0), 1.0); dop = 10 ** ((DOP["base"] + DOP["lead"] * tq * tq) / 20)
     vth = L["thr"] * (d["drtop"] + 100e3 + L["rbott"]) / (100e3 * dv + L["rbott"])
-    tl = min(max(kn.get("drive", 0) / 6.0, 0.0), 1.0); vth *= 10 ** (L["lo_db"] * (1 - tl * tl * (3 - 2 * tl)) / 20)   # (round 9c) the MCU's raise at low Drive
+    tl = min(max((kn.get("drive", 0) + 3.0) / 11.0, 0.0), 1.0); vth *= 10 ** (L["lo_db"] * (1 - tl * tl * (3 - 2 * tl)) / 20)   # (round 9c) the MCU's raise at low Drive (smoothstep -3..8)
     return f"""* DRIVE: Q1 follower -> 1k -> {d['dcc']:.3g} -> {d['drtop']:.3g} -> 100k log pot ({d['drbot']:.3g} below) -> {d['drstop']:.3g} gate stopper
 *   -> cascaded J201 (68k || {d['dcd']:.3g}, {d['drs']:.3g} || {d['dcs']:.3g}) -> its follower
 * the limiter's reference: the 18 V supply's mid-rail (a divider and a buffer)
@@ -248,7 +254,7 @@ RTH1 bdx d1b 6.8k"""
 def netlist(amp, kn, out):
     J, JM, LIB = jm(kn)
     t = min(max((6.0 ** (kn["treble"] / 10) - 1) / 5, 0.0004), 0.9996); b = max(bassLaw(kn["bass"] / 10), 0.0004); m = max(middleLaw(kn["middle"] / 10), 0.004)
-    vv = min(max(levelLaw(kn["volume"] / 10), 0.0005), 0.9995); ma = min(max(levelLaw(kn["master"] / 10), 0.0005), 0.9995)
+    vv = min(max(masterLaw(kn["volume"] / 10), 0.0005), 0.9995); ma = min(max(masterLaw(kn["master"] / 10), 0.0005), 0.9995)
     jub = kn["jubilee"]; con = jub >= 0.05
     dr = kn.get("drive", 0); don = dr >= 0.05; dv = min(max(levelLaw(dr / 10), 0.0005), 0.9995)
     pres = min(max(kn["presence"] / 10, 0), 1); rail = 31.1 - 0.9 - 0.05 * 0.3 * 3 - 3.0
@@ -286,7 +292,7 @@ RV2 vw 0 {100e3*vv:.6g}
 * (round 9) the bass trim: 15n || (205n + the LAUT-ganged digital pot)
 C2A vw g2 {BT['ca']:.6g}
 C2B vw nbt {BT['cb']:.6g}
-RBT nbt g2 {bass_trim_r(kn['volume']):.6g}
+RBT nbt g2 {bass_trim_r(kn['volume'], kn.get('drive', 0)):.6g}
 RG2 g2 0 100k
 * Q2: 47k / 2.2k || 22u -> 22n -> 100k / 6.8k
 {J}2 d2 g2 s2 {JM}

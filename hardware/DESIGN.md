@@ -42,13 +42,13 @@ discrete JFET-VCR limiter, as the 1176 builds one, so every part is in ngspice's
   half-drain feedback puts into v, Vc / 2M, never reaches the detector) -> the Drive pot. The J201's gate takes 1M from the control
   voltage and 1M from its own drain: the half-drain feedback that cancels the channel's even-order term, so the VCR stays a resistor.
   The signal across it is the limited signal at 1/40 (tens of mV), where that holds.
-- **Detector.** A precision full-wave rectifier on the makeup amp's output, averaged by 20k into 1 uF (20 ms), buffered, into the
-  control amp, Vc = 4 (env - Vth) - 1.6 V, held between -6 and 0 V by diodes, so the gate never conducts. (The first version was a
+- **Detector.** A precision full-wave rectifier on the makeup amp's output, averaged by 50k into 1 uF (50 ms), buffered, into the
+  control amp, Vc = 0.7 (env - Vth) - 1.6 V (a low loop gain: at K 4 the loop rang on hard picks at Drive 10 and the onset_duck check read the ripple as ducks), held between -6 and 0 V by diodes, so the gate never conducts. (The first version was a
   peak detector, 3.3k into 1 uF with 100k across it and a 10 ms RC after it: on a hard pick its capacitor charged to the transient
   before the gain reduction arrived, Vc pinned at full reduction until the 100 ms release let it go, and the note's first 70 ms sat
   about 10 dB under its own sustain, a dip that swells back. Averaging, a pick cannot charge it past the note.)
 - **Threshold.** The threshold amp's input resistor is the Drive pot's third gang (its lower section with 330k in series, a rheostat):
-  Vth = 0.95 V (165k + 100k + 330k) / (100k dv + 330k). Referred to the Drive stage's gate the hold level (as a sine's peak) rises with
+  Vth = 0.85 V (165k + 100k + 330k) / (100k dv + 330k). Referred to the Drive stage's gate the hold level (as a sine's peak) rises with
   Drive (about 0.70 V at 5.5, 0.84 V at 8, 1.08 V at 10): Drive 8 holds a long, sustaining note, Drive 10 a hotter one whose tail still cleans up.
 - **The Drive stage** is degenerated (Rs 6.2k, no source bypass) and its pot is gentler (165k above the 100k log pot, 82k below: Drive 8
   to 10 is 3.5 dB): the limiter, not raw gain, carries the top of the knob. Its 3.3 nF coupling capacitor is a bass trim after the
