@@ -1687,6 +1687,42 @@ def clip_half_rule_selftest(verbose=True):
     chk("half_rule R: no descriptor over the whole travel fails", c["status"] == "FAIL" and "whole travel" in c["detail"], c["detail"][:120])
     return fails
 
+def clip_desc_cont_selftest(verbose=True):
+    """(2026-11-30, ruled) the whole-travel descriptor's JND fraction, continuous in R over 0-10 (audibility_steps 2, half_rule R),
+    on a mock Clip (an even-order term growing with it, strength k) through the quarters check: a large change (R 0-10 under
+    0.90) with every descriptor's JND out of reach PASSes; a smaller one (R 0-10 near 0.95) with none reachable FAILs; and in
+    between the crest's JND set just under and just over crest / fraction flips the verdict. Returns the number of failures."""
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    chk("clip_desc_fraction", abs(clip_desc_fraction(0.985) - 1) < 1e-9 and clip_desc_fraction(0.90) == 0 and clip_desc_fraction(0.80) == 0 and abs(clip_desc_fraction(0.9425) - 0.5) < 1e-9,
+        f"R 0.985 -> {clip_desc_fraction(0.985):.2f}, 0.9425 -> {clip_desc_fraction(0.9425):.2f}, 0.90 -> {clip_desc_fraction(0.90):.2f}, 0.80 -> {clip_desc_fraction(0.80):.2f}")
+    PM = _perceptual(); di = guitar_di(seed=2); clip_ = di[:int(9 * SR)]
+    class Mock:
+        def __init__(s, k, cc): s.k = k; s.s = {"knobs": ["clip"], "quarter_knobs": ["clip"], "gain_knobs": ["clip"], "base": {"clip": 0}, "fixed": {}, "contexts": [{"name": "ctx", "knobs": {}}], "clip_character": cc}
+        def render(s, x, kn, cab=True, **a):
+            x = np.asarray(x, float); m = {**s.s["base"], **kn}.get("clip", 0) / 10; f0 = np.tanh(6 * x) / 6
+            return f0 + s.k * m * f0 ** 2
+    from concurrent.futures import ThreadPoolExecutor
+    import io, contextlib
+    big = {"min_spread_db": 1e9, "min_rough_rel": 1e9, "min_attack_db": 1e9, "min_sharp_rel": 1e9}
+    def run(k, crest_jnd):
+        cc = dict({"knob": "clip", "contexts": [{"name": "ctx", "knobs": {}}], "audibility_steps": 2, "min_crest_db": crest_jnd}, **big); Rp = Report()
+        with ThreadPoolExecutor(2) as pool, contextlib.redirect_stdout(io.StringIO()): t_quarters(Mock(k, cc), Rp, pool, True, di)
+        return {r["case"]: r for r in Rp.rows}.get("clip (ctx)")
+    def r010(k):
+        m = Mock(k, {}); return PM.difference_R(m.render(clip_, {"clip": 0}), m.render(clip_, {"clip": 10}))
+    for k, want, nm in ((12.0, "PASS", "a large change, every descriptor out of reach"), (1.5, "FAIL", "a smaller change, no descriptor reachable")):
+        R_ = r010(k); r = run(k, 1e9)
+        chk(f"continuous descriptor rule: {nm}", r["status"] == want, f"R 0-10 {R_:.4f} (fraction {clip_desc_fraction(R_):.2f}): {r['status']} (want {want}); {r['detail'][r['detail'].find('0-10 (R'):][:90]}")
+    km = 3.0; Rm = r010(km); fr = clip_desc_fraction(Rm); m = Mock(km, {}); cw = abs(PM.crest_db(m.render(clip_, {"clip": 10})) - PM.crest_db(m.render(clip_, {"clip": 0})))
+    if 0 < fr < 1:
+        a, b = run(km, 0.9 * cw / fr), run(km, 1.1 * cw / fr)
+        chk("continuous descriptor rule: it scales with R", a["status"] == "PASS" and b["status"] == "FAIL", f"R 0-10 {Rm:.4f}, fraction {fr:.2f}, crest moves {cw:.3f} dB: JND {0.9 * cw / fr:.3f} -> {a['status']}, {1.1 * cw / fr:.3f} -> {b['status']}")
+    else: chk("continuous descriptor rule: it scales with R", False, f"the mid mock's R 0-10 {Rm:.4f} gives fraction {fr:.2f}: not a mid case")
+    return fails
+
 def quarters_extra_selftest(verbose=True):
     """(2026-11-29) the quarters' extra measures on a mock compressor (-40 dBFS, ratio 10, instant attack): a knob that changes only
     its release time (0.3 to 4.8 s) must PASS, with the sustain measure alone moving 0.5 dB/s in every quarter; a knob that does nothing
@@ -1792,7 +1828,7 @@ def t_quarters(amp, R, pool, quick, di):
         tx = dict(pool.map(tex, [(ci, v) for ci in allp if ci not in clean for v in st]))
         # (2026-11-29, Clay's ruling) clip_character.audibility_steps 2: a character Clip is judged by halves (0-5, 5-10), not quarters
         nseg = int(cc.get("audibility_steps", 4)); segs = [(st[0], st[2]), (st[2], st[4])] if nseg == 2 else [(st[i], st[i + 1]) for i in range(4)]
-        dR = dict(pool.map(lambda j: (j, PM.difference_R(tx[(j[0], j[1][0])][0], tx[(j[0], j[1][1])][0])), [(ci, sg) for ci in allp if ci not in clean for sg in segs]))
+        dR = dict(pool.map(lambda j: (j, PM.difference_R(tx[(j[0], j[1][0])][0], tx[(j[0], j[1][1])][0])), [(ci, sg) for ci in allp if ci not in clean for sg in segs + ([(st[0], st[4])] if nseg == 2 else [])]))
     for ci, (cn, ck) in enumerate(cl):
         for k in ks:
             if (ci, k, st[0]) not in res: continue
@@ -1805,9 +1841,9 @@ def t_quarters(amp, R, pool, quick, di):
                     d0, d1 = tx[(ci, st[0])][1], tx[(ci, st[4])][1]
                     dw = {"spread": d1["spread"] - d0["spread"], "crest": d1["crest"] - d0["crest"], "rough": d1["rough"] / max(d0["rough"], 1e-3) - 1,
                           "attack": d1["attack"] - d0["attack"], "sharp": d1["sharp"] / max(d0["sharp"], 1e-9) - 1}
-                    mw = [n_ for n_ in dw if abs(dw[n_]) >= wq[ci] * jnd[n_]]
-                    if len(mw) < cc.get("min_descriptors", 1): bad.append("0-10 (no texture descriptor past its JND over the whole travel)")
-                    desc.append("0-10: " + (", ".join(mw) if mw else "no descriptor past its JND"))
+                    fr_ = clip_desc_fraction(dR[(ci, (st[0], st[4]))]); mw = [n_ for n_ in dw if abs(dw[n_]) >= fr_ * wq[ci] * jnd[n_]]
+                    if fr_ > 0 and len(mw) < cc.get("min_descriptors", 1): bad.append(f"0-10 (no texture descriptor past {fr_:.2f} of its JND over the whole travel)")
+                    desc.append(f"0-10 (R {dR[(ci, (st[0], st[4]))]:.4f}, JND fraction {fr_:.2f}): " + (", ".join(mw) if mw else "no descriptor past it"))
                 for a_, b_ in segs:
                     d0, d1 = tx[(ci, a_)][1], tx[(ci, b_)][1]
                     dd = {"spread": d1["spread"] - d0["spread"], "crest": d1["crest"] - d0["crest"], "rough": d1["rough"] / max(d0["rough"], 1e-3) - 1,
@@ -2203,6 +2239,12 @@ def clip_loudness_dis(cc):
         out.append((f"{os.path.splitext(os.path.basename(path))[0]} {st / SR:.0f}-{(st + n) / SR:.0f} s", x[st:st + n]))
     return out, miss
 
+def clip_desc_fraction(r010):
+    """(2026-11-30, ruled) with audibility_steps 2 and half_rule "R", the fraction of a JND the whole-travel descriptor must reach,
+    continuous in the difference R over 0-10: clamp((R - 0.90) / (0.985 - 0.90), 0, 1) (a full JND at R 0.985, none at 0.90 and
+    under: where R says the change is large the descriptors are blind to it, Hanwell's Gain 9 at R 0.853-0.855)"""
+    return float(np.clip((r010 - 0.90) / (0.985 - 0.90), 0.0, 1.0))
+
 def clip_clean_thd(amp, cc, kn):
     """(2026-11-29, ruled) Clip 0's hard-pick THD at a context, as the brief measures its references (stepped_thd at the -18 dBFS
     step, 220 Hz, the spec's gain_map_measure harmonics and cab), and whether it is at or under clip_character.clean_thd_max
@@ -2339,7 +2381,10 @@ def t_clip_character(amp, R, pool, quick, di):
                           "attack": rb["attack"] - ra["attack"], "sharp": rb["sharp"] / max(ra["sharp"], 1e-9) - 1}
                     mh = [k_ for k_ in dh if abs(dh[k_]) >= wgt * mins[k_]]
                     if len(mh) < cc.get("min_descriptors", 1): bad.append(f"Clip {nm_}: no texture descriptor reaches {wgt:.2f} of its JND (audibility_steps 2)")
-            elif len(moved) < cc.get("min_descriptors", 1): bad.append(f"no texture descriptor reaches {wgt:.2f} of its JND" + (" over 0-10 (audibility_steps 2: halves on R, descriptors over the whole travel)" if int(cc.get("audibility_steps", 0)) == 2 else ""))
+            elif int(cc.get("audibility_steps", 0)) == 2:   # (half_rule "R") the whole-travel descriptor, its JND fraction continuous in R 0-10
+                fr_ = clip_desc_fraction(d010); mv2 = [k_ for k_ in dd if abs(dd[k_]) >= fr_ * wgt * mins[k_]]
+                if fr_ > 0 and len(mv2) < cc.get("min_descriptors", 1): bad.append(f"no texture descriptor reaches {fr_ * wgt:.2f} of its JND over 0-10 (audibility_steps 2: halves on R; the fraction {fr_:.2f} from R 0-10 {d010:.4f})")
+            elif len(moved) < cc.get("min_descriptors", 1): bad.append(f"no texture descriptor reaches {wgt:.2f} of its JND")
         fmt = {"spread": "{:+.1f} dB", "crest": "{:+.2f} dB", "rough": "{:+.0%}", "attack": "{:+.1f} dB", "sharp": "{:+.0%}"}
         detail = (f"pdl {' / '.join('%.1f' % x['pdl'] for x in r)} dB at {knob} {'/'.join(f'{v:g}' for v in steps)} (window +/-{win:.1f}: one {g} unit "
                   f"{lo:g}->{hi:g} moves {unit:.1f}); LUFS {' / '.join(f'{x:+.1f}' for x in dl)}; "
@@ -4349,7 +4394,7 @@ def main():
         out = sys.argv[sys.argv.index("--write-onset-stimulus") + 1]; x, ons = onset_stimulus(False); sf.write(out, x.astype(np.float32), SR, subtype="FLOAT")
         json.dump([[n, int(o)] for n, o in ons], open(os.path.splitext(out)[0] + "_onsets.json", "w"), indent=0); print(f"wrote {out} ({len(x) / SR:.1f} s, {len(ons)} onsets)"); return
     if "--selftest" in sys.argv:
-        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + quarters_extra_selftest() + clip_clean_thd_selftest() + ci_mode_selftest() + speaker_dc_zero_selftest() + clip_halves_selftest() + clip_pdl_real_selftest() + cliffs_thd_selftest() + std_music_selftest() + clip_half_rule_selftest()
+        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + quarters_extra_selftest() + clip_clean_thd_selftest() + ci_mode_selftest() + speaker_dc_zero_selftest() + clip_halves_selftest() + clip_pdl_real_selftest() + cliffs_thd_selftest() + std_music_selftest() + clip_half_rule_selftest() + clip_desc_cont_selftest()
         try:
             import peaq
         except ImportError:

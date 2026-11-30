@@ -60,6 +60,21 @@ under 0.985 and a texture descriptor past its JND, at every distorted context; t
     Volume 8 / Master 3 -1.5 (2.0), high Master -0.6 (1.4), clean -1.0 (3.0).
   - On the puzzle phrase, Clip 10 against Clip 0: -0.21, -0.36, -0.12, -0.17, +0.04, -0.17 (the anchor -0.17); clean +0.36
     (round 10c's base law, weight 0.03).
+- **Touch at Clip 10 at high gain** (Hanwell's release blocker, checked here too). Clip 10 made soft picks as dirty as hard ones:
+  clean-up -0.6 dB at Drive 10 / Master 9.5; +1.0 / -3.5 at Volume 10 / Master 10 (Clip 7.5 / 10; floor 3). Two causes:
+  - The bias ran at full strength where the holds had run out (their laws clamp at 0). The bias now also fades with how hard the
+    LEDs are driven at Clip 10 (G times the base hold) over +2..+7 dB. The calibrated contexts sit at +0.4 dB or less.
+  - The knee did not rise with gain. It now rises in proportion below an onset of 0.55 (ONSET_HOT 0.2 -> 0.55, HOT_POW 0.3 -> 1.0).
+    The calibrated onsets are 0.59 or more.
+  - After: Clip 7.5 / 10 clean-up of 17-27 dB at Drive 8, Drive 10, Drive 10 / Master 9.5, high Master and Drive 8 / Master 9.5,
+    and 7.1 / 5.4 at Volume 10 / Master 10. The spec holds 12 touch_contexts there.
+- **The hottest settings in clip_character** (Drive 10, Drive 10 / Master 9.5, Volume 10 / Master 10).
+  - There G at Clip 10 is over 5 dB; the calibration's contexts are at 3.95 dB or less.
+  - Clip read 0.3-0.4 LU louder from 2.5 up (the LEDs clip ahead of the downstream squash), and up to +1.03 dB of pdl on the four DIs.
+  - Fix: TR_G -0.15 dB of hold and PX_G -0.14 dB of makeup (in step with the drive law, (Clip / 10)^0.35) per dB of G over 5 dB.
+  - After: loudness mean within ±0.28 LU, each DI within 0.5. Halves: R 0.962 / 0.971, 0.944 / 0.982, 0.936 / 0.975.
+  - Volume 10 / Master 10's first half moves no single descriptor past its JND although its R is the clearest of the ten. The rule
+    there is the suite's default R (descriptors over 0-10; the coordinator's ruling); the other nine pass R+desc too.
 - **Netlist.** rhythm.py has the DAC, the level shifter (10k / 10k, + input at 1.024 V) and both references. compare.py at
   Volume 8 / Master 3 / Clip 10 (VB -1.11 V): the speaker within -51.6 dB of ngspice, the first stage -73.7 dB.
 

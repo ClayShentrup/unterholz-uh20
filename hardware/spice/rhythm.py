@@ -188,7 +188,7 @@ def clip_trim_db(clip, drive, volume, master):
     return base_hold_law(drive, volume, master) * t ** c["tr_pow"] + bias_hold_db(clip, drive, volume, master)
 def base_hold_law(drive, volume, master):   # the base hold at Clip 10 (engine baseHoldLaw): TR_H above SUMME 7.84, TR_G past a drive G of 5 dB
     c = CLIPCAL; on = max(onset_at(drive, volume, master), 1e-3)
-    return (min(0.0, c["tr_a"] + c["tr_b"] * math.log(on) + c["tr_m"] * (min(max(master, 0), 10) - 7.84) + c["tr_h"] * max(0.0, min(max(master, 0), 10) - 7.84))
+    return (min(0.0, c["tr_a"] + c["tr_b"] * math.log(on) + c["tr_m"] * (min(max(master, 3), 10) - 7.84) + c["tr_h"] * max(0.0, min(max(master, 0), 10) - 7.84))
             + c["tr_g"] * hot_excess_db(drive, volume, master))
 def hot_excess_db(drive, volume, master):   # how far the drive G at Clip 10 is past 5 dB (the hottest settings)
     return max(0.0, 20 * math.log10(clip_gain(10, drive, volume, master)) - 5.0)
@@ -196,7 +196,7 @@ def bias_hold_db(clip, drive, volume, master):   # the bias's own hold, in step 
     c = CLIPCAL
     if clip < 0.05 or c["cbias"] == 0: return 0.0
     on = max(onset_at(drive, volume, master), 1e-3)
-    xb = min(0.0, c["xb_a"] + c["xb_b"] * math.log(on) + c["xb_m"] * (min(max(master, 0), 10) - 7.84) + c["xb_d"] * min(max(drive, 0), 10) / 10)
+    xb = min(0.0, c["xb_a"] + c["xb_b"] * math.log(on) + c["xb_m"] * (min(max(master, 3), 9.5) - 7.84) + c["xb_d"] * min(max(drive, 0), 10) / 10)
     return xb * bias_fade(drive, volume, master) * bias_frac(clip) ** c["xb_p"]
 def base_led_drive_db(drive, volume, master):   # how hard the LEDs are driven at Clip 10 by the base hold alone
     return 20 * math.log10(clip_gain(10, drive, volume, master)) + base_hold_law(drive, volume, master)
@@ -205,17 +205,17 @@ def bias_fade(drive, volume, master):   # the bias fades out where the stages af
     y = min(max((base_led_drive_db(drive, volume, master) - c["cb_ld0"]) / (c["cb_ld1"] - c["cb_ld0"]), 0.0), 1.0)
     return (1 - x * x * (3 - 2 * x)) * (1 - y * y * (3 - 2 * y))
 def bias_volts(drive, volume, master):   # the bias at Clip 10, set from SUMME by the controller (CLIPCAL cbias at SUMME 7.84)
-    c = CLIPCAL; return c["cbias"] * min(max(1 + c["cb_m"] * (min(max(master, 0), 10) - 7.84), 0.5), 1.5) * bias_fade(drive, volume, master)
+    c = CLIPCAL; return c["cbias"] * min(max(1 + c["cb_m"] * (min(max(master, 3), 9.5) - 7.84), 0.5), 1.5) * bias_fade(drive, volume, master)
 def bias_frac(clip):   # the share of the LEDs' bias (the drive op-amp's reference) at this Clip position
     c = CLIPCAL; return min(max((clip - c["cb_lo"]) / (10 - c["cb_lo"]), 0.0), 1.0) ** c["cb_p"]
 def clip_post_db(clip, drive, volume, master):
     if clip < 0.05: return 0.0
     c = CLIPCAL; on = max(onset_at(drive, volume, master), 1e-3); t = min(max(clip / 10, 0.0), 1.0)
     qp = min(max(c["px_pow"] + c["px_q1"] * math.log(on), 0.3), 4.0)
-    return (max(0.0, c["px_a"] + c["px_b"] * math.log(on) + c["px_m"] * (min(max(master, 0), 10) - 7.84) + c["px_h"] * max(0.0, min(max(master, 0), 10) - 7.84) + c["px_d"] * min(max(drive, 0), 10) / 10) * t ** qp
+    return (max(0.0, c["px_a"] + c["px_b"] * math.log(on) + c["px_m"] * (min(max(master, 3), 10) - 7.84) + c["px_h"] * max(0.0, min(max(master, 0), 10) - 7.84) + c["px_d"] * min(max(drive, 0), 10) / 10) * t ** qp
             + c["px_g"] * hot_excess_db(drive, volume, master) * t ** CLIP["cpow"]
             - c["pb_k"] * bias_hold_db(clip, drive, volume, master)
-            + (0.0 if c["cbias"] == 0 else (c["pb_0"] + c["pb_b"] * math.log(on) + c["pb_m"] * (min(max(master, 0), 10) - 7.84) + c["pb_d"] * min(max(drive, 0), 10) / 10) * bias_fade(drive, volume, master) * bias_frac(clip) ** c["xb_p"]))
+            + (0.0 if c["cbias"] == 0 else (c["pb_0"] + c["pb_b"] * math.log(on) + c["pb_m"] * (min(max(master, 3), 9.5) - 7.84) + c["pb_d"] * min(max(drive, 0), 10) / 10) * bias_fade(drive, volume, master) * bias_frac(clip) ** c["xb_p"]))
 def clip_stage(jub, kn):
     """CLIP at Q1's follower (node b1 -> b1c): 2.2u into the drive (PGA2311 channel 1 with its x1/4 and x4: a gain block G), Rs, the
     LEDs (two in series +, one -), buffer, channel 2 at 1/G, a buffer referenced to the follower's resting voltage"""
@@ -235,12 +235,15 @@ RBD2 r1024 0 10k
 RBI dac bn 10k
 RBF bn vbias 10k
 EBS vbias 0 r1024 bn 1e6
-BCL co 0 V=({G:.9g}*V(cip)+V(vbias) > {c['vsat'] - 0.5:g}) ? {c['vsat']:g} - 0.5*exp(-({G:.9g}*V(cip)+V(vbias) - {c['vsat'] - 0.5:g})/0.5) : (({G:.9g}*V(cip)+V(vbias) < -{c['vsat'] - 0.5:g}) ? -{c['vsat']:g} + 0.5*exp(({G:.9g}*V(cip)+V(vbias) + {c['vsat'] - 0.5:g})/0.5) : {G:.9g}*V(cip)+V(vbias))
+* (clicks) the references take vbias through 10k / 1u (10 ms), so a knob move that shifts the bias glides
+RBRC vbias vbf 10k
+CBRC vbf 0 1u
+BCL co 0 V=({G:.9g}*V(cip)+V(vbf) > {c['vsat'] - 0.5:g}) ? {c['vsat']:g} - 0.5*exp(-({G:.9g}*V(cip)+V(vbf) - {c['vsat'] - 0.5:g})/0.5) : (({G:.9g}*V(cip)+V(vbf) < -{c['vsat'] - 0.5:g}) ? -{c['vsat']:g} + 0.5*exp(({G:.9g}*V(cip)+V(vbf) + {c['vsat'] - 0.5:g})/0.5) : {G:.9g}*V(cip)+V(vbf))
 RCS co cl {c['rs']:.6g}
 DC1 cl cl2 LED
 DC2 cl2 0 LED
 DC3 0 cl LED
-BREF b1c 0 V=(V(cl)-V(vbias))*{(max(G, c["g0"]) / c["g0"]) ** (c["mkb"] + c["mkh"] * max(0.0, math.log(c["mk_on"] / max(onset_at(kn.get("drive", 0), kn["volume"], kn["master"]), 1e-3)))) / G0_:.9g}+V(vref)
+BREF b1c 0 V=(V(cl)-V(vbf))*{(max(G, c["g0"]) / c["g0"]) ** (c["mkb"] + c["mkh"] * max(0.0, math.log(c["mk_on"] / max(onset_at(kn.get("drive", 0), kn["volume"], kn["master"]), 1e-3)))) / G0_:.9g}+V(vref)
 * (round 9) the return's reference: the follower through 100k / 2.2u, buffered: the input coupling's exact complement, so Clip switches in seamlessly
 RREF b1 vrf 100k
 CREF vrf 0 2.2u
