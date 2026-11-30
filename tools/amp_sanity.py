@@ -1655,6 +1655,38 @@ def std_music_selftest(verbose=True):
     chk("tone rows over the 32x, audible on the real DIs: FAIL", b and b[0]["status"] == "FAIL", (b[0]["status"] + ": " + b[0]["detail"][-140:]) if b else "no row")
     return fails
 
+def clip_half_rule_selftest(verbose=True):
+    """(2026-11-30, ruled) audibility_steps 2 judges each half on R alone and the descriptors over the whole 0-10: a mock Clip (an
+    even-order term growing with it) whose crest moves past its JND over 0-10 but not within either half (the JND placed between,
+    the other descriptors' JNDs out of reach) PASSes by the default half_rule "R" and FAILs by "R+desc"; with the crest JND also
+    out of reach (no descriptor over the whole travel) it FAILs. Returns the number of failures."""
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    PM = _perceptual(); di = guitar_di(seed=2); clip_ = di[:int(9 * SR)]
+    class Mock:
+        def __init__(s, cc): s.s = {"knobs": ["clip"], "quarter_knobs": ["clip"], "gain_knobs": ["clip"], "base": {"clip": 0}, "fixed": {}, "contexts": [{"name": "ctx", "knobs": {}}], "clip_character": cc}
+        def render(s, x, kn, cab=True, **a):
+            x = np.asarray(x, float); m = {**s.s["base"], **kn}.get("clip", 0) / 10; f0 = np.tanh(6 * x) / 6
+            return f0 + 3.0 * m * f0 ** 2
+    m0 = Mock({}); cr = {v: PM.crest_db(m0.render(clip_, {"clip": v})) for v in (0, 5, 10)}
+    h = max(abs(cr[5] - cr[0]), abs(cr[10] - cr[5])); w = abs(cr[10] - cr[0])
+    if not (h < w): chk("half_rule (mock)", False, f"the mock's crest does not add up over the travel: halves {h:.3f}, whole {w:.3f}"); return fails
+    big = {"min_spread_db": 1e9, "min_rough_rel": 1e9, "min_attack_db": 1e9, "min_sharp_rel": 1e9}
+    from concurrent.futures import ThreadPoolExecutor
+    import io, contextlib
+    def run(extra):
+        cc = dict({"knob": "clip", "contexts": [{"name": "ctx", "knobs": {}}], "audibility_steps": 2}, **big, **extra); Rp = Report()
+        with ThreadPoolExecutor(2) as pool, contextlib.redirect_stdout(io.StringIO()): t_quarters(Mock(cc), Rp, pool, True, di)
+        return {r["case"]: r for r in Rp.rows}.get("clip (ctx)")
+    jn = (h + w) / 2
+    a, b, c = run({"min_crest_db": jn}), run({"min_crest_db": jn, "half_rule": "R+desc"}), run({"min_crest_db": 1e9})
+    chk("half_rule R: halves on R, crest past its JND over 0-10 only", a["status"] == "PASS", f"crest JND {jn:.3f} dB (halves {h:.3f}, whole {w:.3f}): {a['detail'][a['detail'].find('by half'):][:120]}")
+    chk("half_rule R+desc: the same fails", b["status"] == "FAIL", b["detail"][:120])
+    chk("half_rule R: no descriptor over the whole travel fails", c["status"] == "FAIL" and "whole travel" in c["detail"], c["detail"][:120])
+    return fails
+
 def quarters_extra_selftest(verbose=True):
     """(2026-11-29) the quarters' extra measures on a mock compressor (-40 dBFS, ratio 10, instant attack): a knob that changes only
     its release time (0.3 to 4.8 s) must PASS, with the sustain measure alone moving 0.5 dB/s in every quarter; a knob that does nothing
@@ -1768,14 +1800,21 @@ def t_quarters(amp, R, pool, quick, di):
                 R.check("quarters", f"{k} ({cn})", True, f"skipped: clean by clip_character's rule ({k} 0 pdl at the preamp {clean[ci]:.1f} dB, weight 0): a character Clip is subtle "
                         "at clean settings (Clay's spec); clip_character judges it"); continue
             if k == cck and cc:
-                bad = []; desc = []
+                bad = []; desc = []; hR = nseg == 2 and cc.get("half_rule", "R") == "R"
+                if hR:   # (2026-11-30, ruled) by halves, each on R alone; the descriptors over the whole 0-10 travel (one past its JND)
+                    d0, d1 = tx[(ci, st[0])][1], tx[(ci, st[4])][1]
+                    dw = {"spread": d1["spread"] - d0["spread"], "crest": d1["crest"] - d0["crest"], "rough": d1["rough"] / max(d0["rough"], 1e-3) - 1,
+                          "attack": d1["attack"] - d0["attack"], "sharp": d1["sharp"] / max(d0["sharp"], 1e-9) - 1}
+                    mw = [n_ for n_ in dw if abs(dw[n_]) >= wq[ci] * jnd[n_]]
+                    if len(mw) < cc.get("min_descriptors", 1): bad.append("0-10 (no texture descriptor past its JND over the whole travel)")
+                    desc.append("0-10: " + (", ".join(mw) if mw else "no descriptor past its JND"))
                 for a_, b_ in segs:
                     d0, d1 = tx[(ci, a_)][1], tx[(ci, b_)][1]
                     dd = {"spread": d1["spread"] - d0["spread"], "crest": d1["crest"] - d0["crest"], "rough": d1["rough"] / max(d0["rough"], 1e-3) - 1,
                           "attack": d1["attack"] - d0["attack"], "sharp": d1["sharp"] / max(d0["sharp"], 1e-9) - 1}
                     w_ = wq[ci]; moved = [n_ for n_ in dd if abs(dd[n_]) >= w_ * jnd[n_]]; r_ = dR[(ci, (a_, b_))]
                     desc.append(f"R {r_:.4f}, " + (", ".join(moved) if moved else "no descriptor past its JND"))
-                    if not (r_ < 1 - w_ * (1 - aud) and len(moved) >= cc.get("min_descriptors", 1)): bad.append(f"{a_:g}-{b_:g}")
+                    if not (r_ < 1 - w_ * (1 - aud) and (hR or len(moved) >= cc.get("min_descriptors", 1))): bad.append(f"{a_:g}-{b_:g}")
                 R.check("quarters", f"{k} ({cn})", not bad, ("not a heard change of texture: " + ", ".join(bad) + "; " if bad else "")
                         + f"by clip_character's measures at weight {wq[ci]:.2f} (preamp Clip 0 pdl {allp[ci]:.1f} dB; R under {1 - wq[ci] * (1 - aud):.4f}, a descriptor past {wq[ci]:.2f} of its JND), by {'half (audibility_steps 2)' if nseg == 2 else 'quarter'}: " + "; ".join(desc))
                 continue
@@ -2292,15 +2331,15 @@ def t_clip_character(amp, R, pool, quick, di):
         if not exempt:
             if d05 > aud_w: bad.append(f"Clip 0 -> 5 not audible (difference R {d05:.4f}, audible under {aud_w:.4f} at weight {wgt:.2f})")
             if d510 > aud_w: bad.append(f"Clip 5 -> 10 not audible (difference R {d510:.4f}, audible under {aud_w:.4f} at weight {wgt:.2f})")
-            if int(cc.get("audibility_steps", 0)) == 2:
-                # (2026-11-29, Clay's ruling) by halves: each of 0-5 and 5-10 a change of texture (descriptors past their JNDs) too
+            if int(cc.get("audibility_steps", 0)) == 2 and cc.get("half_rule", "R") != "R":
+                # (2026-11-29, Clay's ruling; half_rule "R+desc") by halves: each of 0-5 and 5-10 a change of texture too
                 rm = r[i5]
                 for (ra, rb, nm_) in ((r0, rm, "0 -> 5"), (rm, r10, "5 -> 10")):
                     dh = {"spread": rb["spread"] - ra["spread"], "crest": rb["crest"] - ra["crest"], "rough": rb["rough"] / max(ra["rough"], 1e-3) - 1,
                           "attack": rb["attack"] - ra["attack"], "sharp": rb["sharp"] / max(ra["sharp"], 1e-9) - 1}
                     mh = [k_ for k_ in dh if abs(dh[k_]) >= wgt * mins[k_]]
                     if len(mh) < cc.get("min_descriptors", 1): bad.append(f"Clip {nm_}: no texture descriptor reaches {wgt:.2f} of its JND (audibility_steps 2)")
-            elif len(moved) < cc.get("min_descriptors", 1): bad.append(f"no texture descriptor reaches {wgt:.2f} of its JND")
+            elif len(moved) < cc.get("min_descriptors", 1): bad.append(f"no texture descriptor reaches {wgt:.2f} of its JND" + (" over 0-10 (audibility_steps 2: halves on R, descriptors over the whole travel)" if int(cc.get("audibility_steps", 0)) == 2 else ""))
         fmt = {"spread": "{:+.1f} dB", "crest": "{:+.2f} dB", "rough": "{:+.0%}", "attack": "{:+.1f} dB", "sharp": "{:+.0%}"}
         detail = (f"pdl {' / '.join('%.1f' % x['pdl'] for x in r)} dB at {knob} {'/'.join(f'{v:g}' for v in steps)} (window +/-{win:.1f}: one {g} unit "
                   f"{lo:g}->{hi:g} moves {unit:.1f}); LUFS {' / '.join(f'{x:+.1f}' for x in dl)}; "
@@ -4310,7 +4349,7 @@ def main():
         out = sys.argv[sys.argv.index("--write-onset-stimulus") + 1]; x, ons = onset_stimulus(False); sf.write(out, x.astype(np.float32), SR, subtype="FLOAT")
         json.dump([[n, int(o)] for n, o in ons], open(os.path.splitext(out)[0] + "_onsets.json", "w"), indent=0); print(f"wrote {out} ({len(x) / SR:.1f} s, {len(ons)} onsets)"); return
     if "--selftest" in sys.argv:
-        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + quarters_extra_selftest() + clip_clean_thd_selftest() + ci_mode_selftest() + speaker_dc_zero_selftest() + clip_halves_selftest() + clip_pdl_real_selftest() + cliffs_thd_selftest() + std_music_selftest()
+        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + quarters_extra_selftest() + clip_clean_thd_selftest() + ci_mode_selftest() + speaker_dc_zero_selftest() + clip_halves_selftest() + clip_pdl_real_selftest() + cliffs_thd_selftest() + std_music_selftest() + clip_half_rule_selftest()
         try:
             import peaq
         except ImportError:

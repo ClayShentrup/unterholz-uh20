@@ -18,6 +18,53 @@ The deliverable is a schematic of ordinary parts. The plugin (`source/dsp/UH20En
 - First results: cold clipper 0.3%, gain stage 0.7%, input stage 1.0% of swing.
 - Interstage dividers are the tube divider × the next stage's input scale × the previous stage's output scale.
 
+## v0.5 final: Clip in two audible steps (the LEDs' bias), Middle's taper, the reference build (2026-11-30)
+
+**Clip by halves** (Clay's ruling: a character knob is judged by halves, 0-5 and 5-10; each must be audible, by the difference R
+under 0.985 and a texture descriptor past its JND, at every distorted context; the suite's `half_rule` "R+desc").
+- **Why a second mechanism.** With the amount held (round 10c), turning the LEDs up only does one thing once they conduct at all.
+  At Volume 8 / Master 3, R(Clip 0 -> 10) was 0.938-0.947 for every variant tried: the stock LED, a 1N4148 or a Schottky on the
+  single side, Rs 1k-4.7k, KAPPA down to 1.3 (the LEDs taking over completely), the Clip law's CPOW 0.35-1, hold exponent 0.5-2 and
+  switch-in ease 0.5-6. R falls with the square of the difference, so a straight morph splits 0.947 into two halves of about 0.987,
+  neither audible. Across 15 variants the second half's R tracked only Clip 5's pdl excursion (+2.0 dB needed for 0.985, which is
+  the pdl window there).
+- **The bias.** A second texture dimension at the same amount: a DC bias on the LEDs.
+  - An MCP4822 DAC channel feeds an OPA2134 inverting level shifter, giving vbias = 2.048 V - V(dac).
+  - vbias is the reference of the drive op-amp (after the PGA2311's first channel) and of the return buffer, so the string sees
+    G x signal + VB and the return takes VB back off. No DC leaves the stage.
+  - A negative VB brings the single LED in sooner and the pair later: the 2:1 asymmetry turns lopsided, with more even harmonics.
+    A positive bias, toward symmetric, made Clip 10 sound like Clip 0.
+  - The controller sets VB = -0.8 V x share x (1 - 0.08 (SUMME - 7.84)) x fade, with share = (Clip - 2.5) / 7.5. That gives
+    -1.11 V at SUMME 3 (the LEDs alone make the texture there) and -0.69 V at 9.5 (the lopsided edge changed loudness differently
+    from one DI to another).
+  - fade = 1 - smoothstep((onset - 1.0) / 0.3) removes it at clean onsets. There it only clipped the hardest picks, and the makeup
+    for the loudness they lost lifted soft notes: Clip 10 was 0.2 dB off gain-neutral, failing the unit test's -40 dB.
+- **Its hold and makeup.** The bias's own hold is XB x fade x share^2, with XB = -5.545 - 6.909 ln(onset) + 1.548 (SUMME - 7.84)
+  + 3.291 ANTRIEB / 10 dB.
+  - It is on both PGA2311 channels, as round 10c's hold, and fitted at the seven contexts (rms 0.35 dB) for pdl(10) - pdl(0) =
+    -0.17.
+  - The square keeps Clip 5's amount: with share^1, Clip 5 read 1.6-2.1 dB less pdl than Clip 0.
+  - Its makeup, in the jacks' gang after the power section, is -1.0 x that hold plus (0.290 + 0.330 ln(onset) - 0.112
+    (SUMME - 7.84) + 0.861 ANTRIEB / 10) x fade x share^2. This is minimax-fitted on Clay's four DIs: the mean within 0.28 LU at
+    every step, each DI within 0.90 LU.
+- **Per half** (R 0->5 / 5->10 on the synthetic DI; every half moves at least one descriptor past its JND):
+  - low gain 0.968 / 0.962; mid gain 0.963 / 0.954; crunch 0.969 / 0.957; Drive 8 0.973 / 0.968
+  - Volume 8 / Master 3 0.977 / 0.972; high Master 0.975 / 0.967; clean 0.984 / 0.990 (weight 0.03)
+  - Clip 5's pdl on the puzzle phrase stays within -0.2..+0.7 dB of Clip 0's (clean +1.2, its window 3.0).
+- **Netlist.** rhythm.py has the DAC, the level shifter (10k / 10k, + input at 1.024 V) and both references. compare.py at
+  Volume 8 / Master 3 / Clip 10 (VB -1.11 V): the speaker within -51.6 dB of ngspice, the first stage -73.7 dB.
+
+**Middle's taper (4.5^x - 1) / 3.5.** Round 10b's (4^x - 1) / 3 left Middle 7.5-10 dead at clean Master 3 (shape 0.99 dB) and lead
+Master 9.5 (THD 1.97 dB). Bases 4.75, 5 and 6 fix those but cross the lead's cliff (THD 8 -> 9: 2.0 / 2.0 / 2.2 dB, limit 2.0). At
+4.5: clean M3 top quarter 1.034 dB of shape, lead M9.5 2.068 dB of THD, and the lead's THD 8 -> 9 1.967 dB. That step is 1.89-1.98
+at any base 4-4.6, set by the stages after the stack. The reference clean's Middle is 8.23 (the same resistance; the plug-in's 8.2).
+
+**The reference builds.**
+- The 8x general-solver build (UH20_REFERENCE, test-only) kept the LEDs' per-sample solve after the engine moved to ADAA
+  (6bac2b7), so it missed every Clip golden by 31.5 dB (CI's mystery). It now runs the same ADAA: a discretisation, not a solver.
+- The 32x ground truth (UH20_OS=32: the suite's cli_32x and the reference set) runs the exact per-sample diode solve
+  (UH20_LED_EXACT), as ruled. It had silently run the ADAA too.
+
 ## v0.5, round 10c: Clip calibrated on Clay's anchor (2026-11-30)
 
 Clay's anchor (from the Hanwell, blind and loudness-matched): Clip 10 sounds like the same amount of distortion as Clip 0 when the
