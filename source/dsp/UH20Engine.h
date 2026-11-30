@@ -580,13 +580,13 @@ public:
 #if UH20_TUNE
         if (std::getenv("TRFIX")) return std::atof(std::getenv("TRFIX")) * std::pow(t, TR_POW);
 #endif
-        return std::min(0.0, TR_A + TR_B * std::log(std::max(on, ONSET_MIN)) + TR_M * (clampd(q.master, 0, 10) - 7.84)) * std::pow(t, TR_POW);
+        return std::min(0.0, TR_A + TR_B * std::log(std::max(on, ONSET_MIN)) + TR_M * (clampd(q.master, 0, 10) - 7.84) + TR_D * clampd(q.drive, 0, 10) / 10) * std::pow(t, TR_POW);
     }
     // below every knee Clip is a pure gain: the held drive times the return (the makeup at the held drive) and the jacks' makeup
     double clipSmallSignalGain(const Params& q) const {
         if (q.clip < 0.05) return 1.0;
         const double G = clipGain(q), tr = std::pow(10.0, clipTrimDb(q) / 20), on = onsetAt(q.drive, q.volume, q.master);
-        const double mk = std::pow(std::max(G * tr, G0T) / G0T, MKB + MKH * std::max(0.0, std::log(MK_ON / std::max(on, ONSET_MIN))));
+        const double mk = std::pow(std::max(G * std::pow(tr, TR_LED), G0T) / G0T, MKB + MKH * std::max(0.0, std::log(MK_ON / std::max(on, ONSET_MIN))));
         return tr * mk * std::pow(10.0, clipPostDb(q) / 20);
     }
     double clipPostDb(const Params& q) const {
@@ -599,10 +599,10 @@ public:
         return std::max(0.0, hld(on, PX_A, PX_B, PX_C) + PX_M * (clampd(q.master, 0, 10) - 7.84) + PX_D * clampd(q.drive, 0, 10) / 10) * std::pow(t, qp);
     }
 #if UH20_TUNE
-    static inline double TR_A = std::getenv("TRA") ? std::atof(std::getenv("TRA")) : -5.23, TR_B = std::getenv("TRB") ? std::atof(std::getenv("TRB")) : -5.04, TR_M = std::getenv("TRM") ? std::atof(std::getenv("TRM")) : 0.393, TR_POW = std::getenv("TRP") ? std::atof(std::getenv("TRP")) : 1.0;
+    static inline double TR_A = std::getenv("TRA") ? std::atof(std::getenv("TRA")) : -5.23, TR_B = std::getenv("TRB") ? std::atof(std::getenv("TRB")) : -5.04, TR_M = std::getenv("TRM") ? std::atof(std::getenv("TRM")) : 0.393, TR_D = std::getenv("TRD") ? std::atof(std::getenv("TRD")) : 0.0, TR_LED = std::getenv("TRL") ? std::atof(std::getenv("TRL")) : 1.0, TR_POW = std::getenv("TRP") ? std::atof(std::getenv("TRP")) : 1.0;
     static inline double PX_A = std::getenv("PXA") ? std::atof(std::getenv("PXA")) : 4.057, PX_B = std::getenv("PXB") ? std::atof(std::getenv("PXB")) : 6.712, PX_C = std::getenv("PXC") ? std::atof(std::getenv("PXC")) : 0.0, PX_M = std::getenv("PXM") ? std::atof(std::getenv("PXM")) : -0.687, PX_D = std::getenv("PXD") ? std::atof(std::getenv("PXD")) : -0.752, POST_POW = std::getenv("PXP") ? std::atof(std::getenv("PXP")) : 1.312, PX_Q1 = std::getenv("PXQ1") ? std::atof(std::getenv("PXQ1")) : -0.323;
 #else
-    static constexpr double TR_A = -5.23, TR_B = -5.04, TR_M = 0.393, TR_POW = 1.0;
+    static constexpr double TR_A = -5.23, TR_B = -5.04, TR_M = 0.393, TR_D = 0.0, TR_LED = 1.0, TR_POW = 1.0;
     static constexpr double PX_A = 4.057, PX_B = 6.712, PX_C = 0.0, PX_M = -0.687, PX_D = -0.752, POST_POW = 1.312, PX_Q1 = -0.323;
 #endif
     double postG = 1;
@@ -779,16 +779,13 @@ public:
             const double u = cdrv.process(cinOut), v = softRail(u, -cp.Vsat, cp.Vsat, 0.5); ledV = v;
             if (ledFresh) { ledFresh = false; ledU1 = u; ledH1 = ledTable().Hv(u); }   // switched in: the antiderivative starts at this sample
             // the LEDs: two in series conduct on the positive swing, one on the negative
-            if constexpr (kRef) {
-                const double il = jk::diodeString(v, cp.Rs, ISLED2, NVT2, ISLED, NVT1);
-                b1 = q1.vd0 + refOut + cmk.process(v - il * cp.Rs);
-            } else {
-                // (alias_music, 2026-11-29) the op-amp's rails and the LEDs are memoryless together (the voltage after Rs as a function
-                // of the drive u), so they run with first-order antiderivative anti-aliasing over an exact table of that function and its
-                // integral (ledTable: the diode string solved exactly): at Clip 10 and high gain the drive G is large and the LEDs' knee,
-                // sampled at the inner rate, aliased into the band below 200 Hz (8x against 32x: -72 dBFS where the riff leaves it empty)
-                b1 = q1.vd0 + refOut + cmk.process(ledAdaa(u));
-            }
+            // (alias_music, 2026-11-29) the op-amp's rails and the LEDs are memoryless together (the voltage after Rs as a function
+            // of the drive u), so they run with first-order antiderivative anti-aliasing over an exact table of that function and its
+            // integral (ledTable: the diode string solved exactly): at Clip 10 and high gain the drive G is large and the LEDs' knee,
+            // sampled at the inner rate, aliased into the band below 200 Hz (8x against 32x: -72 dBFS where the riff leaves it empty)
+            // (v0.5, CI 46393772771) the reference engine runs the same ADAA: it is a discretisation, not a solver, and the reference
+            // build must render the goldens exactly (its old per-sample solve here left every Clip golden 31.5 dB off)
+            b1 = q1.vd0 + refOut + cmk.process(ledAdaa(u));
         }
         UH20_LAP(2);
         if (don || xf > 0) {   // DRIVE: Q1's follower -> Drive pot -> the cascaded J201 -> its own follower, in place of Q1's
@@ -916,8 +913,9 @@ public:
             // the drive G and the return 1 / G (flat across the audio band: the op-amps' own bandwidth is far above it)
             const double G = clipGain(p), K = 2 * fs;
             { const double tr = std::pow(10.0, clipTrimDb(p) / 20), on = onsetAt(p.drive, p.volume, p.master);
-              const double mk = std::pow(std::max(G * tr, G0T) / G0T, MKB + MKH * std::max(0.0, std::log(MK_ON / std::max(on, ONSET_MIN))));   // the makeup at the held drive
-              cdrv.set(G * tr, 0, 0, 0, 0); cmk.set(mk / G, 0, 0, 0, 0); postG = std::pow(10.0, clipPostDb(p) / 20); }
+              const double mk = std::pow(std::max(G * std::pow(tr, TR_LED), G0T) / G0T, MKB + MKH * std::max(0.0, std::log(MK_ON / std::max(on, ONSET_MIN))));   // the makeup at the held drive
+              const double tl = std::pow(tr, TR_LED);   // the LEDs' share of the hold (1: the drive and the return together)
+              cdrv.set(G * tl, 0, 0, 0, 0); cmk.set(mk * tr / (tl * G), 0, 0, 0, 0); postG = std::pow(10.0, clipPostDb(p) / 20); }
             ccin.firstOrder(0, CLIP_CIN * 100e3, 1, CLIP_CIN * 100e3, K); cref.firstOrder(1, 0, 1, CLIP_CIN * 100e3, K);   // (round 9) the return buffer's reference: the follower through 100k / 2.2u, the coupling's exact complement, so Clip switches in seamlessly   // (round 7) 2.2 uF into the op-amp's 100k bias resistor: 0.72 Hz (10 uF stored the LEDs' asymmetric mean for seconds after hard playing)
         }
         const double ma = clampd(masterLaw(p.master / 10), 0.0005, 0.9995);
