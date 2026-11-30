@@ -509,8 +509,17 @@ public:
     // swings but its hardest picks. The return channel's makeup is 1 where the LEDs take nothing over and a fraction of a dB where
     // they take over most. Where nothing after the node squashes (a clean setting) G stays near G0 and Clip does little, as the
     // spec says: there is little distortion to convert.
+#if UH20_TUNE
+    struct ClipParts { double Rs = std::getenv("CRS") ? std::atof(std::getenv("CRS")) : 4.7e3, Vsat = 13.5, VK = std::getenv("CVK") ? std::atof(std::getenv("CVK")) : 1.45, G0 = UH20_G0, Gmax = 101; } cp;
+#else
     struct ClipParts { double Rs = 4.7e3, Vsat = 13.5, VK = 1.45, G0 = UH20_G0, Gmax = 101; } cp;
-    static constexpr double CLIP_CIN = 2.2e-6, CLIP_GMIN = 0.035, CLIP_EASE = 0.5;   // (round 9) CLIP_GMIN: the PGA2311's -29 dB with the x1/4 and x4 (the return at +29 dB)
+#endif
+#if UH20_TUNE
+    static constexpr double CLIP_CIN = 2.2e-6, CLIP_GMIN = 0.035;
+    static inline const double CLIP_EASE = std::getenv("CEASE") ? std::atof(std::getenv("CEASE")) : 0.5;
+#else
+    static constexpr double CLIP_CIN = 2.2e-6, CLIP_GMIN = 0.035, CLIP_EASE = 0.5;
+#endif   // (round 9) CLIP_GMIN: the PGA2311's -29 dB with the x1/4 and x4 (the return at +29 dB)
     static constexpr double ONSET_MIN = 1e-3;
 #include "UH20Onset.inc"
     static double onsetAt(double drive, double volume, double master) {   // trilinear in the log of the table
@@ -583,9 +592,19 @@ public:
         if (q.clip < 0.05) return 0.0;
         const double on = onsetAt(q.drive, q.volume, q.master), t = clampd(q.clip / 10, 0, 1);
 #if UH20_TUNE
-        if (std::getenv("TRFIX")) return std::atof(std::getenv("TRFIX")) * std::pow(t, TR_POW);
+        if (std::getenv("TRFIX")) return std::atof(std::getenv("TRFIX")) * std::pow(t, TR_POW) + biasHoldDb(q);
 #endif
-        return std::min(0.0, TR_A + TR_B * std::log(std::max(on, ONSET_MIN)) + TR_M * (clampd(q.master, 0, 10) - 7.84) + TR_D * clampd(q.drive, 0, 10) / 10) * std::pow(t, TR_POW);
+        return std::min(0.0, TR_A + TR_B * std::log(std::max(on, ONSET_MIN)) + TR_M * (clampd(q.master, 0, 10) - 7.84) + TR_D * clampd(q.drive, 0, 10) / 10) * std::pow(t, TR_POW) + biasHoldDb(q);
+    }
+    // the bias's own hold (dB), in step with the bias's share squared: the lopsided LEDs clip more at the same drive
+    double biasHoldDb(const Params& q) const {
+        if (q.clip < 0.05 || CBIAS == 0) return 0.0;   // (CBIAS: the bias at SUMME 7.84; biasVolts scales it with SUMME)
+        const double on = onsetAt(q.drive, q.volume, q.master);
+        double xb = std::min(0.0, XB_A + XB_B * std::log(std::max(on, ONSET_MIN)) + XB_M * (clampd(q.master, 0, 10) - 7.84) + XB_D * clampd(q.drive, 0, 10) / 10);
+#if UH20_TUNE
+        if (std::getenv("XBF")) xb = std::atof(std::getenv("XBF"));
+#endif
+        return xb * std::pow(biasFrac(q), XB_P);
     }
     // below every knee Clip is a pure gain: the held drive times the return (the makeup at the held drive) and the jacks' makeup
     double clipSmallSignalGain(const Params& q) const {
@@ -601,7 +620,8 @@ public:
         if (std::getenv("PXFIX")) return std::atof(std::getenv("PXFIX")) * std::pow(t, POST_POW);
 #endif
         const double lo = std::log(std::max(on, ONSET_MIN)), qp = clampd(POST_POW + PX_Q1 * lo, 0.3, 4.0);
-        return std::max(0.0, hld(on, PX_A, PX_B, PX_C) + PX_M * (clampd(q.master, 0, 10) - 7.84) + PX_D * clampd(q.drive, 0, 10) / 10) * std::pow(t, qp);
+        return std::max(0.0, hld(on, PX_A, PX_B, PX_C) + PX_M * (clampd(q.master, 0, 10) - 7.84) + PX_D * clampd(q.drive, 0, 10) / 10) * std::pow(t, qp)
+               - PB_K * biasHoldDb(q) + PB_C * std::pow(biasFrac(q), XB_P);   // the bias's makeup: its hold given back after the power section
     }
 #if UH20_TUNE
     static inline double TR_A = std::getenv("TRA") ? std::atof(std::getenv("TRA")) : -5.23, TR_B = std::getenv("TRB") ? std::atof(std::getenv("TRB")) : -5.04, TR_M = std::getenv("TRM") ? std::atof(std::getenv("TRM")) : 0.393, TR_D = std::getenv("TRD") ? std::atof(std::getenv("TRD")) : 0.0, TR_LED = std::getenv("TRL") ? std::atof(std::getenv("TRL")) : 1.0, TR_POW = std::getenv("TRP") ? std::atof(std::getenv("TRP")) : 1.0;
@@ -687,6 +707,20 @@ public:
     };
     const LedTable& ledTable() const { static const LedTable T(cp.Rs, cp.Vsat, ISLED2, NVT2, ISLED, NVT1); return T; }
     double ledU1 = 0, ledH1 = 0; bool ledFresh = true;
+    double cbias = 0, cbiasH = 0;
+    static double biasFracOf(double clip, double lo, double pw) { return std::pow(clampd((clip - lo) / (10 - lo), 0, 1), pw); }   // the LEDs' bias (tune prototype): the drive's reference offset and the string's output there
+#if UH20_TUNE
+    static inline const double CBIAS = std::getenv("CBIAS") ? std::atof(std::getenv("CBIAS")) : -1.2, CB_LO = std::getenv("CBLO") ? std::atof(std::getenv("CBLO")) : 2.5, CB_P = std::getenv("CBP") ? std::atof(std::getenv("CBP")) : 1.0, CB_M = std::getenv("CBM") ? std::atof(std::getenv("CBM")) : 0.0;
+    static inline const double XB_A = std::getenv("XBA") ? std::atof(std::getenv("XBA")) : 0.0, XB_B = std::getenv("XBB") ? std::atof(std::getenv("XBB")) : 0.0, XB_M = std::getenv("XBM") ? std::atof(std::getenv("XBM")) : 0.0, XB_D = std::getenv("XBD") ? std::atof(std::getenv("XBD")) : 0.0, XB_P = std::getenv("XBP") ? std::atof(std::getenv("XBP")) : 2.0;
+    static inline const double PB_K = std::getenv("PBK") ? std::atof(std::getenv("PBK")) : 0.0, PB_C = std::getenv("PBC") ? std::atof(std::getenv("PBC")) : 0.0;
+#else
+    static constexpr double CBIAS = 0.0, CB_LO = 5.0, CB_P = 1.0, CB_M = 0.0;
+    static constexpr double XB_A = 0.0, XB_B = 0.0, XB_M = 0.0, XB_D = 0.0, XB_P = 2.0, PB_K = 0.0, PB_C = 0.0;
+#endif
+    static double biasFrac(const Params& q) { return biasFracOf(q.clip, CB_LO, CB_P); }
+    // the bias at Clip 10, set by the controller from SUMME: more where the power section is clean (low SUMME: the LEDs alone make the
+    // texture), less where it squashes too (high SUMME: the lopsided edge there changed loudness differently from one DI to another)
+    static double biasVolts(const Params& q) { return CBIAS * clampd(1 + CB_M * (clampd(q.master, 0, 10) - 7.84), 0.5, 1.5); }
     double ledAdaa(double u) {
         const LedTable& T = ledTable(); const double Hu = T.Hv(u), du = u - ledU1;
         const double y = std::abs(du) > 1e-6 ? (Hu - ledH1) / du : T.hv(0.5 * (u + ledU1));
@@ -787,7 +821,7 @@ public:
         const double cinOut = ccin.process(b1 - q1.vd0), refOut = cref.process(b1 - q1.vd0);
         if (con) {   // CLIP: Q1's follower -> 10 uF -> drive stage (G) -> Rs -> the LEDs -> buffer -> 1 / G -> buffer, back at the follower's level
             // (the op-amp's output saturates smoothly within 0.5 V of its swing, as an output stage does: a hard clamp aliased)
-            const double u = cdrv.process(cinOut), v = softRail(u, -cp.Vsat, cp.Vsat, 0.5); ledV = v;
+            const double u = cdrv.process(cinOut) + cbias, v = softRail(u, -cp.Vsat, cp.Vsat, 0.5); ledV = v;   // cbias: the drive op-amp's reference (0 unless CBIAS)
             if (ledFresh) { ledFresh = false; ledU1 = u; ledH1 = ledTable().Hv(u); }   // switched in: the antiderivative starts at this sample
             // the LEDs: two in series conduct on the positive swing, one on the negative
             // (alias_music, 2026-11-29) the op-amp's rails and the LEDs are memoryless together (the voltage after Rs as a function
@@ -799,9 +833,9 @@ public:
             // 31.5 dB off). The 32x ground truth (UH20_OS=32: the suite's cli_32x, the reference set) keeps the exact diode solve.
             if constexpr (kLedExact) {
                 const double il = jk::diodeString(v, cp.Rs, ISLED2, NVT2, ISLED, NVT1);
-                b1 = q1.vd0 + refOut + cmk.process(v - il * cp.Rs);
+                b1 = q1.vd0 + refOut + cmk.process(v - il * cp.Rs - cbiasH);
             } else {
-                b1 = q1.vd0 + refOut + cmk.process(ledAdaa(u));
+                b1 = q1.vd0 + refOut + cmk.process(ledAdaa(u) - cbiasH);
             }
         }
         UH20_LAP(2);
@@ -929,6 +963,7 @@ public:
         {
             // the drive G and the return 1 / G (flat across the audio band: the op-amps' own bandwidth is far above it)
             const double G = clipGain(p), K = 2 * fs;
+            cbias = biasVolts(p) * biasFrac(p); cbiasH = cbias;   // the return buffer is referenced to the same bias voltage (the string's leakage at rest, under 1 mV through Rs, passes as DC to the AC-coupled stages)
             { const double tr = std::pow(10.0, clipTrimDb(p) / 20), on = onsetAt(p.drive, p.volume, p.master);
               const double mk = std::pow(std::max(G * std::pow(tr, TR_LED), G0T) / G0T, MKB + MKH * std::max(0.0, std::log(MK_ON / std::max(on, ONSET_MIN))));   // the makeup at the held drive
               const double tl = std::pow(tr, TR_LED);   // the LEDs' share of the hold (1: the drive and the return together)

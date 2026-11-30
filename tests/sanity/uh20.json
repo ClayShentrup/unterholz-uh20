@@ -483,7 +483,9 @@
    },
    "hold": "(round 10c) at Clip 10 the LEDs' drive and the return are lowered together by X = min(0, -5.23 - 5.04 ln(onset) + 0.393 (SUMME - 7.84)) dB, times Clip / 10: solved per context for pdl(Clip 10) - pdl(Clip 0) = -0.17 dB on the puzzle phrase (X -2.9 .. -6.8 dB; the law's rms residual 0.49 dB)",
    "makeup": "(round 10c) the Clip controller's third gang in the REC / AMP jacks' dividers, after the power section: P = max(0, 4.057 + 6.712 ln(onset) - 0.687 (SUMME - 7.84) - 0.752 ANTRIEB / 10) dB x (Clip / 10)^(1.312 - 0.323 ln(onset)), fitted so the mean four-DI loudness change is within 0.25 LU at Clip 2.5 / 5 / 7.5 / 10 in every context (each DI within 0.62 LU)"
-  }
+  },
+  "audibility_steps": 2,
+  "pdl_window": "real"
  },
  "quarter_knobs": [
   "volume",
