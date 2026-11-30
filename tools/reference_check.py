@@ -10,10 +10,10 @@ change passes when, for every signal and setting:
   tone       each third-octave band from 50 Hz to 20 kHz is within 0.5 dB of the reference, in each channel (to 20 kHz:
              a cab moved to the base rate passed to 8 kHz but was up to 1 dB bright at 16-20 kHz, and was heard)
   loudness   integrated loudness is within 0.2 LU
-  aliasing   (2026-11-29) each DI's render against the reference engine's (--ref-cli): the error's worst 200 ms over the
-             32x render's own masking threshold in any critical band (perceptual.music_alias_nmr, amp_sanity's alias_music
-             measure, calibrated on Clay's blind verdict) at most music_nmr_db (0 dB). The tone rows (880-2637 Hz at 0.3
-             through the hot corners, perceptual.alias_audibility) are diagnostics now (WARN), as alias_masked is
+  aliasing   (2026-11-29, merged from the suite) each DI's render against the reference engine's (--ref-cli): the error's worst
+             200 ms over the 32x render's own masking threshold in any critical band (perceptual.music_alias_nmr, amp_sanity's
+             alias_music measure, calibrated on Clay's blind verdict) at most music_nmr_db (0 dB). The tone rows (880-2637 Hz at
+             0.3 through the hot corners, perceptual.alias_audibility) are diagnostics (WARN), as alias_masked is
   difference (round 3) PEAQ (ITU-R BS.1387 basic version, peaq.py) of each DI's render against the reference engine's
              (--ref-cli, each channel): Total NMR at most nmr_db (-10 dB: the noise-to-mask margin audio coding treats as
              transparent; Valimaki, Pekonen & Nam 2012 use the same -10 dB) and the share of frames with a band over its
@@ -26,9 +26,9 @@ change passes when, for every signal and setting:
 Waveform residuals against the reference engine (--ref-cli) are reported for information; they are not a gate. PEAQ needs --ref-cli.
 
 Usage:
-  reference_check.py --cli build/hanwell_cli [--ref-cli build/hanwell_cli_ref32] [--quick] [--json out.json]
-  reference_check.py --cli build/hanwell_cli_ref32 --tight   the reference engine reproduces its own set (CI)
-  reference_check.py --write --cli build/hanwell_cli_ref32   render the set again (only when the reference is meant to change)
+  reference_check.py --cli build/uh20_cli [--ref-cli build/uh20_cli_ref32] [--quick] [--json out.json]
+  reference_check.py --cli build/uh20_cli_ref32 --tight   the reference engine reproduces its own set (CI)
+  reference_check.py --write --cli build/uh20_cli_ref32   render the set again (only when the reference is meant to change)
 Needs numpy, scipy, soundfile, pyloudnorm. Exit status: the number of failed checks.
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
@@ -49,40 +49,50 @@ TIGHT = {"band_db": 0.01, "lufs": 0.01, "alias_audible_db": amp_sanity.LIMITS.ge
 ALIAS_NOTES = (880, 1318, 1760, 2637)
 BANDS = 1000 * 2.0 ** (np.arange(-13, 14) / 3)   # third-octave centres, 50 Hz .. 20 kHz
 
-# the plug-in's defaults (source/PluginProcessor.cpp); every render names every knob
-DEFAULTS = {"gain": 4, "clip": 0, "bass": 5, "middle": 6, "treble": 6, "presence": 5, "feedback": 5, "sag": 2, "master": 5,
-            "bright": 0, "echo": 0, "time": 350, "reverb": 0, "trim": 0, "involts": 1.6}
+# the plug-in's defaults (source/PluginProcessor.cpp, uh20::Params); every render names every knob
+DEFAULTS = {"volume": 5, "treble": 5.1139, "middle": 8.2334, "bass": 5.116, "presence": 5, "master": 7.841, "sag": 0, "clip": 0, "drive": 0,
+            "bright": 0, "shift": 0, "output": 0, "trim": 0, "involts": 1.6}
+BASE = {}   # (v0.5) the sanity spec's base is the plug-in's defaults, the reference clean tone
 HAND_SETTINGS = {
     "default": {},
-    "clean": {"gain": 2, "master": 4, "bright": 1},
-    "edge": {"gain": 3.5, "middle": 7, "presence": 6, "master": 4.5, "sag": 4, "feedback": 3},
-    "crunch": {"gain": 5, "master": 5},
-    "gain 10": {"gain": 10},
-    "clip 5": {"gain": 6, "clip": 5, "master": 4},
-    "clip 10": {"gain": 6, "clip": 10, "master": 4},
-    "master 10, sag 10": {"master": 10, "sag": 10},
-    "echo and reverb": {"gain": 5, "echo": 5, "time": 380, "reverb": 5},
-    # the presets (source/PluginProcessor.cpp)
-    "preset Hanwell": {"gain": 4, "clip": 0, "bass": 5, "middle": 6, "treble": 6, "presence": 5, "master": 5, "sag": 2, "feedback": 5, "bright": 0, "echo": 0, "reverb": 2},
-    "preset Clean, blooming": {"gain": 1.5, "clip": 0, "bass": 5, "middle": 6, "treble": 6, "presence": 5, "master": 4, "sag": 3, "feedback": 0, "bright": 1, "echo": 2, "time": 420, "reverb": 3},
-    "preset Edge of breakup": {"gain": 3.5, "clip": 0, "bass": 5, "middle": 7, "treble": 6, "presence": 6, "master": 4.5, "sag": 4, "feedback": 3, "bright": 0, "echo": 0, "reverb": 2},
-    "preset Crunch": {"gain": 5, "clip": 0, "bass": 4, "middle": 6, "treble": 7, "presence": 6, "master": 5, "sag": 3, "feedback": 5, "bright": 1, "echo": 0, "reverb": 1},
-    "preset Singing lead": {"gain": 7, "clip": 6, "bass": 5, "middle": 8, "treble": 6, "presence": 6, "master": 6, "sag": 3, "feedback": 5, "bright": 0, "echo": 3, "time": 380, "reverb": 3},
-    "preset Full gain": {"gain": 9.5, "clip": 0, "bass": 6, "middle": 4, "treble": 6, "presence": 6, "master": 6, "sag": 2, "feedback": 6, "bright": 0, "echo": 0, "reverb": 1},
+    "clean, presence 6": {"presence": 6},
+    "clean, AMP output": {"output": 1},
+    "edge (drive 4)": dict(BASE, drive=4),
+    "crunch (volume 7, master 7.5)": dict(BASE, volume=7, master=7.5),
+    "crunch, AMP output": dict(BASE, volume=7, master=7.5, output=1),
+    "drive 2": dict(BASE, drive=2),
+    "drive 6": dict(BASE, drive=6),
+    "drive 8": dict(BASE, drive=8),
+    "drive 8, AMP output": dict(BASE, drive=8, output=1),
+    "drive 8, master 9": {"drive": 8, "master": 9},
+    "drive 10": dict(BASE, drive=10),
+    "clip 5": dict(BASE, clip=5),
+    "drive 6, clip 5": dict(BASE, drive=6, clip=5),
+    "volume 8, clip 10": dict(BASE, volume=8, clip=10),
+    "tief, crunch": dict(BASE, volume=7, master=7.5, shift=1),
+    "sag 7 (volume 8, master 8)": dict(BASE, volume=8, master=8, sag=7),
+    "master 10": dict(BASE, master=10),
+    "master 10, volume 8, sag 10": dict(BASE, master=10, volume=8, sag=10),
+    "lead, sag 10 (drive 6, clip 3, master 8)": {"drive": 6, "clip": 3, "treble": 5, "middle": 6, "bass": 4, "presence": 6, "master": 8, "sag": 10},
+    "bright and shift": dict(BASE, bright=1, shift=1),
+    "bright and shift, AMP output": dict(BASE, bright=1, shift=1, output=1),
+    "dark clean (shift)": {"volume": 4, "treble": 2, "middle": 5, "bass": 6, "presence": 3, "shift": 1},
+    "bright clean (bright)": {"volume": 4, "treble": 7, "middle": 3, "bass": 5, "presence": 7, "bright": 1},
+    "drive 10, clip 8, sag 8": dict(BASE, drive=10, clip=8, sag=8),
 }
-# (round 3, 2026-11-28) coverage from the knob list, not hand-picked presets: amp_sanity.coverage_settings on the sanity spec
-# (every knob at both ends; the spec's loop_knobs at their extremes, combined and at the hot corners; the hot and alias
-# corners), on top of the hand-picked settings and presets above. Each is rendered on top of DEFAULTS, as these are.
-SPEC_PATH = os.path.join(ROOT, "tests", "sanity", "hanwell.json")
+SPEC = os.path.join(ROOT, "tests", "sanity", "uh20.json")
+# (round 3, merged 2026-11-30) coverage from the knob list: amp_sanity.coverage_settings on the sanity spec (every knob at both
+# ends; the spec's loop_knobs at their extremes, combined and at the hot corners; the hot and alias corners), on top of the
+# hand-picked settings above. Each is rendered on top of DEFAULTS, as these are.
 def _coverage():
-    spec = json.load(open(SPEC_PATH)); amp = amp_sanity.Amp(spec)
+    spec = json.load(open(SPEC)); amp = amp_sanity.Amp(spec)
     return {f"cover: {n}": dict(k) for n, k in amp_sanity.coverage_settings(amp) if n != "base"}
 SETTINGS = dict(HAND_SETTINGS, **_coverage())
 DIS = ["the-puzzle-remains-lead", "shape-of-the-almost-rhythm", "shape-of-the-almost-chorus-lead", "red-rocks-riff"]
 
 
 def plucks(seconds=2.0, peak=0.5):
-    """tests/hanwell_tests.cpp's plucks(): Karplus-Strong on E2 A3 E4 B4 E5, the same generator, sample for sample."""
+    """tests/uh20_tests.cpp's plucks(): Karplus-Strong on E2 A3 E4 B4 E5, the same generator, sample for sample."""
     n = int(seconds * SR); y = np.zeros(n); r = 12345
     for k, f in enumerate([82.41, 220.0, 329.63, 493.88, 659.26]):
         start, ln = int(k * 0.06 * SR), int(round(SR / f)); buf = np.empty(ln)
@@ -106,10 +116,11 @@ class Renderer:
         self.cli = os.path.abspath(os.path.expanduser(cli)); self.tmp = tempfile.mkdtemp(prefix="refcheck_"); self.n = 0
     def __call__(self, x, knobs):
         k = dict(DEFAULTS); k.update(knobs); self.n += 1
-        i = os.path.join(self.tmp, f"{self.n}_{np.random.randint(1 << 30)}"); sf.write(i + ".in.wav", x, SR, subtype="FLOAT")
-        subprocess.run([self.cli, i + ".in.wav", i + ".out.wav"] + [f"{a}={b}" for a, b in k.items()], check=True, capture_output=True)
-        y, _ = sf.read(i + ".out.wav"); os.remove(i + ".in.wav"); os.remove(i + ".out.wav")
-        return y   # stereo, the input plus the renderer's 4 s tail
+        i = os.path.join(self.tmp, f"{self.n}_{np.random.randint(1 << 30)}")
+        np.concatenate([x, np.zeros(SR, np.float32)]).astype(np.float32).tofile(i + ".in")
+        subprocess.run([self.cli, i + ".in", i + ".out", str(SR)] + [f"{a}={b}" for a, b in k.items()], check=True, capture_output=True)
+        y = np.fromfile(i + ".out", np.float32).astype(float); os.remove(i + ".in"); os.remove(i + ".out")
+        return y[:, None]   # one channel (the amp is mono): the input plus a 1 s tail
 
 
 def bands(y):
@@ -150,7 +161,7 @@ def alias_cases(spec):
 
 
 def measure(render, pool, ref_render=None):
-    sig = signals(); spec = json.load(open(SPEC_PATH))
+    sig = signals(); spec = json.load(open(SPEC))
     jobs = [(s, n) for s in sig for n in SETTINGS]
     meter = pyln.Meter(SR)
     def one(j):
@@ -163,8 +174,8 @@ def measure(render, pool, ref_render=None):
                 for c in range(y.shape[1]):
                     oy, mv = peaq.basic(r[:, c], y[:, c]); orr, _ = peaq.basic(r[:, c], r[:, c]); o.append((oy - orr, mv["TotalNMRB"], mv["RelDistFramesB"]))
                 m["odg_drop"] = float(-min(v[0] for v in o)); m["nmr"] = float(max(v[1] for v in o)); m["rdf"] = float(max(v[2] for v in o))
-                # (2026-11-29) amp_sanity's alias_music measure: the engine's error against the 32x render's own masking
-                # threshold, worst 200 ms in any critical band, at 96 dB SPL for the loud frames (the aliasing gate)
+                # (2026-11-29, merged) amp_sanity's alias_music measure: the engine's error against the 32x render's own masking
+                # threshold, worst 200 ms in any critical band (the aliasing gate)
                 m["music_nmr"] = float(max(perceptual.music_alias_nmr(y[:, c], r[:, c], SR)["G"] for c in range(y.shape[1])))
         return j, m
     tone = {}
@@ -202,7 +213,7 @@ def main():
         res = {(s, n): (tone[s][n]["residual"], tone[s][n]["aligned"]) for s in tone for n in tone[s] if "residual" in tone[s][n]}
         sanity = None
         if not a.no_sanity:
-            spec = json.load(open(SPEC_PATH)); amp = amp_sanity.Amp(spec, a.cli); R = amp_sanity.Report()
+            spec = json.load(open(SPEC)); amp = amp_sanity.Amp(spec, a.cli); R = amp_sanity.Report()
             di = amp_sanity.guitar_di()
             amp_sanity.t_touch(amp, R, pool, a.quick); amp_sanity.t_sweep(amp, R, pool, a.quick, di); sanity = R
     fails = 0; rows = []
@@ -217,8 +228,7 @@ def main():
             extra = f", residual {res[(s, n)][0]:.1f} dB ({res[(s, n)][1]:.1f} dB time-aligned)" if (s, n) in res else ""
             line = f"  {'PASS' if ok else 'FAIL'}  {s} / {n}: bands within {db.max():.3f} dB (worst {BANDS[i[1]]:.0f} Hz ch{i[0] + 1}), loudness {m['lufs'] - r['lufs']:+.3f} LU{extra}"
             print(line); rows.append({"signal": s, "setting": n, "ok": bool(ok), "band_db": float(db.max()), "lufs": m["lufs"] - r["lufs"], "residual_db": res.get((s, n), (None, None))[0], "aligned_residual_db": res.get((s, n), (None, None))[1]})
-    # (2026-11-29) the tone rows are diagnostics (WARN), as amp_sanity's alias_masked: Clay heard nothing at UH-20 corners
-    # this model put 12-38 dB over; the gate is the DIs' music_nmr below (amp_sanity's alias_music measure)
+    # (2026-11-29, merged) the tone rows are diagnostics (WARN), as amp_sanity's alias_masked; the gate is the DIs' music NMR below
     print(f"\naliasing on tones (diagnostic, WARN over {tol['alias_audible_db']:+.0f} dB; the gate is the DIs' music NMR below); exact share and amp_sanity's measure reported")
     for n in al:
         for f in al[n]:
