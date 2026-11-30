@@ -53,17 +53,17 @@ jobs:
       - name: Sanity suite (blocking, touch, aliasing, stability, knobs, sample rates)
         if: runner.os == 'macOS'
         run: |
-          cmake --build build --config Release --target uh20_cli
+          cmake --build build --config Release --target uh20_cli uh20_cli_ref32
           python3 -m pip install --quiet --break-system-packages numpy scipy soundfile pyloudnorm
           python3 tools/perceptual.py --selftest
           python3 tools/amp_sanity.py tests/sanity/uh20.json --quick --cli build/uh20_cli --json sanity.json
       - name: Reference set (tone, loudness and aliasing against the reference engine's renders; touch and sweep)
         if: runner.os == 'macOS'
         run: |
-          cmake --build build --config Release --target uh20_cli uh20_cli_ref
+          cmake --build build --config Release --target uh20_cli uh20_cli_ref32
           python3 -m pip install --quiet --break-system-packages numpy scipy soundfile pyloudnorm
-          python3 tools/reference_check.py --cli build/uh20_cli_ref --tight --no-sanity
-          python3 tools/reference_check.py --cli build/uh20_cli --ref-cli build/uh20_cli_ref --quick
+          python3 tools/reference_check.py --cli build/uh20_cli_ref32 --tight --no-sanity
+          python3 tools/reference_check.py --cli build/uh20_cli --ref-cli build/uh20_cli_ref32 --quick
       - name: Sample files (format, channels, loudness, true peak, holes, length)
         if: runner.os == 'macOS'
         run: |
