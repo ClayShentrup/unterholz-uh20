@@ -819,6 +819,49 @@
     10
    ]
   },
-  "_note": "2026-11-29 (QA owner, coordinator's request): the amp's level-dependent stages, every combination on top of the base (quick: each knob's ends), plus the hot corners"
+  "_note": "2026-11-29 (QA owner, coordinator's request): the amp's level-dependent stages, every combination on top of the base (quick: each knob's ends), plus the hot corners",
+  "reference": {
+   "di": "~/Documents/REAPER Media/studio-tools/jfet-pre/targets/onset_stimulus.wav",
+   "renders": {
+    "john": "~/Documents/REAPER Media/studio-tools/jfet-pre/targets/onset_john.wav",
+    "full20s": "~/Documents/REAPER Media/studio-tools/jfet-pre/targets/onset_full20s.wav",
+    "fresh_crunch": "~/Documents/REAPER Media/studio-tools/jfet-pre/targets/onset_fresh_crunch.wav",
+    "slo_punch54": "~/Documents/REAPER Media/studio-tools/jfet-pre/targets/onset_slo_punch54.wav"
+   },
+   "renders_low": {
+    "john": "~/Documents/REAPER Media/studio-tools/jfet-pre/targets/onset_john_low.wav",
+    "full20s": "~/Documents/REAPER Media/studio-tools/jfet-pre/targets/onset_full20s_low.wav",
+    "fresh_crunch": "~/Documents/REAPER Media/studio-tools/jfet-pre/targets/onset_fresh_crunch_low.wav",
+    "slo_punch54": "~/Documents/REAPER Media/studio-tools/jfet-pre/targets/onset_slo_punch54_low.wav"
+   },
+   "margin_db": 1,
+   "along": {
+    "knob": "drive",
+    "anchors": [
+     [
+      1.0,
+      [
+       "john"
+      ]
+     ],
+     [
+      3.0,
+      [
+       "full20s"
+      ]
+     ],
+     [
+      5.8,
+      [
+       "fresh_crunch"
+      ]
+     ]
+    ],
+    "diagnostic": [
+     "slo_punch54"
+    ]
+   }
+  },
+  "_reference_note": "2026-11-29 (UH-20 builder, coordinator's brief): TONEX renders of the suite's onset stimulus (target_render calibration) with their 40 dB-down twins, anchored along Drive at the captures' saturation-matched points on this circuit at the base (Volume 5, Master 7.84): the mean of the Drive where the UH-20's compression at -6 dBFS (pristine.py) and its P4 sustain factor equal the capture's (john cmp -6.9 / sus 1.05: D1.1 / D1.0; full20s -12.0 / 1.14: D3.7 / D2.4; fresh_crunch -15.1 / 1.43: D5.4 / D6.2), so 1, 3 and 5.8; flat past the ends. slo_punch54 is diagnostic only: its 40 dB-down twin is itself saturated (8 LU down, not a linear reference: its 18.85 s duck reads 2.4 dB against the twin, 0.3 dB against the input), and it lies past Drive 10 on both measures (cmp -29.5, sus 29)"
  }
 }

@@ -512,10 +512,11 @@ struct JStage {
     long passes = 0, extra = 0;  // tickCap's solves and its re-linearizations (statistics)
     void build(double fs) { src.rs = 0; src.inj = 0; src.out = 0; src.build(fs); cgs.prepare(J201::Cgs0, fs); cgd.prepare(J201::Cgd0, fs); }
     double vsFor(double I) const { return src.injV(0) + src.Zi * I; }
-    void settle() {   // DC: capacitors open, no drain load current, the gate at 0 V (every gate here returns to ground through its network)
+    double vgBias = 0;           // the gate's DC (its network's return): 0 V for every stage but one biased up
+    void settle() {   // DC: capacitors open, no drain load current, the gate at vgBias (every gate here returns through its network)
         double lo = 0, hi = Vdd / Rd;
         for (int it = 0; it < 70; ++it) { const double m = 0.5 * (lo + hi); src.initDC(0, m); const double sv = vsFor(m), d = Vdd - Rd * m;
-            if (J201::id(-sv, d - sv) > m) lo = m; else hi = m; }
+            if (J201::id(vgBias - sv, d - sv) > m) lo = m; else hi = m; }
         id = idPrev = idPrev2 = 0.5 * (lo + hi); src.initDC(0, id); vs = vsFor(id); vd = vd0 = Vdd - Rd * id;
         cgs.rest(-vs); cgd.rest(-vd); igate = igj = 0;
     }

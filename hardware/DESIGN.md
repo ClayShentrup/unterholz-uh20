@@ -18,6 +18,49 @@ The deliverable is a schematic of ordinary parts. The plugin (`source/dsp/UH20En
 - First results: cold clipper 0.3%, gain stage 0.7%, input stage 1.0% of swing.
 - Interstage dividers are the tube divider × the next stage's input scale × the previous stage's output scale.
 
+## v0.5, round 10: the blend in step, the Drive stage biased up, the limiter's rest clamp (2026-11-29)
+
+Three faults, each traced to a part.
+
+### Drive thinned the tone as it came in
+Through the blend (the Drive pot's second gang panning from Q1's follower to the Drive stage), the Drive branch carried two
+high-passes the clean branch did not: 3.3 nF into the limiter's 400k divider (124 Hz) and 3.3 nF into the Drive pot (139 Hz). At
+110 Hz they turned the Drive branch about 100 degrees ahead of the clean one, so the pan summed two out-of-step copies: the low
+strings' fundamental dipped 1.5 dB at Drive 0.5-1, and the second harmonic passed through a null (Q1's and Q2's second harmonics
+nearly cancel in the clean; the shifted copy moved the balance through zero). At 147 Hz / -24 dBFS the harmonic share fell from
+-35.1 at Drive 1 to -38.4 at Drive 3. Both trims are now shelves: a 1 uF DC block, then 3.3 nF with 270k across it into the pot, and
+3.3 nF with 330k across it into the limiter's divider (each about -5.5 dB below 100 Hz, leading at most about 25 degrees). The blend
+spans the first half of the knob (60% in round 9). Through Drive 0-6, at 110 and 147 Hz and at -30 and -24 dBFS, the fundamental and
+the harmonic share now rise at every half step, and at 82 and 110 Hz they keep rising to Drive 10 at the output.
+
+(Tried and rejected: a phase-matching all-pass on the clean route, which re-voiced the clean and the crunch, the crunch's low E
+breaking up 7.5 dB more; a shared Drive-keyed trim ahead of both branches, whose phase moved Q1's second harmonic against Q2's and
+made nulls of its own; the trim keyed in after the blend, which left the lead's lows untrimmed at Drive 5.5 and dropped the
+fundamental 6 dB as it landed; deeper shelves, whose phase brought the dips back.)
+
+### The duck after a hard pick
+The degenerated Drive stage idled at 65 uA, its drain at 13.6 V of 18: a hard pick drove it into cutoff on one side only, its drain's
+mean fell about 3.3 V, and that rectified step, through the stack's coupling, settled the lead's gain about 0.8 dB in the 40 ms after
+the pick. On the Red Rocks riff's 18.85 s pick (a 350 + 700 Hz note) that read as a 3.2 dB dip at Drive 10 / Master 3 and 2.6 dB at
+Drive 5. Gate stoppers (Drive, Q2, Q3), coupling and source capacitors, a faster detector and a drain resistor change did not move it.
+The Drive pot's bottom resistor now returns to +0.7 V (the 18 V supply through 2.2M / 91k, 10 uF to ground) instead of ground: the
+stage idles at 0.16 mA with its drain at 7.5 V, the rectified step is gone (a steady 350 + 700 Hz burst holds its gain to 0.1 dB
+with the limiter off), and the pick reads 1.8 dB at Drive 10 / Master 3 (limit 2; the suite's multi-tone static measure, full grid).
+
+### The limiter's control amp at rest
+At K 0.7 the control amp sat in its linear range at rest (Vc about -3.2 V, inside the -6 V clamp), so the averager's ripple at twice
+the note reached node v through the gate's 2 x 1M as a second harmonic of its own: Drive 3 had fewer harmonics than Drive 1. The lower
+clamp diode now goes to -2.5 V: at rest the control amp sits on it, the gate at -1.25 V (0.65 V past pinch-off), and nothing reaches v;
+limiting, which starts near Vc -1.2 V, is unchanged.
+
+### The lead's level and saturation
+The shelves pass less of 200-400 Hz into the stage than the high-passes did, so the makeup is x81.6 (1 + 80.6k / (1k + 47 uF); x69
+before) and the threshold 1.35 V (0.85 before).
+
+### Verified
+rhythm.py carries the shelves, the bias source and the new values; compare.py at Drive 8 (0.1 V): the Drive stage's drain within
+-54.5 dB of ngspice, the speaker -49.8 dB; Drive 10 at 0.3 V, the speaker -39.7 dB; the first node's mean 7.5 V in both.
+
 ## v0.5, round 9: the pristine lead, a JFET limiter ahead of the Drive stage (2026-11-29)
 
 Clay's brief for the lead: the Studio Pre's glassy crunch at higher gain, keeping the clean's pristine, singing quality. The suite's

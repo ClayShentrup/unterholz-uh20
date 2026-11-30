@@ -131,10 +131,10 @@ CPR lg2 pn 0.1u
 RPR pn 0 {presenceR(pres):.9g}
 """
 # DRIVE stage parts (v0.3.1): kn may override them (dcc, drtop, drbot, drstop, drs, dcs, dcd) to try alternatives
-DRIVE = dict(dcc=3.3e-9, drtop=165e3, drbot=82e3, drstop=47e3, drs=6.2e3, dcs=0.0, dcd=1e-9)   # (round 9) degenerated (no bypass), 165k / 82k, 3.3n
+DRIVE = dict(dcc=3.3e-9, drtop=165e3, drbot=82e3, drstop=47e3, drs=6.2e3, dcs=0.0, dcd=1e-9, dvb=0.7, dsh=270e3)   # (round 9) degenerated (no bypass), 165k / 82k, 3.3n
 # (round 9) the Drive limiter (the engine's LimParts): a J201 VCR shunt in Ra / Rb, the half-drain feedback 1M / 1M, makeup x G, peak
 # detector (round 9b: the rectifier averaged by Ratt into Ca, 20 ms), control Vc = K (env - Vth) - Voff in [VcMin, 0]
-LIM = dict(cin=3.3e-9, ra=390e3, rb=10e3, g=69.0, rg=1e6, ratt=50e3, rrel=100e3, ca=1e-6, rsm=100.0, csm=1e-6, k=0.7, voff=1.6, thr=0.85, vcmin=-6.0, vcmax=0.0, rgain=1e3, cgain=47e-6, rbott=330e3, lo_db=8.0)
+LIM = dict(cin=3.3e-9, lsh=330e3, ra=390e3, rb=10e3, g=81.6, rg=1e6, ratt=50e3, rrel=100e3, ca=1e-6, rsm=100.0, csm=1e-6, k=0.7, voff=1.6, thr=1.35, vcmin=-2.5, vcmax=0.0, rgain=1e3, cgain=47e-6, rbott=330e3, lo_db=8.0)
 # (round 9) the crunch's bass trim at Q2's coupling (the engine's BT_*): 15n || (205n + a 100k digital pot from LAUT's gang)
 # (round 9) the Drive branch in the blend summer: +2 dB (an op-amp summer), and the MCU's digital pot from ANTRIEB easing in -5 dB over 6..10
 DOP = dict(base=1.25, lead=-3.4, lo=6.0, hi=10.0)   # (round 9c) +1.25 dB, and -3.4 dB quadratic from Drive 6 to 10
@@ -199,9 +199,10 @@ def pad_r(volume, drive):
     r = 6.8 / 106.8 * 10 ** (db / 20); return min(max(100e3 * r / (1 - r), 1e3), 101e3)
 def drive_stage(dv, kn):
     d = {k: kn.get(k, v) for k, v in DRIVE.items()}; J, JM, LIB = jm(kn)
-    dw = min(max(kn.get("drive", 0) / 10 / 0.6, 0), 1)   # the blend gang: a linear pot used as a pan over the first 60% (round 9; 30% before)
+    dw = min(max(kn.get("drive", 0) / 10 / 0.5, 0), 1)   # the blend gang: a linear pot used as a pan over the first half (round 10; 60% in round 9)
     L = {k: kn.get("lim_" + k, v) for k, v in LIM.items()}
     tq = min(max((kn.get("drive", 0) - DOP["lo"]) / (DOP["hi"] - DOP["lo"]), 0.0), 1.0); dop = 10 ** ((DOP["base"] + DOP["lead"] * tq * tq) / 20)
+    vb = d["dvb"]   # (round 10) the gate return's bias
     vth = L["thr"] * (d["drtop"] + 100e3 + L["rbott"]) / (100e3 * dv + L["rbott"])
     tl = min(max((kn.get("drive", 0) + 3.0) / 11.0, 0.0), 1.0); vth *= 10 ** (L["lo_db"] * (1 - tl * tl * (3 - 2 * tl)) / 20)   # (round 9c) the MCU's raise at low Drive (smoothstep -3..8)
     return f"""* DRIVE: Q1 follower -> 1k -> {d['dcc']:.3g} -> {d['drtop']:.3g} -> 100k log pot ({d['drbot']:.3g} below) -> {d['drstop']:.3g} gate stopper
@@ -210,7 +211,10 @@ def drive_stage(dv, kn):
 VLREF lref 0 DC 9
 * (round 9) the DRIVE LIMITER (a JFET-VCR limiter, the 1176's form): b1c -> {L['cin']:.3g} -> {L['ra']:.3g} -> lv ({L['rb']:.3g} and a J201 to the reference);
 *   the J201's gate: 1M from the control voltage, 1M from its drain; makeup x{L['g']:g}; detector on the makeup's output
-CLIN b1c lci {L['cin']:.6g}
+* (round 10) the trim is a shelf: 1 uF DC block, then {L['cin']:.3g} with {L['lsh']:.3g} across it
+CLIB b1c lcb 1u
+CLIN lcb lci {L['cin']:.6g}
+RLSH lcb lci {L['lsh']:.6g}
 RLA lci lv {L['ra']:.6g}
 RLB lv lref {L['rb']:.6g}
 {J}L lv lgt lref {JM}
@@ -231,11 +235,16 @@ BLSB lsm 0 V=V(lenv)
 BLVC lvc 0 V=V(lref)+min(max({L['k']:.9g}*(V(lsm)-{vth:.9g})-{L['voff']:.9g},{L['vcmin']:.9g}),{L['vcmax']:.9g})
 * (round 9) the makeup amp drives the Drive pot; the unity inverter follows the Drive stage (in the blend below)
 RDS lm dn0 1k
-CDR dn0 dtop {d['dcc']:.6g}
+* (round 10) the trim is a shelf: 1 uF DC block, then {d['dcc']:.3g} with {d['dsh']:.3g} across it
+CDB dn0 dcb 1u
+CDR dcb dtop {d['dcc']:.6g}
+RDSH dcb dtop {d['dsh']:.6g}
 RTOP dtop dp {d['drtop']:.6g}
 RP1 dp dw {100e3*(1-dv):.6g}
 RP2 dw dbot {100e3*dv:.6g}
-RBOT dbot 0 {d['drbot']:.6g}
+RBOT dbot dvb {d['drbot']:.6g}
+* (round 10) the pot's bottom returns to +{vb:.4g} V (the MCU's digital-pot divider from the 18 V supply; its Thevenin is part of RBOT): the stage idles nearer mid-supply
+VDVB dvb 0 DC {vb:.6g}
 RSTOP dw dg {d['drstop']:.6g}
 {J}D dq dg sd {JM}
 RDQ dd dq 68k
