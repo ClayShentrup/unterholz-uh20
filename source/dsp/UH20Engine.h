@@ -185,7 +185,7 @@ public:
         ledU1 = 0; ledH1 = ledTable().Hv(0); ledFresh = true; biasFresh = true;
         // DC operating point of every stage, then each network charged to it
         q1.settle(); qd.settle(); q2.settle(); q3.settle(); ltp.settle(); limReset();
-        rN1.initDC(q1.vd0); rN2.initDC(q2.vd0); rN3.initDC(q3.vd0); dN.initDC(LREF); dL.initDC(qd.vd0);
+        rN1.initDC(q1.vd0); rN1b.initDC(0); rN2.initDC(q2.vd0); rN3.initDC(q3.vd0); dN.initDC(LREF); dL.initDC(qd.vd0);
         cpl.initDC(ltp.d20); fb.initDC(0); spk.initDC(0); dref.initDC(ltp.d1);
         vout = 0; ofade = 0; vposR = vnegR = railRest(); ph = 0; psin = 0; pcos = 1; xf = 0; isense = 0; dsag = 0; ltp.iinj = 0; ltp.Vp = LTP_V; ltp.Vn = -LTP_V;
     }
@@ -323,6 +323,7 @@ public:
     jk::JStage q1, qd, q2, q3;     // input stage, Drive stage, the two gain stages
     jk::LongTailPair ltp;
     jk::Network<11> rN1;  // Q1 drain -> 4.7k -> A -> Mark III stack -> Volume (bright) -> 22n -> Q2 gate (1M); A -> 0.47u -> LEDs
+    jk::Network<3> rN1b;  // (v0.5 final) the follower at the Volume wiper -> the bass trim scaled 1/10 -> Q2's gate (10k)
     jk::Network<3> rN2;
     // (round 8, 2026-11-29) the MCU sets a digital pot from LAUT and ANTRIEB (the Volume pot's and the Drive pot's second gangs, read by
     // its ADC): the Q2 -> Q3 pad's bottom leg, 1k plus a 100k digital pot, resting at 5.8k (6.8k: the pad as before, so the clean
@@ -333,7 +334,9 @@ public:
     // the playing; now about -24, as v0.4.1's -23). (round 8d, Clay's redirect: the crunch reference is the Studio Pre itself, TONEX
     // 'Full 20s', which the circuit meets at Volume 7.5 / Master 7.5 with the pad at rest (THD within 2 dB at -36..-6 dBFS, compression
     // within 0.7 dB), so Volume has no pad term of its own any more: round 8's Volume term was for a JTM45 crunch, now withdrawn)
-    static constexpr double BT_CA = 15e-9, BT_CB = 205e-9, BT_RMIN = 40, BT_RMAX = 1e6;
+    // (v0.5 final, every pot <= 100k) the trim's 1M equivalent is two 100k digital pots (MCP41HV51, rheostat mode, 75 ohm wiper) on one
+    // code: BT_RMIN is 10x that wiper resistance, BT_RMAX 10x the pot (see rN1 and rN1b)
+    static constexpr double BT_CA = 15e-9, BT_CB = 205e-9, BT_RMIN = 750, BT_RMAX = 1e6;
 #if UH20_TUNE
     static inline bool BT_DBFADE = !std::getenv("BTOHM"), BT_SS = std::getenv("BTSS") != nullptr; static inline double BT_FREF = std::getenv("BTF") ? std::atof(std::getenv("BTF")) : 100.0, BT_D1 = std::getenv("BTD1") ? std::atof(std::getenv("BTD1")) : 8.5, BT_Q = std::getenv("BTQ") ? std::atof(std::getenv("BTQ")) : 1.0;
     static inline double DW_K = std::getenv("DWK") ? std::atof(std::getenv("DWK")) : 2.5;
@@ -931,10 +934,11 @@ public:
         // past its source charges its coupling capacitor and the stage's bias shifts, as in the circuit (ngspice: the pair's first gate
         // sits about 1 V low at Volume 10 / Master 10). Before, Q2's, Q3's and the pair's clamps held the gate without the current
         // reaching the capacitors. Q2's drain load sees Q3's gate current from the sample before (it reaches Q2's drain only through 22 nF)
-        const double w = rN1.injV(b1), r2 = rN1.Zi;
+        // (v0.5 final) the Volume wiper's follower isolates the stack: Q2's gate current goes back into the scaled trim only
+        const double v7 = rN1.process(b1), w = rN1b.injV(v7), r2 = rN1b.Zi;
         UH20_LAP(5);
         const double d2 = q2.tickCap(w, r2, rN2.portG(), rN2.portJi(-ig3), gc2);
-        rN1.process(b1, -q2.igate);
+        rN1b.process(v7, -q2.igate);
         UH20_LAP(6);
         double g3 = rN2.injV(d2), r3 = rN2.Zi;
 #if UH20_PROBE
@@ -994,7 +998,7 @@ public:
             const double vv = clampd(masterLaw(p.volume / 10), 0.0005, 0.9995);   // (round 9c) LAUT on the same gentler top as SUMME
             // every pot <= 100k: the network is the original scaled by 1/10 (R) and 10 (C), driven by the drain's follower through
             // 6.8k (Q1's 68k drain resistance / 10), so its transfer is unchanged
-            auto& n = rN1; n.clear(); n.rs = 6800; n.inj = 8;   // inj: Q2's gate, whose current goes back into the network
+            auto& n = rN1; n.clear(); n.rs = 6800;   // out: the Volume wiper (7), into the trim's follower
             n.R(0, 1, 470);                           // 1 = A (stack input)
             n.C(1, 2, 2.5e-9);                        // 2 = treble top
             n.R(2, 3, 25e3 * (1 - t)); n.R(3, 4, 25e3 * t);     // 3 = treble wiper (w), 4 = treble bottom
@@ -1006,10 +1010,20 @@ public:
                     n.C(3, 9, BRIGHT_C); n.R(9, 7, BRIGHT_R + rc);
                 }    // 7 = volume wiper
             // (round 9) the crunch's bass trim, ahead of Q2 and Q3 (where the crunch's low E broke up as early as the high one: P3): Q2's
-            // coupling is 15n alone in parallel with 205n through a 1M digital pot (BT_RMAX) the MCU sets from LAUT's gang (0 at Volume <= 5, so the
-            // clean keeps its 220n; rising smoothly to its top by Volume 7.5): a shelf that takes about 4 dB off the low E against the high E
-            n.C(7, 8, BT_CA); n.C(7, 10, BT_CB); n.R(10, 8, bassTrimR(p.volume, p.drive)); n.R(8, -1, 100e3);     // 8 = Q2 gate
-            n.out = 8; n.build(fs);
+            // coupling is 15n alone in parallel with 205n through a resistance r the MCU sets from LAUT's gang (BT_RMIN at Volume <= 5, so the
+            // clean keeps its 220n; rising smoothly to BT_RMAX by Volume 8): a shelf that takes about 4 dB off the low E against the high E.
+            // (v0.5 final, every pot <= 100k: r reaches 1M) an OPA2134 follower at the Volume wiper drives the trim scaled 1/10 (rN1b:
+            // 150n || (2.05u + r/10, a 100k digital pot) into 10k), whose transfer is the original's. The wiper keeps the original's load
+            // with a replica: 100k, then 15n || (205n + r), with r grounded there, so it is a second 100k digital pot on the same code
+            // times 10: a resistance multiplier (the other OPA2134 half follows the node into a 100 / 900 ohm divider, 0.1%, and the pot
+            // runs from the divider's 0.9 tap back to the node; the tap's 90 ohms make the replica's r 900 ohms more than the trim's,
+            // which moves the wiper's load by under 0.01 dB)
+            n.R(7, 8, 100e3); n.C(8, -1, BT_CA); n.C(8, 10, BT_CB); n.R(10, -1, bassTrimR(p.volume, p.drive) + 900);     // 8, 10: the replica
+            n.out = 7; n.build(fs);
+        }
+        {   auto& n = rN1b; n.clear(); n.rs = 1; n.inj = 1;   // 0 = the follower's output, 1 = Q2's gate (its current goes back into this network)
+            n.C(0, 1, 10 * BT_CA); n.C(0, 2, 10 * BT_CB); n.R(2, 1, 0.1 * bassTrimR(p.volume, p.drive)); n.R(1, -1, 10e3);
+            n.out = 1; n.build(fs);
         }
         q2.Vdd = VPRE; q2.Rd = 47e3; q2.src.clear(); q2.src.R(0, -1, 2200); q2.src.C(0, -1, 22e-6); q2.build(fs);
         { auto& n = rN2; n.clear(); n.rs = 1; n.inj = 2; n.C(0, 1, 22e-9); n.R(1, 2, 100e3); n.R(2, -1, padR(p)); n.out = 2; n.build(fs); }
@@ -1131,7 +1145,7 @@ public:
         clp1.lp2(4855.70, 1.1474, fs); clp2.lp2(4855.70, 1.1474, fs);
         gout = std::pow(10.0, p.trimDb / 20) / VFS;   // REC and AMP read with the same calibration (v0.4.0: 0.5 V and 2 V)
         kgain = 1 - std::exp(-1 / (GLIDE_TAU * srate)); if (first) { ivs = p.inputVolts; gcur = gout; }
-        gc1.vOff = jk::gateOff(RQ1); gcD.vOff = jk::gateOff(dN.Zi); gc2.vOff = jk::gateOff(rN1.rOut); gc3.vOff = jk::gateOff(rN2.rOut); gcL.vOff = jk::gateOff(rN3.rOut);
+        gc1.vOff = jk::gateOff(RQ1); gcD.vOff = jk::gateOff(dN.Zi); gc2.vOff = jk::gateOff(rN1b.rOut); gc3.vOff = jk::gateOff(rN2.rOut); gcL.vOff = jk::gateOff(rN3.rOut);
         if (!first && force) {}
         (void)force;
     }

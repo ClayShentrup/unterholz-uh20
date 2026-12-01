@@ -311,6 +311,14 @@
     "presence": 10,
     "bright": 1
    }
+  },
+  {
+   "name": "volume 10, master 10, clip 10",
+   "knobs": {
+    "volume": 10,
+    "master": 10,
+    "clip": 10
+   }
   }
  ],
  "output": {
@@ -1027,5 +1035,6 @@
   },
   "_extra_measures_note": "2026-11-29 (coordinator's ruling (a)): ANTRIEB's upper half acts through sustain and compression (the limiter holds the stage's level), which shape / THD / attack / LU cannot see where the power section (Master 9.5) or Q2-Q3 (the crunch) dominate those"
  },
- "_touch_contexts_clip_note": "2026-11-30 (coordinator, after Hanwell's release blocker): Clip 7.5 and 10 at the lead and hot contexts, judged by the general touch_db (3 dB clean-up): Clip 10 must not make soft picks as dirty as hard ones where gain is high. Measured at 9d91db6 before the fix: drive 10 / master 9.5 Clip 10 -0.6 dB, volume 10 / master 10 Clip 7.5 +1.0 and Clip 10 -3.5; after (the bias fades with the LED drive over +2..+7 dB, the knee rises below onset 0.55): every row >= 5.4 dB"
+ "_touch_contexts_clip_note": "2026-11-30 (coordinator, after Hanwell's release blocker): Clip 7.5 and 10 at the lead and hot contexts, judged by the general touch_db (3 dB clean-up): Clip 10 must not make soft picks as dirty as hard ones where gain is high. Measured at 9d91db6 before the fix: drive 10 / master 9.5 Clip 10 -0.6 dB, volume 10 / master 10 Clip 7.5 +1.0 and Clip 10 -3.5; after (the bias fades with the LED drive over +2..+7 dB, the knee rises below onset 0.55): every row >= 5.4 dB",
+ "_alias_corners_note": "2026-12-01 (coordinator's ruling A on POWER_OS=1): alias_music's hot corners must include all gain 10 (a hot corner already) and Volume 10 / Master 10 / Clip 10 with the Drive stage out, added here"
 }

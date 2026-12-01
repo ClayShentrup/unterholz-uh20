@@ -135,10 +135,13 @@ DRIVE = dict(dcc=3.3e-9, drtop=165e3, drbot=82e3, drstop=47e3, drs=6.2e3, dcs=0.
 # (round 9) the Drive limiter (the engine's LimParts): a J201 VCR shunt in Ra / Rb, the half-drain feedback 1M / 1M, makeup x G, peak
 # detector (round 9b: the rectifier averaged by Ratt into Ca, 20 ms), control Vc = K (env - Vth) - Voff in [VcMin, 0]
 LIM = dict(cin=3.3e-9, lsh=330e3, ra=390e3, rb=10e3, g=81.6, rg=1e6, ratt=50e3, rrel=100e3, ca=1e-6, rsm=100.0, csm=1e-6, k=0.7, voff=1.6, thr=1.35, vcmin=-2.5, vcmax=0.0, rgain=1e3, cgain=47e-6, rbott=330e3, lo_db=8.0)
-# (round 9) the crunch's bass trim at Q2's coupling (the engine's BT_*): 15n || (205n + a 100k digital pot from LAUT's gang)
+# (round 9) the crunch's bass trim at Q2's coupling (the engine's BT_*): 15n || (205n + r from LAUT's gang)
 # (round 9) the Drive branch in the blend summer: +2 dB (an op-amp summer), and the MCU's digital pot from ANTRIEB easing in -5 dB over 6..10
 DOP = dict(base=1.25, k=0.5, lo=6.0)   # (round 10b) +1.25 dB, less half the Drive pot's own gain into the stage above Drive 6 (a gang)
-BT = dict(ca=15e-9, cb=205e-9, rmin=40.0, rmax=1e6)   # a 1M digital pot (X9C105-type)
+# (v0.5 final, every pot <= 100k) r is two 100k digital pots on one code (MCP41HV51, rheostat, 75 ohm wiper), each 1/10 of r: one in the
+# trim scaled 1/10 behind the wiper's follower, one times 10 in the wiper's replica load (see the netlist); rmin = 10 x the wiper
+BT = dict(ca=15e-9, cb=205e-9, rmin=750.0, rmax=1e6)
+OPA2134 = dict(gbw=8e6, sr=20e6)   # OPA2134 on +/-15 V: 8 MHz, 20 V/us, output within about 1.5 V of its rails
 def bass_trim_r(volume, drive=0.0):
     """the crunch trim's digital pot: cubic over Volume 5..8; (round 10b) fading out with ANTRIEB over 0..8.5 evenly in dB at 100 Hz (the MCU solves the pot for that loss)"""
     import cmath
@@ -367,11 +370,22 @@ RM mt 0 {2.5e3*m:.6g}
 RV1 w vw {100e3*(1-vv):.6g}
 RV2 vw 0 {100e3*vv:.6g}
 {"* HELL (bright): 390p + 33k from the Volume pot's top to its wiper" + chr(10) + "CBR w nbr 390p" + chr(10) + "RBR nbr vw 33k" if kn.get("bright", 0) > 0.5 else ""}
-* (round 9) the bass trim: 15n || (205n + the LAUT-ganged digital pot)
-C2A vw g2 {BT['ca']:.6g}
-C2B vw nbt {BT['cb']:.6g}
-RBT nbt g2 {bass_trim_r(kn['volume'], kn.get('drive', 0)):.6g}
-RG2 g2 0 100k
+* (round 9) the bass trim: 15n || (205n + r, set from LAUT's gang) into 100k. (v0.5 final, every pot <= 100k: r reaches 1M) an OPA2134
+*   follower at the Volume wiper drives the trim scaled 1/10 (150n || (2.05u + r/10) into 10k); the wiper keeps the original's load with
+*   a replica, 100k then 15n || (205n + r) to ground, its r a second 100k pot on the same code times 10 (the other OPA2134 half follows
+*   the node into a 100 / 900 ohm divider, 0.1%, and the pot runs from the 0.9 tap back to the node: 10 x (r/10 + 90 ohms))
+RRP vw nry 100k
+CRA nry 0 {BT['ca']:.6g}
+CRB nry nrb {BT['cb']:.6g}
+{opamp('BUFR', 'nrb', 'V(orb)', 'orb', OPA2134['gbw'], OPA2134['sr'], -13.5, 13.5, 0.5, 'V(nrb)', kn)}
+RMT orb ntp 100
+RMB ntp 0 900
+RPA ntp nrb {bass_trim_r(kn['volume'], kn.get('drive', 0)) / 10:.6g}
+{opamp('BUFT', 'vw', 'V(vwb)', 'vwb', OPA2134['gbw'], OPA2134['sr'], -13.5, 13.5, 0.5, 'V(vw)', kn)}
+C2A vwb g2 {10 * BT['ca']:.6g}
+C2B vwb nbt {10 * BT['cb']:.6g}
+RBT nbt g2 {bass_trim_r(kn['volume'], kn.get('drive', 0)) / 10:.6g}
+RG2 g2 0 10k
 * Q2: 47k / 2.2k || 22u -> 22n -> 100k / 6.8k
 {J}2 d2 g2 s2 {JM}
 RD2 dd d2 47k

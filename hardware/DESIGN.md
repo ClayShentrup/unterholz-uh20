@@ -251,8 +251,8 @@ Clip in or out no longer steps (an HF burst 40-44 dB under the note, at HEAD too
 At the crunch (Volume 7.5, Master 7.5) the low E broke up as early as the high E (lows -1.0 dB against Full 20s's -10.3), and that
 distortion was in Q2 and Q3, not the power section: it read the same at Master 5.5. Q2's coupling capacitor is now 15 nF in
 parallel with 205 nF through a 100k digital pot that the MCU sets from LAUT's gang: 0 at Volume 5 and below (the clean keeps its
-220 nF), rising as the cube of the travel to the top by Volume 8 (the shelf is set mostly by 3k-300k, so it grows evenly). (The pot is a 1M
-digital pot, an X9C105 type.) That is a shelf of about 4 dB on the low E against the high E ahead of both stages.
+220 nF), rising as the cube of the travel to the top by Volume 8 (the shelf is set mostly by 3k-300k, so it grows evenly). That is a
+shelf of about 4 dB on the low E against the high E ahead of both stages. (v0.5 final: the 1M it needs is built from 100k pots, below.)
 
 ### Verified against ngspice
 rhythm.py carries every part (LIM, BT, PAD_LEAD; the J201 VCR is the J201MX card; the rectifier, ideal diode and control amp are
@@ -530,6 +530,20 @@ went under the suite's floor in every quarter). Brown-out at Sag 10: -6.3 dB at 
 - **The power section's own rate.** It runs as one region (the pair and its delay-free loop, the coupling, the LM3886, the feedback,
   the speaker and the supply) at UH20_POWER_OS times the inner rate, one compile-time constant (1, 2 or 4), through Rootstock's
   half-bands. The factor is chosen against amp-sanity's masked-audibility aliasing gate at 96 dB SPL.
+- **POWER_OS stays 1 (v0.5 final, the coordinator's ruling after the independent review).** On sustained high tones the power section
+  aliases at the hottest settings: non-harmonic energy (harmonics and their +/-120 Hz sidebands excluded) at 8x against the 32x build:
+
+  | setting | note, input | 8x, POWER_OS 1 | 32x |
+  |---|---|---|---|
+  | all gain 10 | 1318.5 Hz, 0.3 | -41.6 dBc | -78.5 dBc |
+  | all gain 10 | 880 Hz, 0.5 | -42.8 dBc | -81.5 dBc |
+  | Volume 10, Master 10, Clip 10 | 1318.5 Hz, 0.5 | -60.8 dBc | -88.8 dBc |
+  | Drive 10, Master 9.5, Clip 10, Treble 10, Presence 10 | 1318.5 Hz, 0.5 | -66.5 dBc | -95.2 dBc |
+
+  The crunch, lead and lead2 contexts are the same at 8x and 32x. The alternatives: POWER_OS 2 reads -69.5 dBc (all gain 10) and
+  -78 dBc (Volume 10, Master 10, Clip 10) for about 22% more CPU; POWER_OS 4 matches the 32x build. The gate is alias_music (masked,
+  on the four real DIs), which passes at POWER_OS 1; its hot corners include all gain 10 and Volume 10 / Master 10 / Clip 10 (the
+  latter added to the spec's alias_corners for this ruling), so the tone rows stay diagnostics.
 
 ### Other
 
@@ -965,8 +979,23 @@ original scaled by 1/10 in resistance and 10 in capacitance, driven by a DC-coup
 | Sag (v0.3.1) | | 100k linear, a divider on the rectified speaker-current signal (v0.3.1 section); the active rheostat is not built |
 | Clip (v0.5) | 47k reverse-log + 100k gang (v0.2-v0.4.1) | 100k audio, in the drive stage's feedback |
 | Sag (v0.5) | | 100k linear, a divider on the rectified speaker-current signal |
+| crunch bass trim (round 9; v0.5 final) | 1M digital pot (an X9C105, which does not exist: the X9C family stops at 100k) | two 100k digital pots on one code, behind a follower and in a replica (below) |
 | v0.2 lead Drive (removed) | 1M | 100k |
 | v0.2 lead stack + Master (removed) | 220k / 1M / 22k, 1M | 22k / 100k / 2.2k, 100k |
+
+**The crunch's bass trim (v0.5 final).** Its r runs from 0 to 1M into Q2's 100k gate leak. Scaling only the trim would load the Volume
+wiper at a tenth of the impedance; scaling the whole stack with it would need a 250 ohm Middle pot. So an OPA2134 follower (on the
++/-15 V rails: the wiper sits at 0 V) takes the wiper to the trim scaled 1/10: 150 nF in parallel with 2.05 uF through a 100k digital
+pot (r/10) into a 10k gate leak. The follower's input is high impedance, so the wiper keeps the original's load with a replica: 100k,
+then 15 nF in parallel with 205 nF and r to ground. The replica's r is grounded, so it can be a second 100k pot on the same code
+multiplied by 10: the other OPA2134 half follows the node into a 100 / 900 ohm divider (0.1%), and the pot runs from the divider's tap
+back to the node, 10 x (pot + 90 ohms). Both pots are MCP41HV51s in rheostat mode with a 75 ohm wiper, so r starts at 750 ohms (it
+was 40), and the replica's r is 900 ohms more than the trim's. Parts: one OPA2134, two pots, four capacitors, four resistors, against
+one 1M pot, two capacitors and a resistor. A fixed replica (100k with 220 nF) does not work: up to 4.8 dB at 40 Hz from Volume 7.
+
+Against the 1M network (the engine before and after, `uh20-helpers/round11/trimcmp.py`): the trim's depth (82 Hz against 330 Hz,
+-40 dBFS sines) within 0.035 dB at every Volume and Drive tried, 0.004 dB at the Full 20s crunch (Volume 7.5, Master 7.5); levels on
+the four real DIs within 0.05 dB (the 750 ohm floor: -0.04 dB at the clean); waveform residuals -41 to -46 dB.
 
 Checks:
 - The v0.2 lead networks were identical in ngspice AC (0.0000 dB difference, 30 Hz - 20 kHz; the script left with the channel).
