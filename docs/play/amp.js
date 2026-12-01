@@ -26,7 +26,7 @@ export const amp = {
     { key: 'volume', cli: 'volume', label: 'LAUT', sub: 'volume', min: 0, max: 10, step: 0.1, def: 5, fmt: one,
       help: 'LAUT (volume): preamp gain, after the tone stack. Clean up to about 5, edge of breakup at 6-7, crunch above.' },
     { key: 'drive', cli: 'drive', label: 'ANTRIEB', sub: 'drive', min: 0, max: 10, step: 0.1, def: 0, fmt: one,
-      help: 'ANTRIEB (drive): one more J201 gain stage ahead of the tone stack. 0 = switched out (the clean amp); over the first 3 it blends in, then more gain, from crunch to a saturated, singing lead at 8-10.' },
+      help: 'ANTRIEB (drive): one more J201 gain stage ahead of the tone stack. 0 = switched out (the clean amp); over the first 5 it blends in (the tone fills out rather than thinning), then more sustain and compression from a JFET limiter ahead of the stage: a clear, singing lead at 8-10 rather than more fizz.' },
     { key: 'treble', cli: 'treble', label: 'HÖHEN', sub: 'treble', min: 0, max: 10, step: 0.1, def: 5.1, fmt: one,
       help: 'HÖHEN (treble): top end. The tone stack comes before the last gain stages, so more treble also drives them harder.' },
     { key: 'middle', cli: 'middle', label: 'MITTEN', sub: 'middle', min: 0, max: 10, step: 0.1, def: 8.2, fmt: one,
@@ -44,7 +44,7 @@ export const amp = {
     { key: 'bright', cli: 'bright', label: 'HELL', sub: 'bright', kind: 'toggle', min: 0, max: 1, step: 1, def: 0,
       help: 'HELL (bright): treble bleed across LAUT. Adds sparkle at low LAUT settings and fades out as LAUT goes up.' },
     { key: 'shift', cli: 'shift', label: 'TIEF', sub: 'shift', kind: 'toggle', min: 0, max: 1, step: 1, def: 0,
-      help: 'TIEF (bass shift): deeper, looser lows at every gain: more low end into the first stage, and less feedback for the lows in the power section (about +4 dB at 80 Hz).' },
+      help: 'TIEF (bass shift): deeper, looser lows: more low end into the first stage, and less feedback for the lows in the power section (about +4 dB at 80 Hz at clean). Strongest at clean and edge of breakup, subtle when the power section is saturated.' },
     // the plug-in's Output choice (0 = REC, 1 = AMP), drawn as its pair of switches by decorate()
     { key: 'output', cli: 'output', label: 'AMP', sub: 'no cab', kind: 'toggle', min: 0, max: 1, step: 1, def: 0,
       help: 'AMP: no cabinet. For a real amp and speaker, or your own cabinet impulse response after the plugin.',

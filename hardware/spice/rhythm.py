@@ -333,7 +333,7 @@ def netlist(amp, kn, out):
     J, JM, LIB = jm(kn)
     t = min(max((6.0 ** (kn["treble"] / 10) - 1) / 5, 0.0004), 0.9996); b = max(bassLaw(kn["bass"] / 10), 0.0004); m = max(middleLaw(kn["middle"] / 10), 0.004)
     vv = min(max(masterLaw(kn["volume"] / 10), 0.0005), 0.9995); ma = min(max(masterLaw(kn["master"] / 10), 0.0005), 0.9995)
-    jub = kn["jubilee"]; con = jub >= 0.05
+    jub = kn["jubilee"]; con = True   # (v0.5 final) the Clip stage is never bypassed: at Clip 0 it runs at the PGA2311's minimum, unity overall
     dr = kn.get("drive", 0); don = dr >= 0.05; dv = min(max(levelLaw(dr / 10), 0.0005), 0.9995)
     pres = min(max(kn["presence"] / 10, 0), 1); rail = 31.1 - 0.9 - 0.05 * 0.3 * 3 - 3.0
     VT = 0.025852; isled = 0.01 / math.exp(1.8 / (2 * VT))

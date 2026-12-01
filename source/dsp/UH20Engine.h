@@ -220,6 +220,11 @@ public:
 
     static constexpr int GS = 8;               // glide: samples between rebuilds (v0.5 final: 32 -> 8; a Drive 10 -> 2.3 move stepped 6.8x the playing's largest step at Master 0 / Clip 10, where the playing is smooth; 1.4x now)
     static constexpr double GLIDE_TAU = 0.010;  // glide: time constant (s)
+#if UH20_TUNE
+    static inline const double DRIVE_TAU = std::getenv("DTAU") ? std::atof(std::getenv("DTAU")) : 0.010;
+#else
+    static constexpr double DRIVE_TAU = 0.010;
+#endif
     static constexpr double BRIGHT_TAU = 0.040; // the bright switch's contact: a slower glide (a 10 ms one left an HF burst 44 dB under the note)
     Params tgt; bool gliding = false; int gcount = 0;
     double brightPos = 0;   // the bright switch's contact, 0 open .. 1 closed (glided)
@@ -232,8 +237,11 @@ public:
         auto mv = [&](double cur, double t) { const double v = cur + (t - cur) * a; return std::abs(t - v) < 1e-3 ? t : v; };
         c.volume = mv(p.volume, tgt.volume); c.treble = mv(p.treble, tgt.treble); c.middle = mv(p.middle, tgt.middle); c.bass = mv(p.bass, tgt.bass);
         c.presence = mv(p.presence, tgt.presence); c.clip = mv(p.clip, tgt.clip); c.sag = mv(p.sag, tgt.sag); c.master = mv(p.master, tgt.master);
-        // Drive glides within its travel; across its switch (0) it changes at once, as the switch's own crossfade covers that
-        c.drive = (tgt.drive >= 0.05) == (p.drive >= 0.05) ? mv(p.drive, tgt.drive) : tgt.drive;
+        // (v0.5 final, the review) Drive always glides, across its switch too (it switches in at the first step, with almost none of the
+        // blend), and slower than the other knobs (DRIVE_TAU), slower than its limiter's 50 ms averaging detector: jumping across the switch
+        // to Drive 10 at once started the stage from its reset at full gain, and the burst got through the fade (crunch, Drive 0 -> 10:
+        // -30 dBFS above 3 kHz, 8.5x the note's largest step)
+        { const double ad = 1 - std::exp(-GS / (DRIVE_TAU * srate)), v = p.drive + (tgt.drive - p.drive) * ad; c.drive = std::abs(tgt.drive - v) < 1e-3 ? tgt.drive : v; }
         { const double ab = 1 - std::exp(-GS / (BRIGHT_TAU * srate)), bt = tgt.bright ? 1.0 : 0.0, nb = brightPos + (bt - brightPos) * ab; brightPos = std::abs(bt - nb) < 1e-3 ? bt : nb; }
         { const double ab = 1 - std::exp(-GS / (BRIGHT_TAU * srate)), st = tgt.shift ? 1.0 : 0.0, ns = shiftPos + (st - shiftPos) * ab; shiftPos = std::abs(st - ns) < 1e-3 ? st : ns; }
         update(c, false);
@@ -864,7 +872,7 @@ public:
         // (round 9) the Clip stage's 2.2 uF input coupling charges whether or not Clip is on (its op-amp's input is always connected), so
         // switching Clip in starts from a settled state (a stale state stepped at the switch: an HF burst 40-44 dB under the note)
         const double cinOut = ccin.process(b1 - q1.vd0), refOut = cref.process(b1 - q1.vd0);
-        if (con) {   // CLIP: Q1's follower -> 10 uF -> drive stage (G) -> Rs -> the LEDs -> buffer -> 1 / G -> buffer, back at the follower's level
+        if (con) {   // CLIP: Q1's follower -> 2.2 uF -> drive stage (G) -> Rs -> the LEDs -> buffer -> 1 / G -> buffer, back at the follower's level
             // (the op-amp's output saturates smoothly within 0.5 V of its swing, as an output stage does: a hard clamp aliased)
             // the drive and the product drive x return glide; the return is their ratio, so the small-signal gain never leaves its setting mid-glide
             cbias += (cbiasT - cbias) * kbias; cbiasH = cbias; gDrv += (gDrvT - gDrv) * kbias; gProd += (gDrvT * gMkT - gProd) * kbias; gMk = gProd / gDrv;
@@ -998,7 +1006,7 @@ public:
                     n.C(3, 9, BRIGHT_C); n.R(9, 7, BRIGHT_R + rc);
                 }    // 7 = volume wiper
             // (round 9) the crunch's bass trim, ahead of Q2 and Q3 (where the crunch's low E broke up as early as the high one: P3): Q2's
-            // coupling is 15n alone in parallel with 205n through a 100k digital pot the MCU sets from LAUT's gang (0 at Volume <= 5, so the
+            // coupling is 15n alone in parallel with 205n through a 1M digital pot (BT_RMAX) the MCU sets from LAUT's gang (0 at Volume <= 5, so the
             // clean keeps its 220n; rising smoothly to its top by Volume 7.5): a shelf that takes about 4 dB off the low E against the high E
             n.C(7, 8, BT_CA); n.C(7, 10, BT_CB); n.R(10, 8, bassTrimR(p.volume, p.drive)); n.R(8, -1, 100e3);     // 8 = Q2 gate
             n.out = 8; n.build(fs);
@@ -1007,7 +1015,10 @@ public:
         { auto& n = rN2; n.clear(); n.rs = 1; n.inj = 2; n.C(0, 1, 22e-9); n.R(1, 2, 100e3); n.R(2, -1, padR(p)); n.out = 2; n.build(fs); }
         q3.Vdd = VPRE; q3.Rd = 47e3; q3.src.clear(); q3.src.R(0, -1, 2200); q3.src.C(0, -1, 22e-6); q3.build(fs);
         // ---- CLIP (v0.5)
-        { const bool cn = p.clip >= 0.05; if (cn && !con) ledFresh = true; con = cn; }
+        // (v0.5 final, the review) the stage is never bypassed: at Clip 0 it runs at the PGA2311's minimum (-29 dB with the x1/4, x4: the
+        // LEDs' knee about 41 V away at the follower) and the return at its inverse, so the path is unity. Bypassing it at Clip 0.05 while
+        // its gangs were still gliding clicked (Clip 10 -> 0: -17 to -27 dBFS above 3 kHz, 10-23x the note's largest step)
+        { const bool cn = true; if (cn && !con) ledFresh = true; con = cn; }
         {
             // the drive G and the return 1 / G (flat across the audio band: the op-amps' own bandwidth is far above it)
             const double G = clipGain(p), K = 2 * fs;
@@ -1041,7 +1052,7 @@ public:
         // ---- DRIVE: a cascaded J201 of the same family (Rd 68k || 1n, Rs 1.5k || 0.68u), fed from an inverting buffer through 47n and
         // a 100k log pot with 270k above it and 10k below it (the stage's input runs from about 1/37 of the follower's swing just past
         // the switch to about 0.29 at 10), into the gate through a 47k stopper; at 0 a switch takes the stage out (Q1 drives the stack),
-        // and a digital pot blends it in over the first 30% of the travel. The stopper limits the gate current when the gate conducts and
+        // and a digital pot blends it in over the first half of the travel (DBLEND). The stopper limits the gate current when the gate conducts and
         // the small coupling capacitor lets the bias recover in milliseconds, so a hard pick cannot block the stage; the partial bypass
         // trims the lows ahead of the clipping and the 1 nF the fizz (and the hiss at the top of the knob) after it.
         const bool donNew = p.drive >= 0.05;
@@ -1107,7 +1118,9 @@ public:
         // the Sag pot (linear) after the sense amplifier's soft limiter: the droop is x Dmax tanh(Reff i / Dmax), so every part of the
         // pot's travel scales it, at a moderate SUMME (where the limiter is linear: a source resistance of x Reff) and at a high one
         // (where it limits) alike
-        son = p.sag >= 0.05; xsag = std::pow(clampd(p.sag / 10, 0, 1), sp.law); ksag = sp.Reff * xsag;
+        // (v0.5 final, the review) switched off while still drooping, the circuit keeps running (its target at 0) until the droop has
+        // recovered at its own rate: snapping the pair's rails back stepped the output (Sag 10 -> 0 on a note at lead2: -31 dBFS above 3 kHz)
+        son = p.sag >= 0.05 || std::abs(dsag) > 1e-5; xsag = p.sag >= 0.05 ? std::pow(clampd(p.sag / 10, 0, 1), sp.law) : 0.0; ksag = sp.Reff * xsag;
         if (!son) { isense = 0; dsag = 0; ltp.Vp = LTP_V; ltp.Vn = -LTP_V; }
         // cab simulator: Sallen-Key high-pass, two MFB band-passes summed in, two Sallen-Key low-passes (active filters on E96 values),
         // fitted through this circuit at Volume 5, Treble 3, Middle 7, Bass 5, Presence 5, Master 6.5 to the measured studio clean
