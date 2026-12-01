@@ -50,7 +50,7 @@ ALIAS_NOTES = (880, 1318, 1760, 2637)
 BANDS = 1000 * 2.0 ** (np.arange(-13, 14) / 3)   # third-octave centres, 50 Hz .. 20 kHz
 
 # the plug-in's defaults (source/PluginProcessor.cpp, uh20::Params); every render names every knob
-DEFAULTS = {"volume": 5, "treble": 5.1139, "middle": 8.2334, "bass": 5.116, "presence": 5, "master": 7.841, "sag": 0, "clip": 0, "drive": 0,
+DEFAULTS = {"volume": 5, "treble": 5.1139, "middle": 8.2334, "bass": 5.1239, "presence": 5, "master": 7.841, "sag": 0, "clip": 0, "drive": 0,
             "bright": 0, "shift": 0, "output": 0, "trim": 0, "involts": 1.6}
 BASE = {}   # (v0.5) the sanity spec's base is the plug-in's defaults, the reference clean tone
 HAND_SETTINGS = {

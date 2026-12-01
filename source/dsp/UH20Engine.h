@@ -111,7 +111,13 @@ inline double bassLaw(double x) {
 #if UH20_STOCK_TAPERS
     return x <= 0.5 ? 0.2 * x : 0.1 + 1.8 * (x - 0.5);   // the stock stack's pots (25k audio bass, linear treble, 2.5k linear mid): the reference for the per-amp tone floors
 #else
-    return 0.6 * (std::pow(28.0, x) - 1) / 27;
+#if UH20_TUNE
+    if (std::getenv("BLAW_LIN")) return x;   // tune: the knob is the pot's fraction directly (0..1 of the 25k)
+#endif
+    // (v0.5 final) linear plus exponential: the same 15k pot (about 17% at half) with a taper-shaping resistor. On (28^x - 1) / 27 the
+    // top quarter moved the audible shape 0.7 dB at clean Master 3 (dead) and the bottom 0.97 at clean Master 9.5; now each quarter
+    // moves 1.2-2.0 dB at every clean context (the stack's bass is complete by 60% of the 25k, so the top stays at 0.6)
+    return 0.1752 * x + 0.4248 * (std::pow(2000.0, x) - 1) / 1999;
 #endif
 }
 // TREBLE (v0.5 round 4): a 25k audio pot (30% at half), (6^x - 1) / 5, the taper on which the stack's 4 kHz-over-500 Hz response
@@ -141,7 +147,7 @@ inline double middleLaw(double x) {
 inline double clampd(double x, double lo, double hi) { return x < lo ? lo : (x > hi ? hi : x); }
 
 struct Params {
-    double volume = 5, treble = 5.1139, middle = 8.2334, bass = 5.1160, presence = 5, clip = 0, sag = 0, master = 7.841;   // the reference clean tone (v0.4.1's 5 / 3 / 7 / 5 / 6 / 6.5)
+    double volume = 5, treble = 5.1139, middle = 8.2334, bass = 5.1239, presence = 5, clip = 0, sag = 0, master = 7.841;   // the reference clean tone (v0.4.1's 5 / 3 / 7 / 5 / 6 / 6.5)
     bool bright = false, shift = false;
     int output = 0;          // 0 = REC (analog cab sim), 1 = AMP (no cab)
     double inputVolts = 1.6; // volts at 0 dBFS

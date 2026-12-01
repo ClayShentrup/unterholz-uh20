@@ -35,7 +35,7 @@ int main() {
     std::vector<std::thread> th;
     for (int t = 0; t < NT; ++t) th.emplace_back([t, NT] {
         for (int d = t; d <= 10; d += NT) for (int v = 0; v <= 10; ++v) for (int m = 0; m <= 10; ++m) {
-            Params p; p.drive = d; p.volume = v; p.master = m; p.treble = 5.1139; p.middle = 8.2334; p.bass = 5.1160; p.presence = 5; p.clip = 0; p.sag = 0; p.output = 1;
+            Params p; p.drive = d; p.volume = v; p.master = m; p.treble = 5.1139; p.middle = 8.2334; p.bass = 5.1239; p.presence = 5; p.clip = 0; p.sag = 0; p.output = 1;
             double lo = 1e-4, hi = 2.0, thd, b1;
             measure(p, hi, thd, b1);
             if (thd < THD_ON) { T[d][v][m] = 100.0; continue; }   // never squashes within the input range: Clip has nothing to take over

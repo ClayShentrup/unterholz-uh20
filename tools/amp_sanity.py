@@ -1375,7 +1375,10 @@ def t_cliffs(amp, R, pool, quick, di):
             lv = np.array([x[0] for x in r]); th = np.array([x[1] for x in r]); sh = [x[2] for x in r]
             dl = np.abs(lv[per:] - lv[:-per]); dt = np.abs(th[per:] - th[:-per]); ds = np.array([np.max(np.abs(sh[i + per] - sh[i])) for i in range(len(sh) - per)])
             live = lv[:-per] > lv.max() - 20; live &= lv[per:] > lv.max() - 20
-            hs = max(float(np.max(np.abs(b - a))) for a, b in zip(sh, sh[1:])) if not quick else 0.0
+            # (2026-11-30, ruled) the half-step shape rule on the live steps too: both ends within 20 dB of the knob's loudest (Hanwell's
+            # Gain 0 -> 0.5 read 17 dB of shape from a wiper at ground, -63 LU, to sound at -39 LU: silence to sound, not a tone jump)
+            hlive = (lv[:-1] > lv.max() - 20) & (lv[1:] > lv.max() - 20)
+            hs = max([float(np.max(np.abs(b - a))) for (a, b), ok_ in zip(zip(sh, sh[1:]), hlive) if ok_] or [0.0]) if not quick else 0.0
             bad = []
             exempt = k in amp.s.get("cliff_lu_exempt", []); lu_hard = None if exempt else LIMITS["cliff_max_lu"]
             if exempt and live.any():
@@ -1790,6 +1793,39 @@ def shape_mask_selftest(verbose=True):
     chk("a buried band moving 4 dB", d_buried < 0.3, f"{d_buried:.2f} dB (unmasked {d_plain:.2f})")
     chk("an audible band moving 2 dB", d_aud >= 1.5 and abs(d_aud - d_aud_plain) <= 0.5,
         f"{d_aud:.2f} dB (unmasked {d_aud_plain:.2f}: its masking skirt moves with it, so the normalisation takes a little more)")
+    return fails
+
+def cliffs_hs_live_selftest(verbose=True):
+    """(2026-11-30) the cliffs' half-step shape rule on the live steps only: a mock knob whose 0 is near mute (-24 dB under the
+    rest, with a different spectrum there) and even above PASSes in the full tier; the same spectrum jump between two loud half
+    steps (3 -> 3.5) still FAILs. Returns the number of failures."""
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    from scipy.signal import butter, sosfilt
+    lp = butter(2, 400, fs=SR, output="sos")
+    class Mock:
+        def __init__(s, where): s.where = where; s.s = {"knobs": ["g"], "gain_knobs": [], "base": {"g": 5}, "fixed": {}, "contexts": [{"name": "ctx", "knobs": {}}]}
+        def render(s, x, kn, cab=True, **a):
+            x = np.asarray(x, float); v = {**s.s["base"], **kn}.get("g", 5)
+            if s.where == "mute" and v < 0.25: return 10 ** (-24 / 20) * sosfilt(lp, x)   # near mute, and dark
+            if s.where == "loud" and v >= 3.25: return sosfilt(lp, x) * 3.0                # a loud tone jump at 3 -> 3.5
+            return x
+    class Pool:
+        def map(s, f, it): return list(map(f, it))
+    import io, contextlib
+    old = TIER["name"]; out = {}
+    try:
+        TIER["name"] = "full"
+        for w in ("mute", "loud"):
+            Rp = Report()
+            with contextlib.redirect_stdout(io.StringIO()): t_cliffs(Mock(w), Rp, Pool(), False, guitar_di(seed=2))
+            out[w] = {r["case"]: r for r in Rp.rows}.get("g (ctx)")
+    finally: TIER["name"] = old
+    m, l = out["mute"], out["loud"]
+    chk("a near-mute 0 to sound: not a half-step shape jump", m is not None and "in one half step" not in m["detail"], m["detail"][:120] if m else "no row")
+    chk("a loud half-step tone jump still fails", l is not None and "in one half step" in l["detail"], l["detail"][:140] if l else "no row")
     return fails
 
 def quarters_extra_selftest(verbose=True):
@@ -4503,7 +4539,7 @@ def main():
         out = sys.argv[sys.argv.index("--write-onset-stimulus") + 1]; x, ons = onset_stimulus(False); sf.write(out, x.astype(np.float32), SR, subtype="FLOAT")
         json.dump([[n, int(o)] for n, o in ons], open(os.path.splitext(out)[0] + "_onsets.json", "w"), indent=0); print(f"wrote {out} ({len(x) / SR:.1f} s, {len(ons)} onsets)"); return
     if "--selftest" in sys.argv:
-        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + ci_tier_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + quarters_extra_selftest() + clip_clean_thd_selftest() + ci_mode_selftest() + speaker_dc_zero_selftest() + clip_halves_selftest() + clip_pdl_real_selftest() + cliffs_thd_selftest() + std_music_selftest() + clip_half_rule_selftest() + clip_desc_cont_selftest() + cliff_local_selftest() + shape_mask_selftest()
+        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + ci_tier_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + quarters_extra_selftest() + clip_clean_thd_selftest() + ci_mode_selftest() + speaker_dc_zero_selftest() + clip_halves_selftest() + clip_pdl_real_selftest() + cliffs_thd_selftest() + std_music_selftest() + clip_half_rule_selftest() + clip_desc_cont_selftest() + cliff_local_selftest() + shape_mask_selftest() + cliffs_hs_live_selftest()
         try:
             import peaq
         except ImportError:

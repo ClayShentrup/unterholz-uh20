@@ -92,7 +92,7 @@ static Params all0(double drive) { return P({{"drive", drive}, {"volume", 0}, {"
 // ANTRIEB; audio tapers for HÖHEN, MITTEN and TIEFEN; Presence both ways from 5; TIEF's depth network), so the v0.2.0 / v0.3.0 files,
 // recorded at settings that now mean other positions, were rewritten on purpose; what stays frozen is v041_puzzle, v0.4.1 at the
 // puzzle remains' settings (Volume 5, Treble 3, Middle 7, Bass 5, Presence 6, Master 6.5, REC), which v0.5 must reproduce at the
-// same circuit positions on its own knobs (Volume 5, Treble 5.114, Middle 8.233, Bass 5.116, Presence 5, Master 7.841: the defaults).
+// same circuit positions on its own knobs (Volume 5, Treble 5.114, Middle 8.233, Bass 5.124, Presence 5, Master 7.841: the defaults).
 static double frozenGain(const Params& p) { return (p.output == 1 ? 2.0 : 0.5) / Engine::VFS; }
 struct Golden { const char* name; Params p; double seconds; bool frozen; };
 static std::string goldenDir() {

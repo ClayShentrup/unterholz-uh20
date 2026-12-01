@@ -90,6 +90,13 @@ Master 9.5 (THD 1.97 dB). Bases 4.75, 5 and 6 fix those but cross the lead's cli
 4.5: clean M3 top quarter 1.034 dB of shape, lead M9.5 2.068 dB of THD, and the lead's THD 8 -> 9 1.967 dB. That step is 1.89-1.98
 at any base 4-4.6, set by the stages after the stack. The reference clean's Middle is 8.23 (the same resistance; the plug-in's 8.2).
 
+**Bass's taper** (the masking-aware shape measure, 2026-11-30). On 0.6 (28^x - 1) / 27, Bass's top quarter moved the audible shape
+0.7 dB at clean Master 3 and its bottom quarter 0.97 at clean Master 9.5 (floor 1). The stock stack itself reads 0.20-0.33 in its top
+quarter there (its bass is complete by 60% of the 25k). The law is now b = 0.1752 x + 0.4248 (2000^x - 1) / 1999: the same 15k pot
+(about 17% at half) with a taper-shaping resistor, still 0.6 of the stack at 10, from a fine scan of shape against the pot's fraction.
+Every quarter at every context now moves 0.9-2.0 dB (lead Master 9.5's 0.9 against its 0.5 floor). The reference clean tone keeps
+its circuit position at Bass 5.124 (v0.4.1's Bass 5; the plug-in shows 5.1).
+
 **The reference builds.**
 - The 8x general-solver build (UH20_REFERENCE, test-only) kept the LEDs' per-sample solve after the engine moved to ADAA
   (6bac2b7), so it missed every Clip golden by 31.5 dB (CI's mystery). It now runs the same ADAA: a discretisation, not a solver.
