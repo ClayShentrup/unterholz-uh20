@@ -50,13 +50,14 @@ jobs:
           Get-ChildItem pvlogs -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName -Tail 40 }
           Write-Host "pluginval exit code $($p.ExitCode)"
           if ($p.ExitCode -ne 0) { exit 1 }
-      - name: Sanity suite (blocking, touch, aliasing, stability, knobs, sample rates)
+      - name: Sanity suite, CI tier (stability, NaN recovery, fuzz, every rate and block size, clicks, switches, presets, mono, speaker DC)
         if: runner.os == 'macOS'
         run: |
           cmake --build build --config Release --target uh20_cli uh20_cli_ref32
           python3 -m pip install --quiet --break-system-packages numpy scipy soundfile pyloudnorm
           python3 tools/perceptual.py --selftest
-          python3 tools/amp_sanity.py tests/sanity/uh20.json --quick --cli build/uh20_cli --json sanity.json
+          # the CI smoke tier (breakage, not tuning); quick, full and deep are the local release gates, run with every DI present
+          python3 tools/amp_sanity.py tests/sanity/uh20.json --cli build/uh20_cli --tier ci --ci --jobs 3 --json sanity.json
       - name: Reference set (tone, loudness and aliasing against the reference engine's renders; touch and sweep)
         if: runner.os == 'macOS'
         run: |

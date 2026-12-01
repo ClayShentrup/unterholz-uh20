@@ -968,7 +968,7 @@ def fuzz_one(amp, kn, x, fx_off):
     return bad, alias
 
 def t_fuzz(amp, R, pool, quick):
-    n = 60 if quick else amp.s.get("fuzz_settings", 300)
+    n = 16 if TIER["name"] == "ci" else 60 if quick else amp.s.get("fuzz_settings", 300)
     print(f"fuzz: {n} seeded random settings of every knob, extremes over-weighted (NaN, DC, runaway, silence, one channel, aliasing, blocking)")
     sets = random_settings(amp, n); x = fuzz_signal()
     fx_off = {f: 0 for f in amp.s.get("fx_knobs", [])}
@@ -4446,6 +4446,46 @@ TESTS["brief"] = t_brief
 TESTS["capture_fit"] = t_capture_fit
 
 
+# (2026-11-30, Clay: Hanwell's CI took over 4 hours, nearly all of it the suite on a 3-core runner) the CI smoke tier: breakage,
+# not tuning, in about 10-15 minutes there. Stability, blocking, NaN and runaway at the hot corners and a few random settings
+# (stability, nan_recovery, fuzz at 16 settings); every sample rate (rates_all) and block size (automation: one walk per rate,
+# the odd-block equality); clicks on knob moves and switches; presets load and render; mono; speaker_dc (4 random settings).
+# The quick, full and deep tiers stay the LOCAL release gates: run them before every release. (Web parity is each repo's own test.)
+CI_TESTS = ["stability", "nan_recovery", "fuzz", "rates_all", "automation", "clicks", "switches", "presets", "mono", "speaker_dc"]
+CI_SIZES = {"WALK_N": 1, "SPK_DC_RANDOM": 4}
+def ci_tier_tables():
+    """give every tier-indexed table a "ci" entry: the quick one, or CI_SIZES' smaller figure"""
+    g = globals()
+    for nm, v in list(g.items()):
+        if isinstance(v, dict) and {"quick", "full", "deep"} <= set(v) and "ci" not in v: v["ci"] = CI_SIZES.get(nm, v["quick"])
+
+def ci_tier_selftest(verbose=True):
+    """(2026-11-30) the CI tier on a mock amp (a stereo tanh, with presets, switches and automation): every CI test runs without an
+    exception and the whole tier takes under 120 s with 3 workers. Returns the number of failures."""
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    class Mock:
+        def __init__(s): s.s = {"name": "mock", "knobs": ["gain", "tone"], "gain_knobs": ["gain"], "base": {"gain": 5, "tone": 5}, "fixed": {}, "automation": True,
+                                "switches": [{"knob": "tone", "from": 0, "to": 10}], "presets": [{"name": "p1", "knobs": {"gain": 7}}], "speaker_v_per_fs": 40.0,
+                                "speaker_model": {"zout_ohm": 0.1}}
+        def render(s, x, kn, cab=True, sr=SR, tail=0.0, keep_channels=False, **a):
+            x = np.concatenate([np.asarray(x, float), np.zeros(int(tail * sr))]); g = {**s.s["base"], **{k: v for k, v in kn.items() if "@" not in k}}.get("gain", 5)
+            y = np.tanh((1 + g) * x) / (1 + g) * 4; return np.stack([y, y], 1) if keep_channels else y
+    old = TIER["name"]; TIER["name"] = "ci"; ci_tier_tables(); amp = Mock(); Rp = Report(); di = guitar_di(); errs = []; t0 = time.time()
+    import io, contextlib
+    try:
+        with ThreadPoolExecutor(3) as pool, contextlib.redirect_stdout(io.StringIO()):
+            for nm in CI_TESTS:
+                try: (TESTS[nm](amp, Rp, pool, True, di) if nm in NEEDS_DI else TESTS[nm](amp, Rp, pool, True))
+                except Exception as e: errs.append(f"{nm}: {type(e).__name__}: {e}")
+    finally: TIER["name"] = old
+    dt = time.time() - t0; tests = sorted({r["test"] for r in Rp.rows})
+    chk("the CI tier runs", not errs, ("; ".join(errs)[:300] if errs else f"{len(Rp.rows)} rows from {len(tests)} tests: {', '.join(tests)}"))
+    chk("the CI tier is fast", dt < 120, f"{dt:.0f} s on the mock with 3 workers (under 120)")
+    return fails
+
 def main():
     if "--measure-onset-refs" in sys.argv:   # (2026-11-29) a spec's onset_duck.reference measured into a JSON (big SPICE sets)
         sp_ = json.load(open(sys.argv[sys.argv.index("--measure-onset-refs") + 1])); blk_ = sp_.get("onset_duck", {}).get("reference", sp_)
@@ -4463,7 +4503,7 @@ def main():
         out = sys.argv[sys.argv.index("--write-onset-stimulus") + 1]; x, ons = onset_stimulus(False); sf.write(out, x.astype(np.float32), SR, subtype="FLOAT")
         json.dump([[n, int(o)] for n, o in ons], open(os.path.splitext(out)[0] + "_onsets.json", "w"), indent=0); print(f"wrote {out} ({len(x) / SR:.1f} s, {len(ons)} onsets)"); return
     if "--selftest" in sys.argv:
-        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + quarters_extra_selftest() + clip_clean_thd_selftest() + ci_mode_selftest() + speaker_dc_zero_selftest() + clip_halves_selftest() + clip_pdl_real_selftest() + cliffs_thd_selftest() + std_music_selftest() + clip_half_rule_selftest() + clip_desc_cont_selftest() + cliff_local_selftest() + shape_mask_selftest()
+        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + ci_tier_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + quarters_extra_selftest() + clip_clean_thd_selftest() + ci_mode_selftest() + speaker_dc_zero_selftest() + clip_halves_selftest() + clip_pdl_real_selftest() + cliffs_thd_selftest() + std_music_selftest() + clip_half_rule_selftest() + clip_desc_cont_selftest() + cliff_local_selftest() + shape_mask_selftest()
         try:
             import peaq
         except ImportError:
@@ -4476,11 +4516,12 @@ def main():
         f += spice_null.selftest()   # (2026-11-29) every adapter builds its netlist, without ngspice
         print(f"amp_sanity selftest: {f} failed"); sys.exit(f)
     ap = argparse.ArgumentParser(); ap.add_argument("spec"); ap.add_argument("--cli"); ap.add_argument("--quick", action="store_true", help="the same as --tier quick")
-    ap.add_argument("--tier", choices=("quick", "full", "deep"), default=None, help="quick (CI), full (before a demo or release: the default), deep (adds ngspice and the largest grids)")
+    ap.add_argument("--tier", choices=("ci", "quick", "full", "deep"), default=None, help="ci (the CI smoke tier: breakage, not tuning; minutes), quick, full (before a demo or release: the default), deep (adds ngspice and the largest grids); quick, full and deep are local release gates")
     ap.add_argument("--cli32", help="the same engine built at 32x oversampling (spec cli_32x): the ground truth for convergence and standard")
     ap.add_argument("--only"); ap.add_argument("--skip", help="tests to leave out"); ap.add_argument("--json"); ap.add_argument("--jobs", type=int, default=os.cpu_count())
     a = ap.parse_args()
-    TIER["name"] = a.tier or ("quick" if a.quick else "full"); quick = TIER["name"] == "quick"
+    TIER["name"] = a.tier or ("quick" if a.quick else "full"); quick = TIER["name"] in ("quick", "ci")
+    if TIER["name"] == "ci": ci_tier_tables()
     spec = json.load(open(a.spec)); amp = Amp(spec, a.cli); amp.cli32 = os.path.expanduser(a.cli32) if a.cli32 else None
     R = Report(); di = guitar_di()
     print(f"{spec['name']}: {amp.cli} (tier {TIER['name']})"); t0 = time.time()
@@ -4492,6 +4533,7 @@ def main():
             if a.only and name not in a.only.split(","): continue
             if a.skip and name in a.skip.split(","): continue
             if name in DEEP_ONLY and TIER["name"] != "deep" and not (a.only and name in a.only.split(",")): continue
+            if TIER["name"] == "ci" and name not in CI_TESTS and not a.only: continue
             fn(amp, R, pool, quick, di) if name in NEEDS_DI else fn(amp, R, pool, quick)
     print(f"\n{spec['name']}: {R.fails} failed of {len(R.rows)} checks, tier {TIER['name']}, {time.time() - t0:.0f} s")
     if a.json: json.dump({"amp": spec["name"], "tier": TIER["name"], "limits": LIMITS, "results": R.rows}, open(a.json, "w"), indent=1)

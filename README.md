@@ -157,6 +157,8 @@ You need CMake 3.22+ and a C++20 compiler. JUCE and the CLAP extensions come in 
 
 **Sanity suite.** [`tools/amp_sanity.py`](tools/amp_sanity.py) runs the offline renderer through checks for the faults that make an amp sound broken rather than different: blocking (dropouts as a gain knob rises), level collapse, compression running backwards, hiss brought up into the playing, an amp that no longer cleans up when you pick softly, aliasing on the top notes, self-oscillation, DC and ringing tails at extreme settings, level jumps between knob steps, dead knobs, and 44.1 / 48 / 96 kHz disagreeing. Every signal is synthetic, so CI runs it on each build: `python3 tools/amp_sanity.py tests/sanity/uh20.json --cli build/uh20_cli` (add `--quick` for the short version). Limits are at the top of the file; WARN lines are reported but don't fail the build.
 
+**Testing.** CI runs the suite's smoke tier (`amp_sanity.py tests/sanity/uh20.json --cli build/uh20_cli --tier ci --ci`): stability, NaN recovery, fuzz at 16 random settings, every sample rate and block size, knob-move clicks, switches, presets, mono and speaker DC, which is to say breakage, not tuning. The tuning gates (`--tier quick`, `full` and `deep`, the last with the ngspice comparison) run locally before every release, with all four DIs present; v0.5.0 passed the deep tier before it shipped.
+
 ## License
 
 [AGPL-3.0-or-later](LICENSE). The plugin is built with [JUCE](https://juce.com) under its AGPLv3 option, with [clap-juce-extensions](https://github.com/free-audio/clap-juce-extensions) for CLAP.
