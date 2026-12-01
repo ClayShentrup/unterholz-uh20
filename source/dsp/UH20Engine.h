@@ -499,6 +499,11 @@ public:
     Biquad chp, cp1, cp2, clp1, clp2;
     double a1 = 0, a2 = 0, csc = 4.12 / 14.12, gout = 1;
     bool con = false, don = false, built = false; int xf = 0, XF = 32768;   // Drive switch fade: ~85 ms
+#if UH20_TUNE
+    static inline const double XF_SPEED = std::getenv("XFS") ? std::atof(std::getenv("XFS")) : 2.0;
+#else
+    static constexpr double XF_SPEED = 2.0;   // (v0.5 final) the Drive switch's fade over half its 85 ms (was an eighth: a Drive 0 -> 7.8 move clicked 3.9x in the knob walks)
+#endif
     double rsup = 0.3, vout = 0, vposR = 30, vnegR = 30, ph = 0;
     // CLIP (v0.5, a character knob: Clay, 2026-11-28, "hold the amount of apparent distortion fixed while changing the mix of how
     // you get it"). The LEDs sit at Q1's follower, ahead of the Drive stage and the tone stack (where the Jubilee's diodes sit: the
@@ -651,7 +656,7 @@ public:
     static constexpr double TR_A = -5.23, TR_B = -5.04, TR_M = 0.393, TR_D = 0.0, TR_H = 0.452, TR_G = -0.15, TR_LED = 1.0, TR_POW = 1.0;
     static constexpr double PX_A = 4.057, PX_B = 6.712, PX_C = 0.0, PX_M = -0.687, PX_D = -0.752, POST_POW = 1.312, PX_Q1 = -0.323, PX_H = -0.625, PX_G = -0.11;
 #endif
-    double postG = 1, postGT = 1, gDrv = 1, gDrvT = 1, gMk = 1, gMkT = 1;   // the Clip controller's three gangs, gliding to their settings (gDrvT ...)
+    double postG = 1, postGT = 1, gDrv = 1, gDrvT = 1, gMk = 1, gMkT = 1, gProd = 1;   // the Clip controller's three gangs, gliding to their settings (gDrvT ...)
 #if UH20_PROBE
     double pr[10] = {};   // probe: Q2 drain, G3, Q3 gate in, Q3 drain, pair gate, pair out, speaker, first-stage out, Drive stage out, limiter out
 #endif
@@ -728,7 +733,7 @@ public:
     };
     const LedTable& ledTable() const { static const LedTable T(cp.Rs, cp.Vsat, ISLED2, NVT2, ISLED, NVT1); return T; }
     double ledU1 = 0, ledH1 = 0; bool ledFresh = true;
-    double cbias = 0, cbiasH = 0, cbiasT = 0, kbias = 1; bool biasFresh = true, clipSnap = true;   // cbiasT: the DAC's setting; cbias: the reference after its 10k / 1u RC
+    double cbias = 0, cbiasH = 0, cbiasT = 0, kbias = 1; bool biasFresh = true, clipSnap = true, biasSnapPost = true;   // cbiasT: the DAC's setting; cbias: the reference after its 10k / 1u RC
     static double biasFracOf(double clip, double lo, double pw) { return std::pow(clampd((clip - lo) / (10 - lo), 0, 1), pw); }   // the LEDs' bias (tune prototype): the drive's reference offset and the string's output there
 #if UH20_TUNE
 #define UH20_ENVD(n, d) (std::getenv(n) ? std::atof(std::getenv(n)) : (d))
@@ -758,9 +763,12 @@ public:
         return (1 - x * x * (3 - 2 * x)) * (1 - y * y * (3 - 2 * y));
     }
     double biasVolts(const Params& q) { return CBIAS * clampd(1 + CB_M * (clampd(q.master, 3, 9.5) - 7.84), 0.5, 1.5) * biasFade(q); }
+    // (v0.5 final) only the nonlinear part is anti-aliased: the string's output is u + r(u), and the ADAA of h = u + r averages the linear
+    // part u over two samples too, (1 + z^-1) / 2: -0.14 dB at 20 kHz at 44.1 kHz against the exact 32x, and a half-sample step whenever
+    // the stage switched in or out (a click 4x its neighbours' at 192 kHz in the knob walks). ADAA(h) + (u - u1) / 2 = u + ADAA(r) exactly
     double ledAdaa(double u) {
         const LedTable& T = ledTable(); const double Hu = T.Hv(u), du = u - ledU1;
-        const double y = std::abs(du) > 1e-6 ? (Hu - ledH1) / du : T.hv(0.5 * (u + ledU1));
+        const double y = (std::abs(du) > 1e-6 ? (Hu - ledH1) / du : T.hv(0.5 * (u + ledU1))) + 0.5 * du;
         ledU1 = u; ledH1 = Hu; return y;
     }
     static double softRail(double v, double lo, double hi, double k) {
@@ -858,9 +866,10 @@ public:
         const double cinOut = ccin.process(b1 - q1.vd0), refOut = cref.process(b1 - q1.vd0);
         if (con) {   // CLIP: Q1's follower -> 10 uF -> drive stage (G) -> Rs -> the LEDs -> buffer -> 1 / G -> buffer, back at the follower's level
             // (the op-amp's output saturates smoothly within 0.5 V of its swing, as an output stage does: a hard clamp aliased)
-            cbias += (cbiasT - cbias) * kbias; cbiasH = cbias; gDrv += (gDrvT - gDrv) * kbias; gMk += (gMkT - gMk) * kbias;
+            // the drive and the product drive x return glide; the return is their ratio, so the small-signal gain never leaves its setting mid-glide
+            cbias += (cbiasT - cbias) * kbias; cbiasH = cbias; gDrv += (gDrvT - gDrv) * kbias; gProd += (gDrvT * gMkT - gProd) * kbias; gMk = gProd / gDrv;
             const double u = gDrv * cinOut + cbias, v = softRail(u, -cp.Vsat, cp.Vsat, 0.5); ledV = v;   // cbias: the drive op-amp's reference (0 unless CBIAS)
-            if (ledFresh) { ledFresh = false; ledU1 = u; ledH1 = ledTable().Hv(u); }   // switched in: the antiderivative starts at this sample
+            if (ledFresh) { ledFresh = false; ledU1 = u; ledH1 = ledTable().Hv(u); }   // (the gangs are snapped at the switch-in: see update())   // switched in: the antiderivative starts at this sample
             // the LEDs: two in series conduct on the positive swing, one on the negative
             // (alias_music, 2026-11-29) the op-amp's rails and the LEDs are memoryless together (the voltage after Rs as a function
             // of the drive u), so they run with first-order antiderivative anti-aliasing over an exact table of that function and its
@@ -904,7 +913,7 @@ public:
             double ac = (1 - dw) * (b1 - q1.vd0) + dw * (bs - qd.vd0);
 #endif
             if (xf > 0) {   // the switch moving while playing: a short crossfade, so it neither clicks nor thumps
-                const double t = 1.0 - (double)--xf / XF, wa = std::min(1.0, 8 * t), on = don ? wa : 1 - wa;
+                const double t = 1.0 - (double)--xf / XF, wa = std::min(1.0, XF_SPEED * t), on = don ? wa : 1 - wa;
                 ac = (1 - on) * (b1 - q1.vd0) + on * ac;
             }
             b1 = q1.vd0 + ac;
@@ -1005,14 +1014,14 @@ public:
             // (clicks, 2026-11-30) the DAC reaches both references through 10k / 1u (10 ms): a knob move that changes the bias (a Drive move
             // shifts its fades) glides instead of stepping the clipped signal's mean (21x the largest step before it at Master 0)
             cbiasT = biasVolts(p) * biasFrac(p); kbias = 1 - std::exp(-1 / (10e3 * 1e-6 * fs));
-            if (biasFresh) { biasFresh = false; cbias = cbiasT; clipSnap = true; } cbiasH = cbias;   // the return buffer is referenced to the same bias voltage (the string's leakage at rest, under 1 mV through Rs, passes as DC to the AC-coupled stages)
+            if (biasFresh) { biasFresh = false; cbias = cbiasT; clipSnap = true; biasSnapPost = true; } cbiasH = cbias;   // the return buffer is referenced to the same bias voltage (the string's leakage at rest, under 1 mV through Rs, passes as DC to the AC-coupled stages)
             { const double tr = std::pow(10.0, clipTrimDb(p) / 20), on = onsetAt(p.drive, p.volume, p.master);
               const double mk = std::pow(std::max(G * std::pow(tr, TR_LED), G0T) / G0T, MKB + MKH * std::max(0.0, std::log(MK_ON / std::max(on, ONSET_MIN))));   // the makeup at the held drive
               const double tl = std::pow(tr, TR_LED);   // the LEDs' share of the hold (1: the drive and the return together)
               // (clicks, 2026-11-30) the gangs glide (the PGA2311 steps at zero crossings, the controller ramps it and the jacks' pot): a
               // Drive move that changed the held drive by 6 dB in one block stepped the lopsided LEDs' mean (21x the largest step before it)
               gDrvT = G * tl; gMkT = mk * tr / (tl * G); postGT = std::pow(10.0, clipPostDb(p) / 20);
-              if (clipSnap) { clipSnap = false; gDrv = gDrvT; gMk = gMkT; postG = postGT; } }
+              if (clipSnap || !con) { clipSnap = false; gDrv = gDrvT; gMk = gMkT; gProd = gDrvT * gMkT; } if (biasSnapPost) { biasSnapPost = false; postG = postGT; } }
             ccin.firstOrder(0, CLIP_CIN * 100e3, 1, CLIP_CIN * 100e3, K); cref.firstOrder(1, 0, 1, CLIP_CIN * 100e3, K);   // (round 9) the return buffer's reference: the follower through 100k / 2.2u, the coupling's exact complement, so Clip switches in seamlessly   // (round 7) 2.2 uF into the op-amp's 100k bias resistor: 0.72 Hz (10 uF stored the LEDs' asymmetric mean for seconds after hard playing)
         }
         const double ma = clampd(masterLaw(p.master / 10), 0.0005, 0.9995);
@@ -1066,7 +1075,12 @@ public:
         { const double K = 2 * fs, tc = lp.Rgain * lp.Cgain; lhpB = K * tc / (1 + K * tc); lhpA = (K * tc - 1) / (K * tc + 1); }   // the gain leg's corner (bilinear high-pass)
         if (donNew != don && !first) {
             if (donNew && xf == 0) { qd.settle(); dN.initDC(LREF); dL.initDC(qd.vd0); limReset(); }   // switching the stage in: it starts at its operating point
-            xf = XF - xf;                                                  // a reversal mid-fade continues from where it is
+            // a reversal mid-fade continues from the mix it has reached: the fade is shaped min(1, XF_SPEED t), so mapping the count
+            // (xf = XF - xf, right only for a linear fade) jumped a finished fade-out straight back to fully on (a click 25x its neighbours'
+            // in the deep tier's knob walks, Drive 0.42 -> 0.049 -> 7.1 in 32 ms)
+            const double t0 = xf > 0 ? 1.0 - (double)xf / XF : 1.0, w0 = std::min(1.0, XF_SPEED * t0), c = xf > 0 ? (don ? w0 : 1 - w0) : (don ? 1.0 : 0.0);
+            const double tn = (donNew ? c : 1 - c) / XF_SPEED;          // the new fade's start, where its mix equals c
+            xf = std::max(1, (int)std::lround(XF * (1 - tn)));
         }
         don = donNew;
         // Miller input capacitance of each J201 at its operating point, at its gate node

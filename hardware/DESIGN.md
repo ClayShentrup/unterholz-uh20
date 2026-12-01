@@ -82,6 +82,17 @@ under 0.985 and a texture descriptor past its JND, at every distorted context; t
   - The Clip controller's three gangs and the bias's DAC glide over 10 ms (the DAC through 10k / 1u, in rhythm.py too).
   - SUMME is held to the calibrated range in the Clip laws (3..9.5 for the bias's, 3 and above for the base hold and makeup).
   - Result: 1.4x.
+- **The deep tier's last findings** (none in the quick or full tier):
+  - **Knob walks** (100 random automation walks, 44.1-192 kHz, odd block sizes): 3 clicked, all fixed.
+    - A Drive reversal mid-fade mapped the fade's count as if the fade were linear, so a finished fade-out jumped straight back to
+      fully on (25x the typical step). It now starts from the mix it has reached.
+    - The Drive switch's fade now runs over half its 85 ms (was an eighth): a Drive 0 -> 7.8 move clicked 3.9x.
+    - Clip's gangs glide as G and the product G x return (the return derived from them), so the small-signal gain holds mid-glide;
+      separately, the product had left 1 crossing Clip's 0.05 switch.
+  - **Convergence against the 32x at 44.1 kHz** (-0.52 dB at 20.16 kHz at Clip 10; limit 0.5). The LEDs' first-order ADAA averaged
+    the linear part over two samples too (-0.14 dB at 20 kHz). Only the nonlinear part is anti-aliased now:
+    ADAA(h) + (u - u1) / 2 = u + ADAA(h - u). The residual runs half an inner sample behind the linear part (about 1.3 µs at 8x),
+    which is negligible.
 - **Netlist.** rhythm.py has the DAC, the level shifter (10k / 10k, + input at 1.024 V) and both references. compare.py at
   Volume 8 / Master 3 / Clip 10 (VB -1.11 V): the speaker within -51.6 dB of ngspice, the first stage -73.7 dB.
 
