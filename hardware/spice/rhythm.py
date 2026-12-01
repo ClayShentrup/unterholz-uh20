@@ -181,7 +181,7 @@ def clip_gain(clip, drive, volume, master):
     t = min(max(clip / c["ease"], 0.0), 1.0); w = t * t * (3 - 2 * t)   # (round 9) eased up from gmin over the first 0.5
     return math.exp(math.log(c["gmin"]) + (math.log(g) - math.log(c["gmin"])) * w)
 # (round 10, the calibrated Clip) the hold and the post-distortion makeup, as the engine's clipTrimDb / clipPostDb
-CLIPCAL = dict(tr_a=-5.23, tr_b=-5.04, tr_m=0.393, tr_h=0.452, tr_g=-0.15, tr_pow=1.0, xb_a=-5.64, xb_b=-4.614, xb_m=1.116, xb_d=4.552, xb_p=2.0, pb_k=1.0, pb_0=0.1224, pb_b=0.0926, pb_m=-0.1217, pb_d=1.0309, cbias=-0.8, cb_lo=2.5, cb_p=1.0, cb_m=-0.08, cb_on0=0.95, cb_on1=1.1, cb_ld0=2.0, cb_ld1=7.0, px_a=4.057, px_b=6.712, px_m=-0.687, px_d=-0.752, px_pow=1.312, px_q1=-0.323, px_h=-0.625, px_g=-0.14)
+CLIPCAL = dict(tr_a=-5.23, tr_b=-5.04, tr_m=0.393, tr_h=0.452, tr_g=-0.15, tr_pow=1.0, xb_a=-5.64, xb_b=-4.614, xb_m=1.116, xb_d=4.552, xb_p=2.0, pb_k=1.0, pb_0=0.1224, pb_b=0.0926, pb_m=-0.1217, pb_d=1.0309, cbias=-0.8, cb_lo=2.5, cb_p=1.0, cb_m=-0.08, cb_on0=0.95, cb_on1=1.1, cb_ld0=2.0, cb_ld1=7.0, px_a=4.057, px_b=6.712, px_m=-0.687, px_d=-0.752, px_pow=1.312, px_q1=-0.323, px_h=-0.625, px_g=-0.11)
 def clip_trim_db(clip, drive, volume, master):
     if clip < 0.05: return 0.0
     c = CLIPCAL; on = max(onset_at(drive, volume, master), 1e-3); t = min(max(clip / 10, 0.0), 1.0)

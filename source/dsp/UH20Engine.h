@@ -640,10 +640,10 @@ public:
     }
 #if UH20_TUNE
     static inline double TR_A = std::getenv("TRA") ? std::atof(std::getenv("TRA")) : -5.23, TR_B = std::getenv("TRB") ? std::atof(std::getenv("TRB")) : -5.04, TR_M = std::getenv("TRM") ? std::atof(std::getenv("TRM")) : 0.393, TR_D = std::getenv("TRD") ? std::atof(std::getenv("TRD")) : 0.0, TR_H = std::getenv("TRH") ? std::atof(std::getenv("TRH")) : 0.452, TR_G = std::getenv("TRG") ? std::atof(std::getenv("TRG")) : -0.15, TR_LED = std::getenv("TRL") ? std::atof(std::getenv("TRL")) : 1.0, TR_POW = std::getenv("TRP") ? std::atof(std::getenv("TRP")) : 1.0;
-    static inline double PX_A = std::getenv("PXA") ? std::atof(std::getenv("PXA")) : 4.057, PX_B = std::getenv("PXB") ? std::atof(std::getenv("PXB")) : 6.712, PX_C = std::getenv("PXC") ? std::atof(std::getenv("PXC")) : 0.0, PX_M = std::getenv("PXM") ? std::atof(std::getenv("PXM")) : -0.687, PX_D = std::getenv("PXD") ? std::atof(std::getenv("PXD")) : -0.752, POST_POW = std::getenv("PXP") ? std::atof(std::getenv("PXP")) : 1.312, PX_Q1 = std::getenv("PXQ1") ? std::atof(std::getenv("PXQ1")) : -0.323, PX_H = std::getenv("PXH") ? std::atof(std::getenv("PXH")) : -0.625, PX_G = std::getenv("PXG") ? std::atof(std::getenv("PXG")) : -0.14;
+    static inline double PX_A = std::getenv("PXA") ? std::atof(std::getenv("PXA")) : 4.057, PX_B = std::getenv("PXB") ? std::atof(std::getenv("PXB")) : 6.712, PX_C = std::getenv("PXC") ? std::atof(std::getenv("PXC")) : 0.0, PX_M = std::getenv("PXM") ? std::atof(std::getenv("PXM")) : -0.687, PX_D = std::getenv("PXD") ? std::atof(std::getenv("PXD")) : -0.752, POST_POW = std::getenv("PXP") ? std::atof(std::getenv("PXP")) : 1.312, PX_Q1 = std::getenv("PXQ1") ? std::atof(std::getenv("PXQ1")) : -0.323, PX_H = std::getenv("PXH") ? std::atof(std::getenv("PXH")) : -0.625, PX_G = std::getenv("PXG") ? std::atof(std::getenv("PXG")) : -0.11;
 #else
     static constexpr double TR_A = -5.23, TR_B = -5.04, TR_M = 0.393, TR_D = 0.0, TR_H = 0.452, TR_G = -0.15, TR_LED = 1.0, TR_POW = 1.0;
-    static constexpr double PX_A = 4.057, PX_B = 6.712, PX_C = 0.0, PX_M = -0.687, PX_D = -0.752, POST_POW = 1.312, PX_Q1 = -0.323, PX_H = -0.625, PX_G = -0.14;
+    static constexpr double PX_A = 4.057, PX_B = 6.712, PX_C = 0.0, PX_M = -0.687, PX_D = -0.752, POST_POW = 1.312, PX_Q1 = -0.323, PX_H = -0.625, PX_G = -0.11;
 #endif
     double postG = 1, postGT = 1, gDrv = 1, gDrvT = 1, gMk = 1, gMkT = 1;   // the Clip controller's three gangs, gliding to their settings (gDrvT ...)
 #if UH20_PROBE
