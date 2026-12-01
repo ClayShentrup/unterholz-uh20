@@ -1828,6 +1828,32 @@ def cliffs_hs_live_selftest(verbose=True):
     chk("a loud half-step tone jump still fails", l is not None and "in one half step" in l["detail"], l["detail"][:140] if l else "no row")
     return fails
 
+def gate_selftest(verbose=True):
+    """(2026-11-30) loudness under the -70 LUFS absolute gate: perceptual.loud_delta and reference_check's band-derived ungated
+    level. Two near-silent renders (-80 LUFS-ish) that match read 0 (PASS within 0.2); a 3 dB mismatch between them reads 3 (FAIL);
+    above the gate the gated difference is used. Returns the number of failures."""
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    PM = _perceptual(); x = guitar_di(seed=2)[:int(6 * SR)]; q = x * 10 ** (-60 / 20); q3 = q * 10 ** (3 / 20)
+    a, b, c = PM.loudness(q), PM.loudness(q.copy()), PM.loudness(q3)
+    chk("near-silent, matched", a[0] <= PM.LUFS_GATE and abs(PM.loud_delta(a, b)) < 0.2, f"gated {a[0]:.0f} (under the gate), ungated {a[1]:.1f} dB, delta {PM.loud_delta(a, b):+.3f}")
+    chk("near-silent, 3 dB apart", abs(PM.loud_delta(c, a) - 3.0) < 0.05, f"delta {PM.loud_delta(c, a):+.3f} dB (limit 0.2: a FAIL)")
+    L1, L2 = PM.loudness(x), PM.loudness(x * 10 ** (1 / 20)); chk("above the gate, gated", abs(PM.loud_delta(L2, L1) - 1.0) < 0.05 and L1[0] > PM.LUFS_GATE, f"delta {PM.loud_delta(L2, L1):+.3f} LU")
+    try:
+        # (reference_check reads its amp's spec on import: its functions are taken from the source instead)
+        import ast as _ast
+        src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "reference_check.py")).read(); tree = _ast.parse(src)
+        keep = [nd for nd in tree.body if (isinstance(nd, _ast.FunctionDef) and nd.name in ("bands", "ungated_db")) or (isinstance(nd, _ast.Assign) and any(getattr(t, "id", "") in ("BANDS", "_KW") for t in nd.targets))]
+        RC = {"np": np, "SR": SR}; exec(compile(_ast.Module(body=keep, type_ignores=[]), "reference_check", "exec"), RC)
+        bq = RC["bands"](np.stack([q, q], 1)); bq3 = RC["bands"](np.stack([q3, q3], 1))
+        d0, d3 = RC["ungated_db"](bq) - RC["ungated_db"](bq.copy()), RC["ungated_db"](bq3) - RC["ungated_db"](bq)
+        chk("reference_check: ungated level from the stored bands", abs(d0) < 0.01 and abs(d3 - 3.0) < 0.05, f"matched {d0:+.3f}, 3 dB apart {d3:+.3f} dB")
+    except Exception as e:
+        if verbose: print(f"  SKIP  reference_check's ungated level: {type(e).__name__}: {e}")
+    return fails
+
 def quarters_extra_selftest(verbose=True):
     """(2026-11-29) the quarters' extra measures on a mock compressor (-40 dBFS, ratio 10, instant attack): a knob that changes only
     its release time (0.3 to 4.8 s) must PASS, with the sustain measure alone moving 0.5 dB/s in every quarter; a knob that does nothing
@@ -2116,8 +2142,9 @@ def t_level_switches(amp, R, pool, quick, di):
         PM = _P(); kn = ref.get("knob", amp.s["gain_knobs"][0]); ctx = dict(ref.get("context", {}), **{a: b for a, b in ref.items() if a in amp.s["knobs"] and a != kn})
         pts = sorted((float(a), float(b)) for a, b in ref["points"]); tol = float(ref.get("tol_lu", 1.0))
         vs = list(np.round(np.arange(0, 10.001, 1.0 if quick else 0.5), 6))
-        res = dict(pool.map(lambda j: (j, PM.lufs(amp.render(x, dict(ctx, **{kn: j[0], k: j[1]})))), [(v, on) for v in vs for on in (0, 1)]))
-        step = [res[(v, 1)] - res[(v, 0)] for v in vs]; lim = [float(np.interp(v, [a for a, _ in pts], [b for _, b in pts])) + tol for v in vs]
+        res = dict(pool.map(lambda j: (j, PM.loudness(amp.render(x, dict(ctx, **{kn: j[0], k: j[1]})))), [(v, on) for v in vs for on in (0, 1)]))
+        step = [PM.loud_delta(res[(v, 1)], res[(v, 0)]) for v in vs]   # (2026-11-30: ungated where either is under the -70 LUFS gate)
+        lim = [float(np.interp(v, [a for a, _ in pts], [b for _, b in pts])) + tol for v in vs]
         bad = [(v, d, l) for v, d, l in zip(vs, step, lim) if d > l + 1e-6];   # (1e-6 LU: rounding, not loudness)
         mg = min(l - d for d, l in zip(step, lim)); im = int(np.argmin([l - d for d, l in zip(step, lim)]))
         R.check("level_switches", f"{k} (reference)", not bad, (f"over the reference curve + {tol:g} LU at {', '.join(f'{kn} {v:g} ({d:+.1f} vs {l:.1f})' for v, d, l in bad[:6])}; " if bad else "")
@@ -2416,8 +2443,8 @@ def t_clip_character(amp, R, pool, quick, di):
         else: R.check("clip_character", "pdl window on the real DIs", False, ("[not covered: private DI] no real DI here: the pdl window is not judged (CI mode)" if CI["on"] else "[not covered] no real DI here: the synthetic DI's pdl window judges instead"), warn_only=True)
     def rend(j):
         kind, ci, v = j; nm, ck, g = ctxs[ci]
-        if kind == "d": return j, (PM.lufs(amp.render(real, dict(ck, **{knob: v}))),)
-        if kind == "L": return j, (PM.lufs(amp.render(lds[v[0]][1], dict(ck, **{knob: v[1]}))),)
+        if kind == "d": return j, (PM.loudness(amp.render(real, dict(ck, **{knob: v}))),)
+        if kind == "L": return j, (PM.loudness(amp.render(lds[v[0]][1], dict(ck, **{knob: v[1]}))),)
         if kind == "P":   # (2026-11-29) the pdl window on a real DI: the output and its linear-level copy
             xp = pdis[v[0]][1]; kp = dict(ck, **{knob: v[1]}); return j, (amp.render(xp, kp), amp.render(xp * alin, kp) / alin)
         kn = dict(ck, **{knob: v}) if kind == "c" else clip_preamp_kn(cc, dict(ck, **{knob: steps[0]})) if kind == "p" else dict(ck, **{knob: steps[0], g: gain_pair(ck, g)[v]})
@@ -2439,8 +2466,8 @@ def t_clip_character(amp, R, pool, quick, di):
         lo, hi = gain_pair(ck, g); unit = abs(res[("g", ci, 1)] - res[("g", ci, 0)]) / (hi - lo)
         win = max(cc.get("window_units", 1.0) * unit, cc.get("pdl_floor_db", 1.0))
         dp = [x["pdl"] - r0["pdl"] for x in r]; wd = max(dp, key=abs)
-        dl = [x["lufs"] - r0["lufs"] for x in r]; wl = max(dl, key=abs)
-        dlr = [rendered[("d", ci, v)][0] - rendered[("d", ci, steps[0])][0] for v in steps] if real is not None else None
+        dl = [PM.loud_delta((x["lufs"], x["level"]), (r0["lufs"], r0["level"])) for x in r]; wl = max(dl, key=abs)
+        dlr = [PM.loud_delta(rendered[("d", ci, v)][0], rendered[("d", ci, steps[0])][0]) for v in steps] if real is not None else None
         if dlr is not None and abs(max(dlr, key=abs)) > abs(wl): wl = max(dlr, key=abs)
         ex_t = cc.get("exempt_pdl_db", -10.5); ppre = res[("p", ci, 0)]; wgt = clip_weight(cc, ppre); exempt = wgt <= 0.0
         cthd, cclean = cthds.get(ci, (None, False))
@@ -2457,7 +2484,7 @@ def t_clip_character(amp, R, pool, quick, di):
                 R.check("clip_character", f"{nm}: synthetic-DI loudness (diagnostic)", False, f"loudness moves {wl:+.1f} LU on the synthetic DI or the puzzle phrase (max {cc.get('max_lu', 1.0)}) [diagnostic: loudness_dis is the gate; no real DI here (CI)]", warn_only=True)
         elif lds is not None:
             ld = loudness_dis_spec(cc); mt, et = ld["mean"], ld["each"]
-            per = [[rendered[("L", ci, (k, v))][0] - rendered[("L", ci, (k, steps[0]))][0] for v in steps] for k in range(len(lds))]
+            per = [[PM.loud_delta(rendered[("L", ci, (k, v))][0], rendered[("L", ci, (k, steps[0]))][0]) for v in steps] for k in range(len(lds))]
             mean = [float(np.mean([p_[i] for p_ in per])) for i in range(len(steps))]; wm = max(mean, key=abs); we = max((x for p_ in per for x in p_), key=abs)
             if abs(wm) > mt + 1e-9: bad.append(f"loudness on the real DIs moves {wm:+.2f} LU on average (max {mt:g})")
             if abs(we) > et + 1e-9: bad.append(f"loudness on one real DI moves {we:+.2f} LU (max {et:g} each)")
@@ -4539,7 +4566,7 @@ def main():
         out = sys.argv[sys.argv.index("--write-onset-stimulus") + 1]; x, ons = onset_stimulus(False); sf.write(out, x.astype(np.float32), SR, subtype="FLOAT")
         json.dump([[n, int(o)] for n, o in ons], open(os.path.splitext(out)[0] + "_onsets.json", "w"), indent=0); print(f"wrote {out} ({len(x) / SR:.1f} s, {len(ons)} onsets)"); return
     if "--selftest" in sys.argv:
-        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + ci_tier_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + quarters_extra_selftest() + clip_clean_thd_selftest() + ci_mode_selftest() + speaker_dc_zero_selftest() + clip_halves_selftest() + clip_pdl_real_selftest() + cliffs_thd_selftest() + std_music_selftest() + clip_half_rule_selftest() + clip_desc_cont_selftest() + cliff_local_selftest() + shape_mask_selftest() + cliffs_hs_live_selftest()
+        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + ci_tier_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + quarters_extra_selftest() + clip_clean_thd_selftest() + ci_mode_selftest() + speaker_dc_zero_selftest() + clip_halves_selftest() + clip_pdl_real_selftest() + cliffs_thd_selftest() + std_music_selftest() + clip_half_rule_selftest() + clip_desc_cont_selftest() + cliff_local_selftest() + shape_mask_selftest() + cliffs_hs_live_selftest() + gate_selftest()
         try:
             import peaq
         except ImportError:

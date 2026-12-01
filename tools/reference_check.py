@@ -123,6 +123,19 @@ class Renderer:
         return y[:, None]   # one channel (the amp is mono): the input plus a 1 s tail
 
 
+_KW = {}
+def ungated_db(b):
+    """(2026-11-30) the ungated K-weighted level (dB) from absolute third-octave bands [channel][band]: each band weighted by the
+    BS.1770 K filter at its centre, powers summed over bands and channels"""
+    if "w" not in _KW:
+        from scipy.signal import freqz, sosfreqz, butter
+        A = 10 ** (3.99984 / 40); w0 = 2 * np.pi * 1681.97 / SR; al = np.sin(w0) / (2 * 0.7071752); c = np.cos(w0)
+        bb = [A * ((A + 1) + (A - 1) * c + 2 * np.sqrt(A) * al), -2 * A * ((A - 1) + (A + 1) * c), A * ((A + 1) + (A - 1) * c - 2 * np.sqrt(A) * al)]
+        aa = [(A + 1) - (A - 1) * c + 2 * np.sqrt(A) * al, 2 * ((A - 1) - (A + 1) * c), (A + 1) - (A - 1) * c - 2 * np.sqrt(A) * al]
+        _, h1 = freqz(bb, aa, worN=np.array(BANDS, float), fs=SR); _, h2 = sosfreqz(butter(2, 38.13547, "hp", fs=SR, output="sos"), worN=np.array(BANDS, float), fs=SR)
+        _KW["w"] = np.abs(h1 * h2) ** 2
+    b = np.atleast_2d(np.asarray(b, float)); return -0.691 + 10 * np.log10(np.sum(10 ** (b / 10) * _KW["w"][None, :]) + 1e-30)
+
 def bands(y):
     """third-octave band levels (dB, absolute), per channel"""
     w = np.hanning(len(y))[:, None]; Y = np.abs(np.fft.rfft(y * w, axis=0)) ** 2; fr = np.fft.rfftfreq(len(y), 1 / SR)
@@ -223,11 +236,15 @@ def main():
         for n in ref["tone"][s]:
             r = ref["tone"][s][n]; m = tone[s][n]
             db = np.abs(np.array(m["bands"]) - np.array(r["bands"])); i = np.unravel_index(np.argmax(db), db.shape)
-            dl = abs(m["lufs"] - r["lufs"]); ok = db.max() <= tol["band_db"] and dl <= tol["lufs"]; fails += not ok
+            # (2026-11-30, merged from the suite) under the -70 LUFS absolute gate gated loudness is -inf and the difference NaN:
+            # compare the ungated K-weighted levels from the stored absolute third-octave bands instead; any other NaN still FAILs
+            gated = np.isfinite(m["lufs"]) and np.isfinite(r["lufs"]) and m["lufs"] > -70 and r["lufs"] > -70
+            dl_s = (m["lufs"] - r["lufs"]) if gated else (ungated_db(m["bands"]) - ungated_db(r["bands"]))
+            dl = abs(dl_s); ok = db.max() <= tol["band_db"] and dl <= tol["lufs"]; fails += not ok   # (NaN: ok False)
             worst_b = max(worst_b, db.max()); worst_l = max(worst_l, dl)
             extra = f", residual {res[(s, n)][0]:.1f} dB ({res[(s, n)][1]:.1f} dB time-aligned)" if (s, n) in res else ""
-            line = f"  {'PASS' if ok else 'FAIL'}  {s} / {n}: bands within {db.max():.3f} dB (worst {BANDS[i[1]]:.0f} Hz ch{i[0] + 1}), loudness {m['lufs'] - r['lufs']:+.3f} LU{extra}"
-            print(line); rows.append({"signal": s, "setting": n, "ok": bool(ok), "band_db": float(db.max()), "lufs": m["lufs"] - r["lufs"], "residual_db": res.get((s, n), (None, None))[0], "aligned_residual_db": res.get((s, n), (None, None))[1]})
+            line = f"  {'PASS' if ok else 'FAIL'}  {s} / {n}: bands within {db.max():.3f} dB (worst {BANDS[i[1]]:.0f} Hz ch{i[0] + 1}), loudness {dl_s:+.3f} {'LU' if gated else 'dB ungated K-weighted level (under the -70 LUFS gate)'}{extra}"
+            print(line); rows.append({"signal": s, "setting": n, "ok": bool(ok), "band_db": float(db.max()), "lufs": dl_s, "lufs_gated": bool(gated), "residual_db": res.get((s, n), (None, None))[0], "aligned_residual_db": res.get((s, n), (None, None))[1]})
     # (2026-11-29, merged) the tone rows are diagnostics (WARN), as amp_sanity's alias_masked; the gate is the DIs' music NMR below
     print(f"\naliasing on tones (diagnostic, WARN over {tol['alias_audible_db']:+.0f} dB; the gate is the DIs' music NMR below); exact share and amp_sanity's measure reported")
     for n in al:
