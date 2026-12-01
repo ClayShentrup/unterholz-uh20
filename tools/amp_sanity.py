@@ -1202,6 +1202,7 @@ LIMITS.update({
     "hf_click_floor_db": -45.0,   # ... and over this, re the note's rms, both: a click
     "ghost_dbfs": -90.0,          # an effect switched off for 3 s of silence and on again: what comes back
     "cliff_ratio": 2.5,           # one knob unit's change over the knob's median per-unit change ...
+    "cliff_neighbour_ratio": 1.8,  # (2026-11-30) ... and over this times the larger of its neighbouring unit steps (a local jump)
     "cliff_floor_lu": 1.0, "cliff_floor_thd_db": 2.0, "cliff_floor_shape_db": 1.5,   # ... and above these floors: a cliff
     "cliff_max_lu": 3.0, "cliff_max_thd_db": 6.0,          # hard limits per unit, anywhere the amp is not near mute
     # (2026-11-30) THD on one continuous offset-log scale: 20 log10((THD_b + c) / (THD_a + c)), THD in %, c = cliff_thd_offset_pct
@@ -1223,8 +1224,23 @@ def ctx_list(amp):
     if c: return [(x["name"], x["knobs"]) for x in c]
     return [("base", {})] + [(f"{g} 10", {g: 10}) for g in amp.s["gain_knobs"]]
 
-def shape_of(y, band_lo=60, band_hi=10000):
-    cs, b = third_octaves(y); m = (cs >= band_lo) & (cs <= band_hi); b = b[m]; return b - b.mean()
+SHAPE_SPL = 96.0   # (2026-11-30) the render's total level for the masking floor (the design playback level, as alias_masked)
+
+def shape_of(y, band_lo=60, band_hi=10000, masked=True):
+    """the level-normalised third-octave shape (dB). (2026-11-30, ruled, for cliffs, quarters and the tone check) masking-aware:
+    each band is floored at its masked threshold in the render itself, max(level, threshold), before normalising, so a band
+    under the other bands' masking (spreading at -27 dB/Bark below a masker and -24 above, 10 dB down, the ISO 389-7 threshold
+    in quiet, the total at SHAPE_SPL) counts only by how far it rises above it: continuous, no edges. The UH-20's Volume 1 -> 2 "cliff" at
+    clean M9.5 was a 62 Hz band moving -65 -> -61 dB, 29 dB under the 79 Hz band: the power section's difference tones out of
+    the DI's floor, inaudible. masked=False: the plain shape"""
+    cs, b = third_octaves(y); m = (cs >= band_lo) & (cs <= band_hi); c = cs[m]; b = b[m]
+    if not masked: return b - b.mean()
+    PM = _perceptual(); L = b + SHAPE_SPL; z = PM.bark_zt(c); dz = z[None, :] - z[:, None]   # [masker, target]
+    # (fixed slopes, -27 dB/Bark below a masker and -24 above: a level-dependent upper slope would move a masker's skirt more than
+    # the masker itself, and count one audible change twice over)
+    S = L[:, None] - 10.0 + np.where(dz >= 0, -24.0, -27.0) * np.abs(dz); np.fill_diagonal(S, -300.0)
+    M = np.maximum(S.max(0), PM.tq_iso389_7(c)); a = np.maximum(L, M) - SHAPE_SPL
+    return a - a.mean()
 
 def medium_thd(amp, kn, a=0.1, f=196):
     return harmonic_shares(amp.render(sine(f, a), kn, cab=False), f)[0]
@@ -1321,6 +1337,17 @@ def t_ghost(amp, R, pool, quick):
     for f, pk in pool.map(run, fx):
         R.check("ghost", f, pk < LIMITS["ghost_dbfs"], f"after 3 s off, back on: peak {pk:.0f} dBFS (limit {LIMITS['ghost_dbfs']})")
 
+def cliff_local(d, lm, per, ratio, nfac, floor):
+    """(2026-11-30, ruled) the cliffs' relative test: the steps (indices) over floor, over ratio x the knob's global median (over
+    lm) AND over nfac x the larger of their neighbouring unit steps (i - per, i + per; one at the ends): a local discontinuity,
+    not a change of regime (a ramp into a plateau has even steps on each side of the corner). Returns (indices, median)"""
+    if not lm.any(): return [], 0.0
+    med = float(np.median(d[lm])); out = []
+    for i in np.flatnonzero(lm):
+        nb = [d[j] for j in (i - per, i + per) if 0 <= j < len(d) and lm[j]]
+        if d[i] > floor and d[i] > ratio * med and (not nb or d[i] > nfac * max(nb)): out.append(int(i))
+    return out, med
+
 def t_cliffs(amp, R, pool, quick, di):
     """(UH-20 review 2, Hanwell 9) every knob in half steps at every context: no cliff. Per knob unit, the change in loudness,
     medium-picking THD (196 Hz at 0.1) and spectral shape may not exceed cliff_ratio times the knob's median per-unit change
@@ -1356,8 +1383,9 @@ def t_cliffs(amp, R, pool, quick, di):
                 ratio = np.where(dg > 0.25, dt / np.maximum(dg, 1e-9), np.where(dt > LIMITS["cliff_floor_thd_db"], 99.0, 0.0))
                 i = int(np.argmax(np.where(live, ratio, -1)))
                 if ratio[i] > LIMITS["knee_db"]: bad.append(f"THD rises {dt[i]:.1f} dB for {dg[i]:.1f} dB of small-signal gain from {vals[i]:g} to {vals[i + per]:g} ({ratio[i]:.1f} dB per dB, limit {LIMITS['knee_db']})")
-                mg = float(np.median(dg[live])); i = int(np.argmax(np.where(live, dg, -1)))
-                if dg[i] > LIMITS["cliff_ratio"] * mg and dg[i] > LIMITS["cliff_floor_lu"]: bad.append(f"small-signal gain jumps {dg[i]:.1f} dB from {vals[i]:g} to {vals[i + per]:g} ({dg[i] / max(mg, 1e-9):.1f}x its median {mg:.1f})")
+                ix, mg = cliff_local(dg, live, per, LIMITS["cliff_ratio"], LIMITS["cliff_neighbour_ratio"], LIMITS["cliff_floor_lu"])
+                if ix:
+                    i = max(ix, key=lambda j: dg[j]); bad.append(f"small-signal gain jumps {dg[i]:.1f} dB from {vals[i]:g} to {vals[i + per]:g} ({dg[i] / max(mg, 1e-9):.1f}x its median {mg:.1f}, over {LIMITS['cliff_neighbour_ratio']:g}x its neighbours)")
             # (2026-11-30, ruled) THD on one continuous offset-log scale, step = 20 log10((THD_b + c) / (THD_a + c)) with THD in % and c
             # cliff_thd_offset_pct (1 %): about percentage points under 1 %, about dB well above it, no switch between them (the
             # -40 dB switch was itself a discontinuity: Hanwell's Bass at clean M9.5, 1.06 -> 0.81 % from 6 to 7, fell to the dB rule
@@ -1369,12 +1397,15 @@ def t_cliffs(amp, R, pool, quick, di):
                                            ("shape", ds, LIMITS["cliff_floor_shape_db"], None, live)):
                 if not lm.any(): continue
                 med = float(np.median(d[lm])); i = int(np.argmax(np.where(lm, d, -1))); a, b = vals[i], vals[i + per]
+                ix, _ = cliff_local(d, lm, per, LIMITS["cliff_ratio"], LIMITS["cliff_neighbour_ratio"], floor)
                 # a gain or level knob (cliff_lu_exempt) is judged on THD along its gain (above), not per unit
                 # (2026-11-29, Hanwell) nor on loudness relative to its own median: in a saturated context (lead at Master 9.5) the
                 # power stage flattens the loudness by physics, the median per-unit LU change is near zero and an ordinary 1 -> 2
                 # step reads 18-20x it; the small-signal gain rule above catches a taper's kink there
                 rel = not (exempt and nm in ("THD", "loudness"))
-                if rel and d[i] > LIMITS["cliff_ratio"] * med and d[i] > floor: bad.append(f"{nm} jumps {d[i]:.1f} from {a:g} to {b:g} ({d[i] / max(med, 1e-9):.1f}x its median {med:.1f})")
+                if rel and ix:
+                    j = max(ix, key=lambda q: d[q]); nb = [d[q] for q in (j - per, j + per) if 0 <= q < len(d) and lm[q]]
+                    bad.append(f"{nm} jumps {d[j]:.1f} from {vals[j]:g} to {vals[j + per]:g} ({d[j] / max(med, 1e-9):.1f}x its median {med:.1f}, {d[j] / max(max(nb) if nb else 1e-9, 1e-9):.1f}x its larger neighbour)")
                 elif hard is not None and d[i] > hard: bad.append(f"{nm} moves {d[i]:.1f} from {a:g} to {b:g} (limit {hard})")
             if hs > LIMITS["tone_half_step_db"]: bad.append(f"shape moves {hs:.1f} dB in one half step (limit {LIMITS['tone_half_step_db']})")
             R.check("cliffs", f"{k} ({cn})", not bad, "; ".join(bad) if bad else
@@ -1721,6 +1752,44 @@ def clip_desc_cont_selftest(verbose=True):
         a, b = run(km, 0.9 * cw / fr), run(km, 1.1 * cw / fr)
         chk("continuous descriptor rule: it scales with R", a["status"] == "PASS" and b["status"] == "FAIL", f"R 0-10 {Rm:.4f}, fraction {fr:.2f}, crest moves {cw:.3f} dB: JND {0.9 * cw / fr:.3f} -> {a['status']}, {1.1 * cw / fr:.3f} -> {b['status']}")
     else: chk("continuous descriptor rule: it scales with R", False, f"the mid mock's R 0-10 {Rm:.4f} gives fraction {fr:.2f}: not a mid case")
+    return fails
+
+def cliff_local_selftest(verbose=True):
+    """(2026-11-30, ruled) the cliffs' local relative test (cliff_local: over 2.5x the global median AND 1.8x the larger
+    neighbour), on per-unit step sequences: an even ramp into a plateau (the UH-20 Drive at clean M3's shape) PASSes; an isolated
+    spike FAILs; a staircase (two isolated jumps) FAILs at both; a change of regime (even steps, then even larger ones) PASSes;
+    the UH-20 Volume 1 -> 2's plain shape steps (3.68 between 1.39 and 2.30: 1.6x its larger neighbour) PASS, as they should: the
+    step is a 62 Hz band under the masking (the masked shape reads 0.74 / 1.04 / 1.30 / 1.10). Returns the number of failures."""
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    cases = (("an even ramp into a plateau", [1.40, 1.63, 1.73, 1.41, 1.01, 0.30, 0.26, 0.48, 0.35, 0.30], []),
+             ("an isolated spike", [0.5, 0.5, 0.5, 3.0, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5], [3]),
+             ("a staircase", [0.1, 0.1, 3.0, 0.1, 0.1, 0.1, 3.0, 0.1, 0.1, 0.1], [2, 6]),
+             ("a change of regime", [1.0, 1.0, 1.0, 1.0, 1.0, 3.0, 3.0, 3.0, 3.0, 3.0], []),
+             ("the UH-20 Volume 1 -> 2 (plain shape steps)", [1.39, 3.68, 2.30, 1.8, 1.5, 1.2, 1.0, 0.9, 0.8, 0.8], []))
+    for nm, d, want in cases:
+        d = np.array(d); ix, med = cliff_local(d, np.ones(len(d), bool), 1, LIMITS["cliff_ratio"], LIMITS["cliff_neighbour_ratio"], 0.5)
+        chk(f"cliff_local: {nm}", ix == want, f"flagged {ix} (want {want}); median {med:.2f}")
+    return fails
+
+def shape_mask_selftest(verbose=True):
+    """(2026-11-30) the masking-aware shape: on tone mixes (1 kHz at full level, 80 Hz 10 dB down), a 63 Hz component 35 dB under
+    the 80 Hz one moving 4 dB is ignored (its band floored at the 80 Hz band's masking); a 2 kHz component 15 dB down moving 2 dB
+    still counts (at least 1.5 dB, within 0.5 of the plain shape's); and with masked=False the buried move shows, as before. Returns the number of failures."""
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    t = np.arange(4 * SR) / SR; A = lambda db: 10 ** (db / 20)
+    mix = lambda l63, l2k: 0.3 * (np.sin(2 * np.pi * 1000 * t) + A(-10) * np.sin(2 * np.pi * 80 * t) + A(l63) * np.sin(2 * np.pi * 63 * t) + A(l2k) * np.sin(2 * np.pi * 2000 * t))
+    d = lambda a, b, **k: float(np.max(np.abs(shape_of(a, **k) - shape_of(b, **k))))
+    d_buried = d(mix(-45, -15), mix(-41, -15)); d_aud = d(mix(-45, -15), mix(-45, -13)); d_plain = d(mix(-45, -15), mix(-41, -15), masked=False)
+    d_aud_plain = d(mix(-45, -15), mix(-45, -13), masked=False)
+    chk("a buried band moving 4 dB", d_buried < 0.3, f"{d_buried:.2f} dB (unmasked {d_plain:.2f})")
+    chk("an audible band moving 2 dB", d_aud >= 1.5 and abs(d_aud - d_aud_plain) <= 0.5,
+        f"{d_aud:.2f} dB (unmasked {d_aud_plain:.2f}: its masking skirt moves with it, so the normalisation takes a little more)")
     return fails
 
 def quarters_extra_selftest(verbose=True):
@@ -4394,7 +4463,7 @@ def main():
         out = sys.argv[sys.argv.index("--write-onset-stimulus") + 1]; x, ons = onset_stimulus(False); sf.write(out, x.astype(np.float32), SR, subtype="FLOAT")
         json.dump([[n, int(o)] for n, o in ons], open(os.path.splitext(out)[0] + "_onsets.json", "w"), indent=0); print(f"wrote {out} ({len(x) / SR:.1f} s, {len(ons)} onsets)"); return
     if "--selftest" in sys.argv:
-        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + quarters_extra_selftest() + clip_clean_thd_selftest() + ci_mode_selftest() + speaker_dc_zero_selftest() + clip_halves_selftest() + clip_pdl_real_selftest() + cliffs_thd_selftest() + std_music_selftest() + clip_half_rule_selftest() + clip_desc_cont_selftest()
+        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + quarters_extra_selftest() + clip_clean_thd_selftest() + ci_mode_selftest() + speaker_dc_zero_selftest() + clip_halves_selftest() + clip_pdl_real_selftest() + cliffs_thd_selftest() + std_music_selftest() + clip_half_rule_selftest() + clip_desc_cont_selftest() + cliff_local_selftest() + shape_mask_selftest()
         try:
             import peaq
         except ImportError:
