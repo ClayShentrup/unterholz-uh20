@@ -20,7 +20,7 @@
 20 Heavy crunch, sag 10 - volume 8.3, treble 5, middle 7.5, bass 4.9, presence 5, master 9.6|volume=8.3 treble=5 middle=7.5 bass=4.9 presence=5 master=9.6 sag=10|group=sagcrunch
 21 Edge of breakup, sag 0 - drive 9.64, clip 3, volume 5, treble 6, middle 6.3, bass 4.1, presence 5, master 9|drive=9.64 clip=3 volume=5 treble=6 middle=6.3 bass=4.1 presence=5 master=9 sag=0|group=saglead
 22 Crunch, sag 5 - drive 9.64, clip 3, volume 5, treble 6, middle 6.3, bass 4.1, presence 5, master 9|drive=9.64 clip=3 volume=5 treble=6 middle=6.3 bass=4.1 presence=5 master=9 sag=5|group=saglead
-23 Crunch, sag 10 - drive 9.64, clip 3, volume 5, treble 6, middle 6.3, bass 4.1, presence 5, master 9|drive=9.64 clip=3 volume=5 treble=6 middle=6.3 bass=4.1 presence=5 master=9 sag=10|group=saglead
+23 Lead, sag 10 - drive 9.64, clip 3, volume 5, treble 6, middle 6.3, bass 4.1, presence 5, master 9|drive=9.64 clip=3 volume=5 treble=6 middle=6.3 bass=4.1 presence=5 master=9 sag=10|group=saglead
 24 Clean - volume 4.5, treble 3, middle 5.2, bass 7.7, presence 2, master 7.8, shift|volume=4.5 treble=3 middle=5.2 bass=7.7 presence=2 master=7.8 shift=1
 25 Clean - volume 4.5, treble 8, middle 4.1, bass 4.9, presence 7, master 7.8, bright|volume=4.5 treble=8 middle=4.1 bass=4.9 presence=7 master=7.8 bright=1
 26 Crunch - drive 9.64, sag 4, volume 5, treble 4, middle 10, bass 3.4, presence 5, master 8.5|drive=9.64 volume=5 treble=4 middle=10.0 bass=3.4 presence=5 master=8.5 sag=4

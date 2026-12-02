@@ -32,7 +32,7 @@ export const amp = {
     { key: 'middle', cli: 'middle', label: 'MITTEN', sub: 'middle', min: 0, max: 10, step: 0.1, def: 8.2, fmt: one,
       help: 'MITTEN (middle): midrange body. Low = the scooped Mark-style stack; high = fuller, and more mids pushed into the gain stages.' },
     { key: 'bass', cli: 'bass', label: 'TIEFEN', sub: 'bass', min: 0, max: 10, step: 0.1, def: 5.1, fmt: one,
-      help: 'TIEFEN (bass): low end, across the whole travel (about 18 dB at 100 Hz), with a bass shelf after the gain stages so it still moves the sound at high gain. With high LAUT or ANTRIEB keep it in the lower half, or the low end gets loose.' },
+      help: 'TIEFEN (bass): low end, across the whole travel (about 15 dB at 100 Hz), with a bass shelf after the gain stages so it still moves the sound at high gain. With high LAUT or ANTRIEB keep it in the lower half, or the low end gets loose.' },
     { key: 'presence', cli: 'presence', label: 'PRÄSENZ', sub: 'presence', min: 0, max: 10, step: 0.1, def: 5, fmt: one,
       help: "PRAESENZ (presence): treble character, both ways from 5 (flat). Up = brighter and more cutting; down = smoother and darker; part of it works after the clipping, so it works at every gain." },
     { key: 'clip', cli: 'clip', label: 'CLIP', sub: 'LED clip', accent: true, min: 0, max: 10, step: 0.1, def: 0, fmt: one,

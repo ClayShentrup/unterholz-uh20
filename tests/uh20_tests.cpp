@@ -45,9 +45,19 @@ static std::vector<float> sine(double f, double dbfs, double seconds) {
     std::vector<float> s((size_t)(seconds * FS)); const double a = std::pow(10.0, dbfs / 20);
     for (size_t i = 0; i < s.size(); ++i) s[i] = (float)(a * std::sin(2 * kPi * f * i / FS)); return s;
 }
+// (v0.5 final, from Rindu's review) every test starts its engine here: setParams, then prepare, then the applied setting read back.
+// A test that set its knobs after prepare without ticking through the glide would run at the defaults and pass for nothing; a
+// mismatch is counted and fails the run at the end (one line per distinct failure, so the log stays readable)
+static int startMismatches = 0;
+static void start(Engine& e, const Params& want) {
+    e.setParams(want); e.prepare(FS);
+    Params exp = want; exp.drive = Engine::driveTaper(want.drive);   // the engine holds the circuit's Drive position (the pot law)
+    if (!(e.p == exp) && startMismatches++ < 5)
+        std::printf("  FAIL  an engine did not start at its setting (drive %.3f / %.3f, volume %.3f / %.3f, clip %.3f / %.3f)\n", e.p.drive, exp.drive, e.p.volume, exp.volume, e.p.clip, exp.clip);
+}
 struct Out { std::vector<double> L, R; };
 static Out render(const Params& p, const std::vector<float>& in, double scale = 1.0) {
-    Engine e; e.setParams(p); e.prepare(FS); Out o; o.L.resize(in.size());
+    Engine e; start(e, p); Out o; o.L.resize(in.size());
     for (size_t i = 0; i < in.size(); ++i) o.L[i] = e.tick(in[i] * scale);
     o.R = o.L; return o;
 }
@@ -246,7 +256,7 @@ int main(int argc, char** argv) {
 
     std::printf("power section\n");
     for (double pres : {0.0, 5.0, 10.0}) for (double mas : {3.0, 10.0}) {   // the feedback loop settles after an impulse at every setting
-        Engine e; e.setParams(P({{"presence", pres}, {"master", mas}, {"output", 1}})); e.prepare(FS);
+        Engine e; start(e, P({{"presence", pres}, {"master", mas}, {"output", 1}}));
         const int n = (int)(0.6 * e.FSI); double s1 = 0, s2 = 0; int m = 0;
         for (int i = 0; i < n; ++i) { e.amp(i == 800 ? 0.2 : 0.0); if (i > n / 2) { s1 += e.vout; s2 += e.vout * e.vout; ++m; } }
         const double v = std::sqrt(std::max(s2 / m - s1 * s1 / m / m, 0.0)) + std::abs(s1 / m);
@@ -256,7 +266,7 @@ int main(int argc, char** argv) {
     {   // Sag (v0.5, a source impedance on the pair's rails): a hard note at Master 10 browns out by a dB or few at Sag 10, a very soft
         // one barely changes, and once the hard playing stops the supply has recovered
         auto run = [&](double sag, double amp) {
-            Engine e; e.setParams(P({{"volume", 8}, {"master", 10}, {"sag", sag}, {"output", 1}})); e.prepare(FS);
+            Engine e; start(e, P({{"volume", 8}, {"master", 10}, {"sag", sag}, {"output", 1}}));
             std::vector<double> y; for (int i = 0; i < (int)(2.5 * FS); ++i) y.push_back(e.tick((i < 1.5 * FS ? amp : 0.003) * std::sin(2 * kPi * 110 * i / FS)));
             return y;
         };
@@ -270,7 +280,7 @@ int main(int argc, char** argv) {
     }
     {   // the reservoir model: the droop follows a hard attack within a few milliseconds and recovers in tens of milliseconds once the
         // load goes; the pair's resting output does not move with it (its drain rail falls by Rd / 2 Rt of its tail rail's rise)
-        Engine e; e.setParams(P({{"volume", 8}, {"master", 10}, {"sag", 10}, {"output", 1}})); e.prepare(FS);
+        Engine e; start(e, P({{"volume", 8}, {"master", 10}, {"sag", 10}, {"output", 1}}));
         const int n = (int)(1.2 * FS); std::vector<double> d(n); double peak = 0;
         for (int i = 0; i < n; ++i) { e.tick((i < 0.6 * FS ? 0.3 : 0.0) * std::sin(2 * kPi * 110 * i / FS)); d[i] = e.dsag; peak = std::max(peak, e.dsag); }
         int t90 = 0; while (t90 < n && d[t90] < 0.9 * d[(int)(0.5 * FS)]) ++t90;
@@ -280,11 +290,11 @@ int main(int argc, char** argv) {
         check(ms90 < 70, "Sag droop: 90% of its settled value within 70 ms of a hard note", "%.1f ms (limit %.0f)", ms90, 70);
         // the recovery on its own (the amp's output after a hard stop has a slow settling swing of its own, at Sag 0 too, which the
         // supply rightly follows): a 5 V droop with the amp silent comes back with Rr C
-        Engine g; g.setParams(P({{"sag", 10}, {"output", 1}})); g.prepare(FS); g.dsag = 5; int k = 0;
+        Engine g; start(g, P({{"sag", 10}, {"output", 1}})); g.dsag = 5; int k = 0;
         while (k < (int)FS && g.dsag > 5 * std::exp(-1.0)) { g.tick(0); ++k; }
         const double tau = 1e3 * k / FS;
         check(tau > 30 && tau < 150, "Sag recovery: the droop's time constant with the amp silent is 30-150 ms", "%.1f ms", tau, 150);
-        Engine f; f.setParams(P({{"volume", 8}, {"master", 10}, {"sag", 10}, {"output", 1}})); f.prepare(FS);
+        Engine f; start(f, P({{"volume", 8}, {"master", 10}, {"sag", 10}, {"output", 1}}));
         f.ltp.Vn = -Engine::LTP_V + 4; f.ltp.Vp = Engine::LTP_V - f.sp.kP * 4; const double d0 = f.ltp.d20; f.ltp.settle();
         check(std::abs(f.ltp.d2 - d0) < 0.15, "Sag: the pair's resting output stays put with its rails 4 V down", "%.3f V moved (limit %.2f)", std::abs(f.ltp.d2 - d0), 0.15);
     }
@@ -300,7 +310,7 @@ int main(int argc, char** argv) {
         }
         // ... and at a hot setting the LEDs take the peaks: a hard pick at Drive 8 drives them to their knee (the LED node's negative
         // peak at or past the one-LED knee), while at the clean defaults a medium pick leaves them out
-        auto ledPeak = [&](Params p, double a) { p.output = 1; Engine e; e.setParams(p); e.prepare(FS); double pk = 0;
+        auto ledPeak = [&](Params p, double a) { p.output = 1; Engine e; start(e, p); double pk = 0;
             for (int i = 0; i < (int)(1.2 * FS); ++i) { e.tick(a * std::sin(2 * kPi * 196 * i / FS)); if (i > 0.6 * FS) pk = std::max(pk, -e.ledV); } return pk; };
         const double hot = ledPeak(P({{"drive", 8}, {"clip", 10}}), 0.25), cl = ledPeak(P({{"clip", 10}}), 0.1);
         check(hot > 0.9 * Engine().cp.VK, "Clip 10 at Drive 8: a hard pick reaches the LEDs' knee", "%.2f V at the LED node (knee %.2f V)", hot, Engine().cp.VK);
@@ -309,7 +319,7 @@ int main(int argc, char** argv) {
     std::printf("behaviour\n");
     for (int ch = 0; ch < 2; ++ch) for (int which = 0; which < 6; ++which) {
         if (which == 4 && ch == 0) continue;
-        Engine e; Params p = P({{"drive", ch ? 6.0 : 0.0}, {"clip", 4}}); e.setParams(p); e.prepare(FS);
+        Engine e; Params p = P({{"drive", ch ? 6.0 : 0.0}, {"clip", 4}}); start(e, p);
         double prev = 0, normal = 0, atMove = 0;
         for (int i = 0; i < 96000; ++i) {
             if (i == 48123) { if (which == 0) p.treble += 0.2; else if (which == 1) p.clip += 0.3; else if (which == 2) p.master += 0.1; else if (which == 3) p.presence += 0.2; else if (which == 4) p.drive += 0.2; else p.sag += 2; e.setParams(p); }
@@ -321,7 +331,7 @@ int main(int argc, char** argv) {
     }
     {   // the Drive switch, moved while a note sounds (0 -> 3 and 3 -> 0): no click, no thump
         for (int dir = 0; dir < 2; ++dir) {
-            Engine e; Params p = P({{"drive", dir ? 3.0 : 0.0}}); e.setParams(p); e.prepare(FS);
+            Engine e; Params p = P({{"drive", dir ? 3.0 : 0.0}}); start(e, p);
             double prev = 0, normal = 0, atMove = 0;
             for (int i = 0; i < 96000; ++i) {
                 if (i == 48123) { p.drive = dir ? 0.0 : 3.0; e.setParams(p); }
@@ -363,6 +373,7 @@ int main(int argc, char** argv) {
         }
     }
 
+    check(startMismatches == 0, "every test's engine started at its setting", "%.0f mismatches (limit %.0f)", startMismatches, 0);
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
     return failures ? 1 : 0;
 }

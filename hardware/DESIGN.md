@@ -83,11 +83,11 @@ under the bass pot: 7.0 dB at the reference Middle. Bass cap 0.22-2.2 uF, slope 
 **The circuit.** An OPA2134 half on +/-15 V:
 - gain G0 = 1 + Rf / Rg = 2.5 (Rf 15k, Rg 10k);
 - a dual 100k digital pot ganged to TIEFEN:
-  - the boost element Rb (0-30k), across 33 nF, in series with Rf;
-  - the cut element Rc (0-100k), across 47 nF, in series with Rg.
+  - the boost element Rb (0-21.5k), across 15 nF, in series with Rf;
+  - the cut element Rc (0-50k), across 22 nF, in series with Rg.
 
-Both elements are 0 at the reference Bass 5.12, where the stage is exactly flat. Above it Rb = 30k u (u = 0..1 over 5.12..10).
-Below it Rc = 100k v^2 (v = 0..1 over 5.12..0). Each element is one first-order shelf, and they are exact inverses at equal settings.
+Both elements are 0 at the reference Bass 5.12, where the stage is exactly flat. Above it Rb = 21.5k u (u = 0..1 over 5.12..10).
+Below it Rc = 50k v^2 (v = 0..1 over 5.12..0). Each element is one first-order shelf, and they are exact inverses at equal settings.
 
 Two placements were built and measured (the coordinator's ruling):
 - **(a) pre-gain:** the stage in the Volume wiper's follower, at gain G0 with a 1 / G0 divider after it (no divider may load the
@@ -124,10 +124,29 @@ Their PDL differs by 0.03 dB, inside the measure's repeatability, and (c)'s IMD 
 10 tells them apart more clearly: in LEAD it is -33.2 dB with (a) and -39.6 with (c). Boosting the lows ahead of the gain stages
 drives them harder, the flub the mud check looks for.
 
+**Monotonic in band (the coordinator's review of the table).** The first values, 33 nF across a 0-30k boost element (and 47 nF / 0-100k
+for the cut), measured above. Their top quarter lifted 63-80 Hz by about 3 dB but lowered 200-400 Hz by 0.5-0.8 dB (level-matched,
+the DI, cab on). At CRUNCH it lowered 80-100 Hz by 0.8 / 1.5 dB too: turning Bass up sounded like less bass there.
+
+The shelf's corner moves down as the element grows. A rheostat across C rises at f only while (2 pi f Rb Cb)^2 < 1 + Rb / (Rf + Rg):
+at 30k and 33 nF, below 238 Hz. A model of the shelf alone (round11/shelfmono.py) gives:
+- **Boost:** 15 nF with a 0-21.5k element keeps every third octave 63-500 Hz monotonic over the travel.
+- **Cut:** 22 nF with 0-50k does the same.
+- **At 100 Hz:** -5.9 / +5.3 dB.
+
+On the engine, every quarter now raises 63-315 Hz in CLEAN, CRUNCH, LEAD and HOT. The top quarter's level-matched change there is
++0.0 to +2.5 (CLEAN), +0.1 to +1.8 (CRUNCH), +0.2 to +2.9 (LEAD) and +0.3 to +2.1 dB (HOT).
+
+Final small-signal (clean, -40 dBFS, REC), 100 Hz re 1 kHz across Bass 0 / 2.5 / 5.12 / 7.5 / 10: -10.9 / -5.9 / -2.1 / +0.6 / +3.7 dB.
+That is a range of 14.7 dB (target 12) with a top quarter of 3.2 dB (target 1.5), and every band from 63 to 250 Hz rises with every step.
+
+The swell sweep at Bass 7.5 and 10 over the hot corner (108 points) gives pump at most +0.19 dB (limit 1.0) and a pluck late rise
+of at most +0.92 dB.
+
 rhythm.py has the stage (bass_shelf(), about the follower's rest as the Presence shelf is), and spice_null compares it at Bass 0
 and 10 (circuit to circuit at 384 kHz: 0 of 11 failed, worst DI band -64.7 dB, worst multitone -43.2 dB). The bill of materials,
-hardware/BOM.md, is generated from rhythm.py's netlist by hardware/spice/bom.py. Parts: one OPA2134 (its other half is free), a dual 100k digital pot, 15k, 10k (feedback), 15k, 10k (divider), 33 nF,
-47 nF, 10 uF.
+hardware/BOM.md, is generated from rhythm.py's netlist by hardware/spice/bom.py. Parts: one OPA2134 (its other half is free), a dual 100k digital pot, 15k, 10k (feedback), 15k, 10k (divider), 15 nF,
+22 nF, 10 uF.
 
 ## v0.5 final: Clip in two audible steps (the LEDs' bias), Middle's taper, the reference build (2026-11-30)
 

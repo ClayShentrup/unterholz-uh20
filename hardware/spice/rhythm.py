@@ -20,7 +20,7 @@ def middleLaw(x): return (4.5 ** x - 1) / 3.5   # the stock 2.5k mid pot on an a
 def presenceR(p10):
     """Presence gang A (v0.5): 47 ohm + 2k ((10 - q) / 5)^0.6 from 5 up, 2.047k to 10.047k below (as the engine's presenceR)"""
     q = min(max(10 * p10, 0), 10); return 47 + 2000 * ((10 - q) / 5) ** 0.6 if q >= 5 else 2047 + 8000 * (5 - q) / 5
-BSH = dict(rf=15e3, rg=10e3, cb=33e-9, cc=47e-9, bmax=30e3, cmax=100e3, bp=1.0, cp=2.0, ref=5.1239)
+BSH = dict(rf=15e3, rg=10e3, cb=15e-9, cc=22e-9, bmax=21.5e3, cmax=50e3, bp=1.0, cp=2.0, ref=5.1239)
 def bass_shelf(bass):
     """(v0.5 final) the BASS shelf (the engine's bassShelf, placement (c)): between Q3's follower (b3) and the Presence shelf (b3b), an
     OPA2134 half about the rest: a 1/G0 divider (Rf over Rg) into its + input, gain 1 + Zf / Zg with Zf = Rf + (Rb || Cb) and

@@ -375,12 +375,12 @@ public:
 #if UH20_TUNE
 #define UH20_ENVB(n, d) (std::getenv(n) ? std::atof(std::getenv(n)) : (d))
     static inline const int BS_POS = (int)UH20_ENVB("BSPOS", 2);
-    static inline const double BS_RF = UH20_ENVB("BSRF", 15e3), BS_RG = UH20_ENVB("BSRG", 10e3), BS_CB = UH20_ENVB("BSCB", 33e-9), BS_CC = UH20_ENVB("BSCC", 47e-9),
-        BS_BMAX = UH20_ENVB("BSBMAX", 30e3), BS_CMAX = UH20_ENVB("BSCMAX", 100e3), BS_BP = UH20_ENVB("BSBP", 1.0), BS_CP = UH20_ENVB("BSCP", 2.0), BS_REF = UH20_ENVB("BSREF", 5.1239);
+    static inline const double BS_RF = UH20_ENVB("BSRF", 15e3), BS_RG = UH20_ENVB("BSRG", 10e3), BS_CB = UH20_ENVB("BSCB", 15e-9), BS_CC = UH20_ENVB("BSCC", 22e-9),
+        BS_BMAX = UH20_ENVB("BSBMAX", 21.5e3), BS_CMAX = UH20_ENVB("BSCMAX", 50e3), BS_BP = UH20_ENVB("BSBP", 1.0), BS_CP = UH20_ENVB("BSCP", 2.0), BS_REF = UH20_ENVB("BSREF", 5.1239);
 #undef UH20_ENVB
 #else
     static constexpr int BS_POS = 2;   // (coordinator's ruling: both placements measured; (c) chosen, see DESIGN "Bass")
-    static constexpr double BS_RF = 15e3, BS_RG = 10e3, BS_CB = 33e-9, BS_CC = 47e-9, BS_BMAX = 30e3, BS_CMAX = 100e3, BS_BP = 1.0, BS_CP = 2.0, BS_REF = 5.1239;
+    static constexpr double BS_RF = 15e3, BS_RG = 10e3, BS_CB = 15e-9, BS_CC = 22e-9, BS_BMAX = 21.5e3, BS_CMAX = 50e3, BS_BP = 1.0, BS_CP = 2.0, BS_REF = 5.1239;
 #endif
     void bassShelfSet(Biquad& f, double bass, double K) const {   // the shelf's H = G / G0 for this Bass (one pot element is 0)
         const double Rs = BS_RG + BS_RF;
