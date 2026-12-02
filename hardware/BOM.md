@@ -25,7 +25,7 @@ A pot appears as its two legs (two variable resistors); a digital pot's element 
 | DC2 | cl2, 0 | LED |
 | DC3 | 0, cl | LED |
 
-## Resistors (85)
+## Resistors (86)
 
 | ref | nodes | value |
 |---|---|---|
@@ -40,7 +40,7 @@ A pot appears as its two legs (two variable resistors); a digital pot's element 
 | RBI | dac, bn | 10 kΩ |
 | RBOT | dbot, dvb | 82 kΩ |
 | RBRC | vbias, vbf | 10 kΩ |
-| RBT | nbt, g2 | variable, 75 Ω to 5.462 kΩ across the settings (a pot or digital pot) |
+| RBT | nbt, g2 | variable, 75 Ω to 5.628 kΩ across the settings (a pot or digital pot) |
 | RCIB | cip, 0 | 100 kΩ |
 | RCS | co, cl | 4.7 kΩ |
 | RD1 | dd, d1 | 68 kΩ |
@@ -76,9 +76,9 @@ A pot appears as its two legs (two variable resistors); a digital pot's element 
 | RMB | ntp, 0 | 900 Ω |
 | RMT | orb, ntp | 100 Ω |
 | RNF | out, lg2 | 100 kΩ |
-| RP1 | dp, dw | variable, 50 Ω to 61.02 kΩ across the settings (a pot or digital pot) |
+| RP1 | dp, dw | variable, 50 Ω to 46.19 kΩ across the settings (a pot or digital pot) |
 | RP2 | dw, dbot | variable, 5.634 kΩ to 99.95 kΩ across the settings (a pot or digital pot) |
-| RPA | ntp, nrb | variable, 75 Ω to 5.462 kΩ across the settings (a pot or digital pot) |
+| RPA | ntp, nrb | variable, 75 Ω to 5.628 kΩ across the settings (a pot or digital pot) |
 | RPF * | b3s, psn | variable, 2.206 kΩ to 5.607 kΩ across the settings (a pot or digital pot) |
 | RPG * | psn, psc | variable, 5.634 kΩ to 6.931 kΩ across the settings (a pot or digital pot) |
 | RPIN | p6, 0 | 47 kΩ |
@@ -103,19 +103,20 @@ A pot appears as its two legs (two variable resistors); a digital pot's element 
 | RT2 | w, tb | 7.5 kΩ |
 | RTB1 | b3, bsi | 15 kΩ |
 | RTB2 | bsi, vtbs | 10 kΩ |
-| RTBB | nbf, bsn | variable, 1 mΩ to 30 kΩ across the settings (a pot or digital pot) |
-| RTBC | nbg, vtbs | variable, 1 mΩ to 100 kΩ across the settings (a pot or digital pot) |
+| RTBB | nbf, bsn | variable, 1 mΩ to 21.5 kΩ across the settings (a pot or digital pot) |
+| RTBC | nbg, vtbs | variable, 1 mΩ to 50 kΩ across the settings (a pot or digital pot) |
 | RTBF | b3b, nbf | 15 kΩ |
 | RTBG | bsn, nbg | 10 kΩ |
 | RTBR | b3, vtbr | 1 MΩ |
 | RTH1 | bdx, d1b | 6.8 kΩ |
 | RTH3 | b3s, d3b | 4.7 kΩ |
+| RTHA | lthsrc, lthr | 10 kΩ |
 | RTL | tail, vn | 30 kΩ |
 | RTOP | dtop, dp | 165 kΩ |
 | RV1 | w, vw | variable, 29.21 kΩ to 96.02 kΩ across the settings (a pot or digital pot) |
 | RV2 | vw, 0 | variable, 3.981 kΩ to 70.79 kΩ across the settings (a pot or digital pot) |
 
-## Capacitors (48)
+## Capacitors (49)
 
 | ref | nodes | value |
 |---|---|---|
@@ -164,9 +165,10 @@ A pot appears as its two legs (two variable resistors); a digital pot's element 
 | CSF * | sf, 0 | 1 µF |
 | CSR | vsr, 0 | 10 µF |
 | CT | a, tt | 2.5 nF |
-| CTBB | nbf, bsn | 33 nF |
-| CTBC | nbg, vtbs | 47 nF |
+| CTBB | nbf, bsn | 15 nF |
+| CTBC | nbg, vtbs | 22 nF |
 | CTBR | vtbr, 0 | 10 µF |
+| CTHA | lthr, 0 | 1 µF |
 
 ## Op-amp stages (13; modelled as macros or ideal gain blocks)
 

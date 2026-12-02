@@ -310,8 +310,11 @@ BREC lrc 0 V=abs(V(lm)-V(lref))
 RLAV lrc lenv {L['ratt']:.6g}
 CLA lenv 0 {L['ca']:.6g}
 BLSB lsm 0 V=V(lenv)
-* (v0.5 final) the threshold reaches the control amp through 10k / 1u (10 ms) in the circuit; at a fixed setting it is the DC above
-BLVC lvc 0 V=V(lref)+min(max({L['k']:.9g}*(V(lsm)-{vth:.9g})-{L['voff']:.9g},{L['vcmin']:.9g}),{L['vcmax']:.9g})
+* (v0.5 final) the threshold amp's output reaches the control amp through 10k / 1u (10 ms), so a fast Drive move cannot swing the VCR's gain
+VTHA lthsrc 0 DC {vth:.9g}
+RTHA lthsrc lthr 10k
+CTHA lthr 0 1u
+BLVC lvc 0 V=V(lref)+min(max({L['k']:.9g}*(V(lsm)-V(lthr))-{L['voff']:.9g},{L['vcmin']:.9g}),{L['vcmax']:.9g})
 * (round 9) the makeup amp drives the Drive pot; the unity inverter follows the Drive stage (in the blend below)
 RDS lm dn0 1k
 * (round 10) the trim is a shelf: 1 uF DC block, then {d['dcc']:.3g} with {d['dsh']:.3g} across it

@@ -75,10 +75,12 @@ amp-sanity's refined walk metric (HF share over the sides) and its low host rate
    32 kHz up it rebuilds every 8 samples, as before; a step scaled with the rate (32 at 192 kHz) left a 6 kHz zipper.
 3. **The limiter's threshold.** A fast Drive 10 -> 8.26 (the circuit's d 10 -> 6) swung the threshold within milliseconds, and the
    VCR's gain with it: +9 dB of HF share 6 ms later. The threshold now reaches the control amp through 10k / 1u (10 ms), as Clip's
-   bias reaches its references. This is still exact at a fixed setting.
-4. **The Drive switch's fade.** The fade is now a smoothstep. The linear fade's kink where it ended (43 ms after Drive 0 -> 8)
+   bias reaches its references. These are two parts (RTHA / CTHA in rhythm.py and BOM.md), and they change nothing at a fixed setting.
+4. **The Drive switch's fade** (the controller's pan of the blend's digital pot when the switch moves: controller behaviour, not a part).
+   The fade is now a smoothstep. The linear fade's kink where it ended (43 ms after Drive 0 -> 8)
    read +6.3 dB.
-5. **Clip's gain gangs.** The PGA2311 gangs ramp over 20 ms (the controller's ramp; the bias's 10k / 1u stays 10 ms). At 10 ms, a
+5. **Clip's gain gangs.** The PGA2311 gangs ramp over 20 ms: the controller steps the PGA2311's gain in 0.5 dB steps at its zero
+   crossings over that time, which is controller behaviour, not a part. The bias's 10k / 1u stays 10 ms. At 10 ms, a
    TIEF switch, a Master drop 10 ms later and Clip 7.4 together read +6.1 dB (a 96 kHz CI-tier walk).
 
 With the suite settled on 2026-12-02 (the lead's merged-move ruling: where an odd block size merges moves, those windows are judged by HF
