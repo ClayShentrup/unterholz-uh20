@@ -1614,7 +1614,7 @@ def quarter_floor(amp, k, cn):
 
 LIMITS.update({"quarter_pdl_db": 1.0, "quarter_pdl_floor_db": -30.0, "quarter_half_max": 0.60, "quarter_half_min_db": 2.0, "quarter_onset_db": 1.0})   # (2026-12-01, ruled)
 QUARTER_ROLES = ("clean", "crunch", "lead", "hot")
-KNOB_CLASSES = ("gain", "tone", "level", "sag", "clip")
+KNOB_CLASSES = ("gain", "volume", "tone", "level", "sag", "clip")   # (2026-12-02, ruled) "volume": a post-stage preamp volume
 
 def knob_class(amp, k):
     """(2026-12-01, ruled) the spec's knob_class for k (gain, tone, level, sag, clip); the clip_character knob is clip; None if unset"""
@@ -1694,8 +1694,11 @@ def quarters_spec_rows(amp, R, ks):
     R.check("quarters", "contexts (roles)", not miss, (f"the spec's contexts lack the role(s) {', '.join(miss)}: every amp declares clean, crunch, lead and hot contexts (contexts[].role), anchored to its brief" if miss else
             "clean, crunch, lead and hot contexts declared: " + "; ".join(f"{c['name']} ({c['role']})" for c in amp.s.get("contexts", []) if c.get("role"))))
     bad = [k for k in ks if knob_class(amp, k) is None]
-    R.check("quarters", "knob classes", not bad, (f"no knob_class for {', '.join(bad)} (one of {', '.join(KNOB_CLASSES)}; Volume as a preamp gain is gain)" if bad else
-            "; ".join(f"{k} {knob_class(amp, k)}" for k in ks)))
+    # (2026-12-02, ruled) a "volume" knob needs its one-line circuit reason (spec knob_class_reason), so a pure level knob cannot hide there
+    nor = [k for k in ks if knob_class(amp, k) == "volume" and not str(amp.s.get("knob_class_reason", {}).get(k, "")).strip()]
+    R.check("quarters", "knob classes", not bad and not nor, ((f"no knob_class for {', '.join(bad)} (one of {', '.join(KNOB_CLASSES)}); " if bad else "")
+            + (f"no knob_class_reason for the volume knob(s) {', '.join(nor)} (the circuit reason its bottom range is a level control); " if nor else ""))
+            + "; ".join(f"{k} {knob_class(amp, k)}" + (f" ({amp.s.get('knob_class_reason', {}).get(k)})" if knob_class(amp, k) == "volume" else "") for k in ks))
 
 QUARTER_SUSTAIN_DBS = 0.5   # (2026-11-29, ruled) quarters' sustain measure: the pluck's decay rate moves 0.5 dB/s (1 dB over its 2 s)
 QUARTER_COMP6_DB = 1.0      # ... and comp6: compression at -6 dBFS moves 1 dB
@@ -1972,14 +1975,19 @@ class _QMock:
         s.s.update(spec_extra or {})
     def render(s, x, kn, cab=True, sr=SR, keep_channels=False, **a):
         k = dict(s.s["base"], **kn); g, b = float(k["gain"]), float(k["bass"]); x = np.asarray(x, float); qs = [0, 2.5, 5, 7.5, 10]
-        gdb = 3.0 * g if s.kind in ("even", "reverse", "treble") else float(np.interp(g, qs, [0, 24, 30, 31.5, 33]))   # the drive in dB: its breakup onset moves with it
-        db = 1.2 * (b - 5) if s.kind in ("even", "reverse", "treble") else float(np.interp(b, qs, [-8, 4, 7, 9.5, 12]))
+        gdb = 3.0 * g if s.kind in ("even", "reverse", "treble", "volume", "purelevel") else float(np.interp(g, qs, [0, 24, 30, 31.5, 33]))   # the drive in dB: its breakup onset moves with it
+        db = 1.2 * (b - 5) if s.kind in ("even", "reverse", "treble", "volume", "purelevel") else float(np.interp(b, qs, [-8, 4, 7, 9.5, 12]))
         if s.kind == "treble":   # a 2 kHz high shelf, 1.2 dB a unit (its level match moves the low bands about half as far, so 62 Hz
             # is in the derived band but not the core), with a 62 Hz wobble of +2 dB at 5 only: a reversal outside the core
             xs = _qmock_hshelf(x, 1.2 * (b - 5), 2000.0); xs = _qmock_peak(xs, 62.0, 2.0 * max(0.0, 1 - abs(b - 5) / 2.5))
         else: xs = _qmock_shelf(x, db)
         if s.kind == "reverse": xs = _qmock_peak(xs, 80.0, -9.0 * max(0.0, (b - 7.5) / 2.5))   # the top quarter cuts 80 Hz, inside its core, against the shelf
-        gg = 10 ** (gdb / 20); y = np.tanh(gg * xs) / np.tanh(gg); return np.stack([y, y], 1) if keep_channels else y
+        if s.kind == "volume":      # a post-stage volume: 0-5 sets the level into a fixed stage (gain 4), 5-10 adds 3 dB of drive a unit
+            gg = 4.0 * 10 ** (3 * max(0.0, g - 5) / 20); y = np.tanh(gg * min(1.0, g / 5 + 1e-3) * xs) / np.tanh(gg)
+        elif s.kind == "purelevel": # a level control after the distortion, classed volume: its top half moves no gain measure
+            y = (g / 10 + 1e-3) * np.tanh(4 * xs) / np.tanh(4)
+        else: gg = 10 ** (gdb / 20); y = np.tanh(gg * xs) / np.tanh(gg)
+        return np.stack([y, y], 1) if keep_channels else y
 
 def quarters_strict_selftest(verbose=True):
     """(2026-12-01, ruled) the stricter quarters rule, on _QMock: (a) "even": every quarter and half PASSes; (b) "bunched": every
@@ -1997,7 +2005,10 @@ def quarters_strict_selftest(verbose=True):
     out = {}
     one = {"contexts": [{"name": "clean", "role": "clean", "knobs": {"gain": 0}}]}   # (one context is enough for the rule's rows; roles judged in (c))
     for kind, extra, key in (("even", one, "even"), ("bunched", one, "bunched"), ("even", {"contexts": [{"name": "c", "knobs": {}}], "knob_class": {}, "quarter_knobs": ["bass"]}, "spec"),
-                             ("reverse", dict(one, quarter_knobs=["bass"]), "reverse"), ("treble", dict(one, quarter_knobs=["bass"]), "treble")):
+                             ("reverse", dict(one, quarter_knobs=["bass"]), "reverse"), ("treble", dict(one, quarter_knobs=["bass"]), "treble"),
+                             ("volume", dict(one, quarter_knobs=["gain"], knob_class={"gain": "volume", "bass": "tone"}, knob_class_reason={"gain": "sets the level into the fixed stage after it"}), "volume"),
+                             ("purelevel", dict(one, quarter_knobs=["gain"], knob_class={"gain": "volume", "bass": "tone"}, knob_class_reason={"gain": "claimed"}), "purelevel"),
+                             ("volume", dict(one, quarter_knobs=["gain"], knob_class={"gain": "volume", "bass": "tone"}), "noreason")):
         Rp = Report()
         with contextlib.redirect_stdout(io.StringIO()): t_quarters(_QMock(kind, extra), Rp, Pool(), True, guitar_di(seed=2))
         out[key] = Rp.rows
@@ -2015,6 +2026,19 @@ def quarters_strict_selftest(verbose=True):
     old_rev = tone_reversals([(x_,) for x_ in sh], der)
     chk("a treble control with a small level-matched 62 Hz counter-move PASSes (outside its core)", tb and all("not monotone" not in r["detail"] for r in tb) and der[i62] and not core[i62] and bool(old_rev),
         f"62 Hz in the derived band {bool(der[i62])}, in the core {bool(core[i62])}; on the derived band it read {len(old_rev)} reversal(s); " + ((tb[0]["status"] + ": " + tb[0]["detail"][:120]) if tb else "no row"))
+    # (2026-12-02, ruled) the volume class: a post-stage volume PASSes without the half rule; a pure level knob classed volume FAILs;
+    # a volume knob without its circuit reason FAILs the classes row
+    vo = [r for r in out["volume"] if r["case"].startswith("gain")]; pl = [r for r in out["purelevel"] if r["case"].startswith("gain")]
+    nr = {r["case"]: r for r in out["noreason"]}.get("knob classes", {})
+    chk("volume class: a post-stage volume passes; a level knob classed volume fails; no reason fails", vo and all(r["status"] == "PASS" for r in vo) and pl and all("moves no gain measure" in r["detail"] for r in pl) and nr.get("status") == "FAIL",
+        f"volume: {vo[0]['status'] if vo else '?'} ({vo[0]['detail'][-120:] if vo else ''}); level as volume: {pl[0]['detail'][:110] if pl else '?'}; no reason: {nr.get('detail', '')[:90]}")
+    # (2026-12-02, ruled) the gain class's composite on real and constructed numbers: Hanwell e8e51d5's Gain (onset -8.1 / -21.5 /
+    # -33.2 / -37.0 / -41.2 dBFS, PDL by quarter 19.4 / 3.2 / 0.4 / 0.3 dB) still FAILs; an even onset with a flat PDL passes; a blend
+    # drive (PDL even, onset top-loaded) is judged on the sum
+    def gshare(on, pq): q = [abs(on[i + 1] - on[i]) + pq[i] for i in range(4)]; return (q[0] + q[1]) / sum(q)
+    hw, ev, bl = gshare([-8.1, -21.5, -33.2, -37.0, -41.2], [19.4, 3.2, 0.4, 0.3]), gshare([-10, -17.5, -25, -32.5, -40], [0, 0, 0, 0]), gshare([-20, -20, -20, -21, -29], [4, 4, 4, 4])
+    chk("gain composite: Hanwell's Gain fails, an even onset passes, a blend drive is judged on the sum", hw > LIMITS["quarter_half_max"] and abs(ev - 0.5) < 1e-9 and abs(bl - 8 / 25) < 1e-9,
+        f"Hanwell 0-5 {hw:.0%}; even onset, flat PDL {ev:.0%}; blend (PDL 4 a quarter, onset 0/0/1/8) 0-5 {bl:.0%}, so 5-10 {1 - bl:.0%}: FAIL on the sum, where onset alone read 100 % and PDL alone 50 %")
     # (2026-12-02, ruled) the supply's composite: soft THD still until the top while comp6, squash and sustain move evenly is not
     # bunched; all four bunched is
     def comp(thd, oth):
@@ -2615,7 +2639,7 @@ def t_quarters(amp, R, pool, quick, di):
         th = lambda a: harmonic_shares(amp.render(sine(196, a), kn, cab=False), 196)[0]
         pr = PM.pdl_of(amp.render(rdi, kn), amp.render(rdi * alin, kn) / alin) if rdi is not None else float("nan")
         ps = PM.pdl_of(y, amp.render(clip * alin, kn) / alin)
-        on = breakup_onset(amp, kn) if knob_class(amp, k) == "gain" else (np.nan, np.nan)
+        on = breakup_onset(amp, kn) if knob_class(amp, k) in ("gain", "volume") else (np.nan, np.nan)
         return j, (shape_of(y), medium_thd(amp, kn), attack_db(yc), loud_level(y), th(0.03), th(0.3), pr, ps, att_ms(yc), on[0], on[1])
     res = dict(pool.map(run, jobs))
     # (2026-11-29, ruled) extra quarter measures for knobs that act through sustain and compression (spec
@@ -2678,7 +2702,7 @@ def t_quarters(amp, R, pool, quick, di):
                 R.check("quarters", f"{k} ({cn})", not bad, ("not a heard change of texture: " + ", ".join(bad) + "; " if bad else "")
                         + f"by clip_character's measures at weight {wq[ci]:.2f} (preamp Clip 0 pdl {allp[ci]:.1f} dB; R under {1 - wq[ci] * (1 - aud):.4f}, a descriptor past {wq[ci]:.2f} of its JND), by {'half (audibility_steps 2)' if nseg == 2 else 'quarter'}: " + "; ".join(desc))
                 continue
-            r = [res[(ci, k, v)] for v in st]; bad = []; other = []; desc = []; floored = []; kcl = knob_class(amp, k); lvk = kcl == "level"
+            r = [res[(ci, k, v)] for v in st]; bad = []; other = []; desc = []; floored = []; kcl = knob_class(amp, k); lvk = kcl in ("level", "volume")
             # (2026-12-01, ruled) the knob's band in this context: the third octaves where its 0 -> 10 level-matched difference is
             # within 6 dB of its peak (and at least half the peak, so a peak under 12 dB does not take in every band: a 4 dB shelf
             # would otherwise be measured over the whole spectrum); a quarter's shape is the largest level-matched band change within
@@ -2689,7 +2713,7 @@ def t_quarters(amp, R, pool, quick, di):
             def inband(a_, b_): return float(np.max(np.abs(b_[0][bandm] - a_[0][bandm])))   # the largest level-matched band change within it
             def thd_d(a_, b_, ix):   # (2026-11-29, ruled) THD counts only where the larger end is at least quarter_thd_floor_db (-60 dB)
                 return abs(b_[ix] - a_[ix]) if max(b_[ix], a_[ix]) >= LIMITS["quarter_thd_floor_db"] else 0.0
-            mainq = []
+            mainq = []; gainq = []
             for i in range(4):
                 s = inband(r[i], r[i + 1]); t = max(thd_d(r[i], r[i + 1], 1), thd_d(r[i], r[i + 1], 4), thd_d(r[i], r[i + 1], 5))
                 at = max(abs(r[i + 1][2][0] - r[i][2][0]), abs(r[i + 1][2][1] - r[i][2][1]))
@@ -2699,10 +2723,16 @@ def t_quarters(amp, R, pool, quick, di):
                 pd = np.nanmax([abs(r[i + 1][x_] - r[i][x_]) if max(r[i + 1][x_], r[i][x_]) >= LIMITS["quarter_pdl_floor_db"] else 0.0 for x_ in (6, 7)])
                 traw = max(abs(r[i + 1][x] - r[i][x]) for x in (1, 4, 5))
                 lu = abs(r[i + 1][3] - r[i][3]) if lvk else 0.0   # a pure level knob's own job is loudness: a level change counts
-                onq = abs(r[i + 1][9] - r[i][9]) if kcl == "gain" else 0.0   # (2026-12-01, ruled) the breakup onset's move, dB
+                onq = abs(r[i + 1][9] - r[i][9]) if kcl in ("gain", "volume") else 0.0   # (2026-12-01, ruled) the breakup onset's move, dB
+                # (2026-12-02, ruled) the gain class's main measure: PDL + onset, the per-quarter |change| of each summed (PDL on the real
+                # DI, floored as above; the synthetic DI's where there is none): more gain is heard as dirtier at a given pick (PDL,
+                # which saturates in high-gain amps) and as breaking up at a softer pick (onset, which barely moves in a blend drive)
+                pq = (abs(r[i + 1][6] - r[i][6]) if max(r[i + 1][6], r[i][6]) >= LIMITS["quarter_pdl_floor_db"] else 0.0) if np.isfinite(r[i][6]) and np.isfinite(r[i + 1][6]) else \
+                     (abs(r[i + 1][7] - r[i][7]) if max(r[i + 1][7], r[i][7]) >= LIMITS["quarter_pdl_floor_db"] else 0.0)
+                gainq.append(max(onq, pq))
                 sgc = sag_components(r, xres, (ci, k), st, i) if kcl == "sag" else None
-                mainq.append({"gain": onq, "tone": s, "sag": sum(sgc.values()) if sgc else np.nan}.get(kcl, np.nan))
-                desc.append(f"{s:.1f}/{t:.1f}/{at:.1f}/PDL {pd:.1f}" + (f"/onset {onq:.1f}" if kcl == "gain" else "") + (f"/{lu:.1f} LU" if lvk else "")
+                mainq.append({"gain": onq + pq, "tone": s, "sag": sum(sgc.values()) if sgc else np.nan}.get(kcl, np.nan))
+                desc.append(f"{s:.1f}/{t:.1f}/{at:.1f}/PDL {pd:.1f}" + (f"/onset {onq:.1f}" if kcl in ("gain", "volume") else "") + (f"/{lu:.1f} LU" if lvk else "")
                             + (" {" + ", ".join(f"{n_} {v_:.1f}" for n_, v_ in sgc.items()) + "}" if sgc else ""))
                 # (2026-11-28, UH-20) per-amp floors from the amp's own reference circuit (spec quarter_floors): see quarter_floor
                 fs_, ft_, fa_ = quarter_floor(amp, k, cn)
@@ -2725,7 +2755,7 @@ def t_quarters(amp, R, pool, quick, di):
             # knobs and Clip are exempt
             hal = ""
             if kcl in ("gain", "tone", "sag"):
-                sets_ = [("breakup onset" if kcl == "gain" else "in-band shape" if kcl == "tone" else "supply composite (soft THD + comp6 + squash + sustain)", mainq)]
+                sets_ = [("gain composite (PDL + onset)" if kcl == "gain" else "in-band shape" if kcl == "tone" else "supply composite (soft THD + comp6 + squash + sustain)", mainq)]
                 for nm_, q_ in sets_:
                     q_ = [float(x) for x in q_]; tot = float(np.nansum(q_))
                     if not np.all(np.isfinite(q_)): other.append(f"{nm_}: NaN in a quarter"); continue
@@ -2733,6 +2763,13 @@ def t_quarters(amp, R, pool, quick, di):
                         h1, h2 = (q_[0] + q_[1]) / tot, (q_[2] + q_[3]) / tot; hal += f"; {nm_} by half {h1:.0%}/{h2:.0%} of {tot:.1f}"
                         if max(h1, h2) > LIMITS["quarter_half_max"] + 1e-9: other.append(f"bunched: {'0-5' if h1 > h2 else '5-10'} carries {max(h1, h2):.0%} of the {nm_} move ({tot:.1f}; max {LIMITS['quarter_half_max']:.0%})")
                     else: hal += f"; {nm_} moves {tot:.1f} in all (under {LIMITS['quarter_half_min_db']:g}: the quarter floor governs)"
+            if kcl == "volume":   # (2026-12-02, ruled) a post-stage preamp volume: no half rule; its onset monotone; its top half must be gain
+                ons = [x[9] for x in r]; sg = np.sign(ons[4] - ons[0])
+                rev = [(i, ons[i + 1] - ons[i]) for i in range(4) if sg != 0 and (ons[i + 1] - ons[i]) * sg < -LIMITS["tone_reverse_db"]]
+                if rev: other.append("onset not monotone: " + "; ".join(f"{d_:+.1f} dB in {st[i_]:g}-{st[i_ + 1]:g} against its 0-10 move" for i_, d_ in rev))
+                if not any(gainq[i] >= LIMITS["quarter_onset_db"] for i in (2, 3)):
+                    other.append(f"a volume knob whose 5-10 half moves no gain measure 1 dB (onset / PDL by quarter {', '.join(f'{v:.1f}' for v in gainq)}): a level control, class it level")
+                hal += "; volume class: no half rule (loudness from silence, then breakup); onset " + "/".join(f"{x:.1f}" for x in ons) + " dBFS"
             if kcl == "tone":   # (2026-12-02, the lead via the UH-20 builder) a tone knob moves its band one way across the travel
                 corem = d010 >= d010.max() - 3.0   # (2026-12-02, ruled) the knob's core: within 3 dB of its peak (a level-matched tilt moves every band)
                 mono = tone_reversals(r, corem)
@@ -2741,7 +2778,7 @@ def t_quarters(amp, R, pool, quick, di):
             R.check("quarters", f"{k} ({cn})", not bad and not other, ("dead: " + ", ".join(bad) + "; " if bad else "") + "".join(o_ + "; " for o_ in other)
                     + (f"[dead only by the THD floor ({LIMITS['quarter_thd_floor_db']:g} dB): {', '.join(floored)}] " if floored else "") + f"shape in band ({int(bandm.sum())} third octaves)/THD soft-medium-hard/attack-or-decay by quarter (dB): " + ", ".join(desc)
                     + hal + "; att to 0.5 dB of max (ms): " + "/".join(f"{x[8]:.0f}" for x in r)
-                    + ("; breakup onset -30 / -20 dB THD (dBFS in): " + ", ".join(f"{x[9]:.1f}/{x[10]:.1f}" for x in r) if kcl == "gain" else "")
+                    + ("; breakup onset -30 / -20 dB THD (dBFS in): " + ", ".join(f"{x[9]:.1f}/{x[10]:.1f}" for x in r) if kcl in ("gain", "volume") else "")
                     + (f" (extra measures [{', '.join(xm[k])}]: sustain moves {QUARTER_SUSTAIN_DBS:g} dB/s, comp6 {QUARTER_COMP6_DB:g} dB)" if k in xm else ""))
 
 def ss_response(amp, kn, cab):

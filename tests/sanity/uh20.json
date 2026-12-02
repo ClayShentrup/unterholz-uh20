@@ -1086,5 +1086,8 @@
  },
  "_roles_note": "2026-12-02 (the lead's quarters rule): knob_class for every quarter knob; contexts[].role anchored to the brief: CRUNCH Volume 7 / Master 7.5, LEAD the circuit's Drive 8 (knob 9.219), HOT the circuit's Drive 9 (knob 9.638) / Master 9.5",
  "_pump_grid_note": "2026-12-02 (coordinator): the pluck's late rise is gated in pump; the grid covers the hot corner with Bass 7.5 and 10 (where the post-gain bass shelf feeds the power section) and keeps a clean point (Drive 0, Master 3) and Sag 5: 108 cases",
- "_knob_class_note": "2026-12-02 (coordinator's ruling): LAUT is knob_class volume. Below circuit Volume 4 the stage ahead of LAUT sets the breakup, so LAUT is a level control there and a gain control above it: its onset sits still in 0-5 (63-76% of the onset move in 5-10 at the pinned reference Volume 5, by circuit, for any pot law), while loudness and then PDL/shape move every quarter"
+ "_knob_class_note": "2026-12-02 (coordinator's ruling): LAUT is knob_class volume. Below circuit Volume 4 the stage ahead of LAUT sets the breakup, so LAUT is a level control there and a gain control above it: its onset sits still in 0-5 (63-76% of the onset move in 5-10 at the pinned reference Volume 5, by circuit, for any pot law), while loudness and then PDL/shape move every quarter",
+ "knob_class_reason": {
+  "volume": "LAUT sets the level from the first JFET stage into the later stages; below circuit Volume 4 that first stage sets the breakup, so the bottom range is a level control and the top range is gain"
+ }
 }
