@@ -123,8 +123,14 @@ jobs:
           # relocatable by default, and the installer then "upgrades" a bundle with that identifier found elsewhere on the disk
           # (a build tree, the app, another format) instead of installing the AU in Components (found on Hanwell, 7a27775)
           pkgbuild --analyze --root "$R" comp.plist
-          n=$(/usr/libexec/PlistBuddy -c "Print" comp.plist | grep -c RootRelativeBundlePath)
-          for i in $(seq 0 $((n - 1))); do /usr/libexec/PlistBuddy -c "Set :$i:BundleIsRelocatable false" comp.plist; done
+          # (the analysis does not always write the key, so it is added, not set; every top-level entry is one bundle)
+          i=0
+          while /usr/libexec/PlistBuddy -c "Print :$i" comp.plist >/dev/null 2>&1; do
+            /usr/libexec/PlistBuddy -c "Delete :$i:BundleIsRelocatable" comp.plist >/dev/null 2>&1 || true
+            /usr/libexec/PlistBuddy -c "Add :$i:BundleIsRelocatable bool false" comp.plist; i=$((i + 1))
+          done
+          test "$i" -eq 4 || { echo "FAIL expected 4 bundles in comp.plist, found $i"; exit 1; }
+          /usr/libexec/PlistBuddy -c "Print" comp.plist
           pkgbuild --root "$R" --component-plist comp.plist --install-location / --identifier com.unterholz.uh20.pkg --version "$V" dist/Unterholz-UH-20.pkg
       - name: Install check (macOS) - the pkg payload, installed for real, auval on the AU, pluginval on the installed VST3
         if: runner.os == 'macOS'
