@@ -92,7 +92,7 @@ under 0.985 and a texture descriptor past its JND, at every distorted context; t
   - **Convergence against the 32x at 44.1 kHz** (-0.52 dB at 20.16 kHz at Clip 10; limit 0.5). The LEDs' first-order ADAA averaged
     the linear part over two samples too (-0.14 dB at 20 kHz). Only the nonlinear part is anti-aliased now:
     ADAA(h) + (u - u1) / 2 = u + ADAA(h - u). The residual runs half an inner sample behind the linear part (about 1.3 µs at 8x),
-    which is negligible.
+    which is negligible. (Superseded below, "The Clip LEDs solved exactly": it was not negligible.)
 - **Netlist.** rhythm.py has the DAC, the level shifter (10k / 10k, + input at 1.024 V) and both references. compare.py at
   Volume 8 / Master 3 / Clip 10 (VB -1.11 V): the speaker within -51.6 dB of ngspice, the first stage -73.7 dB.
 
@@ -963,6 +963,51 @@ Every J201 is the vendor SPICE model, solved each sample with its source network
   inside its rails.
 - **REC.** The speaker voltage through a 1/20 divider into the active cab simulator (Sallen-Key high-pass, two MFB band-passes, two
   Sallen-Key low-passes), refitted through this circuit to the measured studio clean tone: 1.39 dB rms, 60 Hz - 12.5 kHz.
+
+### The Clip LEDs solved exactly (v0.5 final)
+
+reference_check's tone rule (each third octave within 0.5 dB of the 32x build) failed twice on the synthetic guitar: 0.52 dB in the
+20 kHz band at Volume 8 / Clip 10 (since 46ef041), and 0.52 dB at 79 Hz at Volume 10 / Master 10 / Clip 10 / Presence 10 (the coverage
+row ruling A's alias corner added). The cause is the LEDs' first-order ADAA. Run on the nonlinear residual only, the residual is half an
+inner sample behind the undelayed linear part. At high drive the two nearly cancel, so their sum leaks about 0.5 (u[n] - u[n-1])
+through the clipper, and the stages after it turn that into level changes down to the low E.
+
+The converters are not involved. Rootstock's standard cascade at 48 kHz is flat to 22 kHz (round trip 0.0000 dB, 12-22 kHz). The
+8x-vs-32x baseline at the clean is a smooth linear droop from the inner networks' discretisation at 384 kHz: -0.11 dB at 12.7 kHz,
+-0.18 at 16k and -0.29 at 20k.
+
+Worst band against the 32x build, synthetic guitar:
+
+| build | Volume 8, Clip 10 | V10 / M10 / Clip 10 / Presence 10 |
+|---|---|---|
+| 8x, ADAA (0.5.0 candidate) | 0.516 dB at 20.2 kHz (lows 0.198) | 0.518 dB at 79 Hz |
+| 8x, exact solve (shipped) | 0.296 at 20.2 kHz (lows 0.001) | 0.292 at 20.2 kHz (lows 0.005) |
+| 16x, ADAA | 0.166 | 0.251 at 62 Hz |
+| 32x, ADAA | 0.050 | 0.111 at 62 Hz |
+| 8x, ADAA, POWER_OS 2 | 0.501 | 0.521 at 79 Hz |
+
+Every build now solves the diode string exactly per sample, as the 32x truth always did (UH20_LED_EXACT=1; =0 keeps the ADAA for
+comparison). The ADAA was adopted in 6bac2b7 for alias_music, but on today's engine the exact solve is better on real playing too.
+Music NMR on reference_check's DIs (worst of four, limit 0 dB):
+
+| setting | ADAA | exact | ADAA with the linear part delayed too |
+|---|---|---|---|
+| V10 / M10 / Clip 10 / Presence 10 | -5.7 | -28.6 | -25.7 |
+| V10 / M10 / Clip 10 | -11.8 | -38.2 | -34.7 |
+| V10 / M10 / Clip 10 / Presence 0 | -15.6 | -43.6 | -39.3 |
+| all gain 10 | -14.4 | -38.1 | -38.3 |
+
+On the exact build:
+- alias_music (tier full): passes at all 18 hot corners, worst -21.7 dB, and at 24 random settings.
+- Convergence (tier full): 0 of 48 failed, worst -0.40 dB at 20.16 kHz (small signal, 44.1 kHz; limit 0.5).
+- clip_character and touch (quick): 0 of 39 failed; the Clip calibration holds unchanged.
+
+**CPU:** +15-30% (uh20_bench, 20 s of the puzzle DI, best of 5, Apple Silicon):
+- the defaults: 24.9-26.7% of one core to 28.8-30.0%;
+- Clip 10: 24.2% to 30.4-32.8%;
+- Clip 10 / Volume 10 / Master 10: 29.0-29.8% to 35.6%.
+
+Latency is unchanged.
 
 ### Every potentiometer is 100k or less
 

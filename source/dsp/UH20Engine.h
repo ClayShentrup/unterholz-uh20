@@ -296,9 +296,13 @@ public:
 #endif
     // the oversampling factor: UH20_OS (8) at 44.1/48 kHz; at higher host rates the same internal rate (about 384 kHz), which is
     // what the solvers and the aliasing budget were set at: 4x at 88.2/96 kHz, 2x at 176.4/192 kHz (the reference: 8x at any rate)
-    // the Clip LEDs: ADAA over the exact table at 8x (and in the 8x reference build); the exact per-sample solve in the 32x ground truth
+    // the Clip LEDs: the exact per-sample diode-string solve in every build (v0.5 final). The first-order ADAA (UH20_LED_EXACT=0, kept
+    // for comparison) ran on the nonlinear residual only, half a sample late against the undelayed linear part; at high drive their sum
+    // leaked about 0.5 (u[n] - u[n-1]) through the clipper: 8x against 32x, 0.52 dB in the 20 kHz band at Volume 8 / Clip 10 and 0.52 dB
+    // at 79 Hz at Volume 10 / Master 10 / Clip 10 / Presence 10 (reference_check's 0.5 dB tone rule); the music NMR there -5.7 dB against
+    // -28.6 with the exact solve, which also leaves only the 0.29 dB discretisation baseline at 20 kHz. Cost: +15-30% CPU
 #ifndef UH20_LED_EXACT
-#define UH20_LED_EXACT (UH20_OS >= 32)
+#define UH20_LED_EXACT 1
 #endif
     static constexpr bool kLedExact = UH20_LED_EXACT;
     static int osFor(double sr) { return kRef || sr < 80000 ? UH20_OS : std::max(1, sr < 160000 ? UH20_OS / 2 : UH20_OS / 4); }
@@ -886,9 +890,10 @@ public:
             // of the drive u), so they run with first-order antiderivative anti-aliasing over an exact table of that function and its
             // integral (ledTable: the diode string solved exactly): at Clip 10 and high gain the drive G is large and the LEDs' knee,
             // sampled at the inner rate, aliased into the band below 200 Hz (8x against 32x: -72 dBFS where the riff leaves it empty)
-            // (v0.5, CI 46393772771) the 8x reference build (UH20_REFERENCE: the general solvers, test-only) runs the same ADAA: it is a
-            // discretisation, not a solver, and that build must render the goldens exactly (its per-sample solve left every Clip golden
-            // 31.5 dB off). The 32x ground truth (UH20_OS=32: the suite's cli_32x, the reference set) keeps the exact diode solve.
+            // (v0.5 final: superseded. On today's engine the exact solve is the better of the two on real playing: alias_music passes at
+            // every hot corner, worst -21.7 dB, and the music NMR at Volume 10 / Master 10 / Clip 10 is -38.2 dB against ADAA's -11.8)
+            // (v0.5, CI 46393772771) the 8x reference build (UH20_REFERENCE: the general solvers, test-only) runs the same LED solve as the
+            // engine, so it renders the goldens exactly. (v0.5 final) every build now solves the string exactly (see UH20_LED_EXACT)
             if constexpr (kLedExact) {
                 const double il = jk::diodeString(v, cp.Rs, ISLED2, NVT2, ISLED, NVT1);
                 b1 = q1.vd0 + refOut + gMk * (v - il * cp.Rs - cbiasH);

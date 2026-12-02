@@ -582,7 +582,11 @@
    }
   ],
   "max_band_db": -24.5,
-  "_max_band_db_note": "2026-11-29: -24.5 from the UH-20 repo's spec (its deep run on c34f655: -27.7 worst, with the junction caps, the LM3886 macro and the closed-loop subsonic), confirmed by the QA owner on b440181: 7/7 pass, worst judged band -27.7 dB (Drive 5, multitone, 16 kHz; the DI phrase -52.7 to -53.0). The tighter of the repo's and the master's. Re-derive when the netlist or the engine's circuit changes; never loosen to pass."
+  "_max_band_db_note": "2026-11-29: -24.5 from the UH-20 repo's spec (its deep run on c34f655: -27.7 worst, with the junction caps, the LM3886 macro and the closed-loop subsonic), confirmed by the QA owner on b440181: 7/7 pass, worst judged band -27.7 dB (Drive 5, multitone, 16 kHz; the DI phrase -52.7 to -53.0). The tighter of the repo's and the master's. Re-derive when the netlist or the engine's circuit changes; never loosen to pass.",
+  "engine": {
+   "cli": "build/uh20_cli_os1"
+  },
+  "_engine_note": "2026-12-01 (suite owner, coordinator): spice_null compares circuit to circuit at 384 kHz with no converters; the UH-20's osFor() keeps 2x there, so this build fixes the factor at 1 (CMake target uh20_cli_os1, -DUH20_OS=1)"
  },
  "_alias_level_note": "alias_masked gates at 96 dB SPL for a full-scale sine (Clay's decision 2026-11-28: the design playback level, the audio-coding convention); each row reports the level up to which it would be inaudible as a diagnostic",
  "loop_knobs": [

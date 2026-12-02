@@ -62,6 +62,9 @@ target_compile_definitions(uh20_bench_ref PRIVATE UH20_REFERENCE=1)
 # the convergence build (amp-sanity's cli_32x): the shipping engine at 32x
 add_executable(uh20_cli_ref32 tools/uh20_cli.cpp)
 target_compile_definitions(uh20_cli_ref32 PRIVATE UH20_OS=32)
+# the engine with its oversampling fixed at 1, for amp-sanity's spice_null (circuit against circuit at 384 kHz, no converters)
+add_executable(uh20_cli_os1 tools/uh20_cli.cpp)
+target_compile_definitions(uh20_cli_os1 PRIVATE UH20_OS=1)
 add_executable(uh20_prof tools/uh20_prof.cpp)
 target_compile_definitions(uh20_prof PRIVATE UH20_PROFILE=1)
 

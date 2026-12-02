@@ -3,6 +3,6 @@
   "emscripten": "7.0.1",
   "flags": "-std=c++20 -O3 -Iextern/rootstock/include -fno-exceptions -fno-rtti --no-entry -sSTANDALONE_WASM -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=33554432 -sSTACK_SIZE=1048576",
   "sources": "source/dsp/UH20Engine.h source/dsp/JfetKit.h source/dsp/UH20Onset.inc web/uh20_web.cpp tools/build_web.sh extern/rootstock/include/rootstock/dsp.h extern/rootstock/include/rootstock/dsp/adaa.h extern/rootstock/include/rootstock/dsp/guards.h extern/rootstock/include/rootstock/dsp/halfband_designs.h extern/rootstock/include/rootstock/dsp/jfet.h extern/rootstock/include/rootstock/dsp/junction.h extern/rootstock/include/rootstock/dsp/knobs.h extern/rootstock/include/rootstock/dsp/oversampling.h extern/rootstock/include/rootstock/dsp/polyblamp.h extern/rootstock/include/rootstock/dsp/zdf.h",
-  "sources_sha256": "b80c4dbe2396e391b8dd689b1f2a37290c69a21b777c2ec201c0a098ec545e50",
-  "wasm_sha256": "cbbfd0444a30d64cca07de010b03571ff369e9457ccbcb445c016ee333b7fbc0"
+  "sources_sha256": "de2c6c249364b9836f01bba8a7392a56b3e22f32af589e0d2417393e07a5db8a",
+  "wasm_sha256": "df512296bd1f38a919be8b0ff9133f312fdbf6152d1c13ab35c97161b7f7ea4f"
 }
