@@ -181,7 +181,7 @@ public:
 #if UH20_POWER_OS > 1
         prUp.reset(); prDn.reset();
 #endif
-        for (auto* b : {&chp, &cp1, &cp2, &clp1, &clp2, &cdrv, &cmk, &ccin, &cref, &psh, &rsh}) b->reset();
+        for (auto* b : {&chp, &cp1, &cp2, &clp1, &clp2, &cdrv, &cmk, &ccin, &cref, &psh, &rsh, &bsh}) b->reset();
         ledU1 = 0; ledH1 = ledTable().Hv(0); ledFresh = true; biasFresh = true;
         // DC operating point of every stage, then each network charged to it
         q1.settle(); qd.settle(); q2.settle(); q3.settle(); ltp.settle(); limReset();
@@ -192,7 +192,26 @@ public:
     // A new setting glides there (v0.5): the continuous knobs move toward it with a 10 ms time constant, the circuit rebuilt every
     // 8 samples, as a turned pot moves through its travel rather than jumping (an instant jump of Master or Clip clicked); the
     // switches (Bright, Shift, Output) change at once. Before prepare(), and for a setting that does not change, nothing glides.
-    void setParams(const Params& np) {
+    // (v0.5 final, knobs clearly audible) ANTRIEB's pot law: the knob's rotation x (0..10) sets the circuit's position d = driveTaper(x).
+    // Over d 0..5 the digital pot blends the Drive stage in and the sound changes steadily; past 5 the stage and the ones after it are
+    // already saturated and the limiter holds the stage's input, so d 5..10 adds little (PDL +1.1 dB, against 5.3 over 0..5). The law
+    // spreads d 0..4.5 over the first three quarters (about 0.6 x) and puts d 4.5..10 in the last, so every quarter moves PDL >= 1 dB in every
+    // context and neither half carries more than 60%. Smooth: 0.55 x + B (e^x - 1), B set so that x = 10 is d = 10. The lead that
+    // was Drive 8 (d 8) is now about 9.5
+#if UH20_TUNE
+    static inline const double DT_A = std::getenv("DTA") ? std::atof(std::getenv("DTA")) : 0.55, DT_C = std::getenv("DTC") ? std::atof(std::getenv("DTC")) : 1.0;
+#else
+    static constexpr double DT_A = 0.55, DT_C = 1.0;
+#endif
+    static double driveTaper(double x) {
+        x = clampd(x, 0, 10); if (DT_A >= 1) return x;
+        const double B = (10 - 10 * DT_A) / std::expm1(10 * DT_C); return DT_A * x + B * std::expm1(DT_C * x);
+    }
+    static double driveKnobFor(double d) {   // the inverse: the knob position for the circuit's position d (monotonic: bisection)
+        double lo = 0, hi = 10; for (int it = 0; it < 60; ++it) { const double m = 0.5 * (lo + hi); if (driveTaper(m) < d) lo = m; else hi = m; } return 0.5 * (lo + hi);
+    }
+    void setParams(const Params& in) {
+        Params np = in; np.drive = driveTaper(in.drive);
         if (np == tgt) return;
         tgt = np;
         if (!built) { brightPos = np.bright ? 1.0 : 0.0; shiftPos = np.shift ? 1.0 : 0.0; update(np, false); return; }
@@ -347,6 +366,38 @@ public:
 #else
     static constexpr bool BT_DBFADE = true, BT_SS = false; static constexpr double BT_FREF = 100.0, BT_D1 = 8.5, BT_Q = 1.0, DW_K = 2.5;
 #endif   // the crunch's bass trim (see rN1)
+    // (v0.5 final, knobs clearly audible) the BASS SHELF: an op-amp half with a dual 100k digital pot ganged to TIEFEN, a non-inverting
+    // stage of gain G0 = 1 + Rf / Rg (then 1 / G0 again) whose feedback legs each have a pot element bypassed by a capacitor: the boost pot
+    // (Rb, with Cb) in series with Rf, the cut pot (Rc, with Cc) in series with Rg. At the reference Bass both are 0 and the stage is flat;
+    // above it Rb lifts the lows (up to (Rg + Rf + Rb) / (Rg + Rf)), below it Rc lowers them (down to about Rg / (Rg + Rf)). BS_POS: where
+    // it sits, 1 = (a) the Volume wiper's follower (ahead of Q2), 2 = (c) after Q3's follower (ahead of Master), 0 = none
+#if UH20_TUNE
+#define UH20_ENVB(n, d) (std::getenv(n) ? std::atof(std::getenv(n)) : (d))
+    static inline const int BS_POS = (int)UH20_ENVB("BSPOS", 2);
+    static inline const double BS_RF = UH20_ENVB("BSRF", 15e3), BS_RG = UH20_ENVB("BSRG", 10e3), BS_CB = UH20_ENVB("BSCB", 33e-9), BS_CC = UH20_ENVB("BSCC", 47e-9),
+        BS_BMAX = UH20_ENVB("BSBMAX", 30e3), BS_CMAX = UH20_ENVB("BSCMAX", 100e3), BS_BP = UH20_ENVB("BSBP", 1.0), BS_CP = UH20_ENVB("BSCP", 2.0), BS_REF = UH20_ENVB("BSREF", 5.1239);
+#undef UH20_ENVB
+#else
+    static constexpr int BS_POS = 2;   // (coordinator's ruling: both placements measured; (c) chosen, see DESIGN "Bass")
+    static constexpr double BS_RF = 15e3, BS_RG = 10e3, BS_CB = 33e-9, BS_CC = 47e-9, BS_BMAX = 30e3, BS_CMAX = 100e3, BS_BP = 1.0, BS_CP = 2.0, BS_REF = 5.1239;
+#endif
+    void bassShelfSet(Biquad& f, double bass, double K) const {   // the shelf's H = G / G0 for this Bass (one pot element is 0)
+        const double Rs = BS_RG + BS_RF;
+        if (bass >= BS_REF) {
+            const double u = clampd((bass - BS_REF) / (10 - BS_REF), 0, 1), Rb = BS_BMAX * std::pow(u, BS_BP), tb = Rb * BS_CB;
+            f.firstOrder(Rs + Rb, Rs * tb, Rs, Rs * tb, K);
+        } else {
+            const double v = clampd((BS_REF - bass) / BS_REF, 0, 1), Rc = BS_CMAX * std::pow(v, BS_CP), tc = Rc * BS_CC;
+            f.firstOrder(BS_RG * (Rs + Rc), BS_RG * Rs * tc, Rs * (BS_RG + Rc), Rs * BS_RG * tc, K);
+        }
+    }
+    // (a) the op-amp works at G0 and a divider after it returns 1 / G0 (its input is the Volume wiper: no divider may load it); (c) a
+    // 1 / G0 divider ahead of its input (Rf over Rg, from the follower through 10 uF), so the op-amp's output is the shelved signal itself.
+    // An OPA2134 half on +/-15 V: within its rails (saturating smoothly)
+    inline double bassShelf(double v) {
+        const double g0 = (BS_RG + BS_RF) / BS_RG;
+        return BS_POS == 1 ? softRail(g0 * bsh.process(v), -13.5, 13.5, 0.5) / g0 : softRail(bsh.process(v), -13.5, 13.5, 0.5);
+    }
     static double bassTrimR(double volume, double drive) {   // cubic over Volume 5..8: the shelf (set mostly by 3k-300k) grows evenly;
         // (round 9c) and it fades out as ANTRIEB comes in (0..4: the lead has its own trims ahead of the Drive stage), so Volume at the lead does not step its tone
         const double t = clampd((volume - 5) / 3, 0, 1), d = clampd(drive / (BT_DBFADE ? BT_D1 : 4.0), 0, 1), rv = BT_RMIN + BT_RMAX * t * t * t;
@@ -676,7 +727,7 @@ public:
     double pr[10] = {};   // probe: Q2 drain, G3, Q3 gate in, Q3 drain, pair gate, pair out, speaker, first-stage out, Drive stage out, limiter out
 #endif
     double ledV = 0;   // the drive stage's output, the LEDs' open-circuit drive (tests read its peaks)
-    Biquad cdrv, cmk, ccin, cref, psh, rsh; bool pshelf = false;   // cref: (round 9) the return's reference, complementary to ccin
+    Biquad cdrv, cmk, ccin, cref, psh, rsh, bsh; bool pshelf = false;   // cref: (round 9) the return's reference, complementary to ccin
     // LEDs: a red LED one way, two in series the other (1.8 V at 10 mA each)
     static constexpr double NVT2 = 4.0 * jk::VT;
 #if UH20_TUNE
@@ -940,7 +991,8 @@ public:
         // sits about 1 V low at Volume 10 / Master 10). Before, Q2's, Q3's and the pair's clamps held the gate without the current
         // reaching the capacitors. Q2's drain load sees Q3's gate current from the sample before (it reaches Q2's drain only through 22 nF)
         // (v0.5 final) the Volume wiper's follower isolates the stack: Q2's gate current goes back into the scaled trim only
-        const double v7 = rN1.process(b1), w = rN1b.injV(v7), r2 = rN1b.Zi;
+        double v7 = rN1.process(b1); if (BS_POS == 1) v7 = bassShelf(v7);
+        const double w = rN1b.injV(v7), r2 = rN1b.Zi;
         UH20_LAP(5);
         const double d2 = q2.tickCap(w, r2, rN2.portG(), rN2.portJi(-ig3), gc2);
         rN1b.process(v7, -q2.igate);
@@ -958,6 +1010,7 @@ public:
         pr[2] = g3; pr[3] = q3.vd;
 #endif
         UH20_LAP(7);
+        if (BS_POS == 2) b3 = q3.vd0 + bassShelf(b3 - q3.vd0);
         if (pshelf) b3 = q3.vd0 + softRail(psh.process(b3 - q3.vd0), -13.5, 13.5, 0.5);   // Presence gang B (flat at 5: bypassed), within its rails (saturating smoothly)
         const double g1raw = rN3.injV(b3), g1rout = rN3.Zi;
         igL = 0;
@@ -1061,6 +1114,7 @@ public:
             // the shelf's middle at PRES_FC
             const double db = PRES_DB * (clampd(p.presence, 0, 10) - 5) / 5, A = std::pow(10.0, std::abs(db) / 20), t = 1 / (2 * kPi * PRES_FC * std::sqrt(A)), K = 2 * fs;
             pshelf = db != 0; if (db > 0) psh.firstOrder(1, t * A, 1, t, K); else psh.firstOrder(1, t, 1, t * A, K);
+            bassShelfSet(bsh, p.bass, K);
             const double dr = PRES_REC_DB * (clampd(p.presence, 0, 10) - 5) / 5, Ar = std::pow(10.0, std::abs(dr) / 20), tr = 1 / (2 * kPi * PRES_REC_FC * std::sqrt(Ar));
             // (round 4) as a tilt about its corner, level-neutral in the middle: the boost side lifts the highs and dips the lows by
             // half the shelf each, so Presence 10 does not lift the line out's peaks past full scale (+0.9 dBFS at the hottest settings)
@@ -1074,7 +1128,7 @@ public:
         // and a digital pot blends it in over the first half of the travel (DBLEND). The stopper limits the gate current when the gate conducts and
         // the small coupling capacitor lets the bias recover in milliseconds, so a hard pick cannot block the stage; the partial bypass
         // trims the lows ahead of the clipping and the 1 nF the fizz (and the hiss at the top of the knob) after it.
-        const bool donNew = p.drive >= 0.05;
+        const bool donNew = p.drive >= driveTaper(0.05);   // the switch at the knob's 0.05
         // the blend gang (linear pot, a pan); switched out, it keeps its last setting while the stage fades away
         if (donNew || first) { const double u = clampd(p.drive / 10 / DBLEND, 0, 1); dw = DW_K > 1 ? (std::pow(DW_K, u) - 1) / (DW_K - 1) : u; }
         if (donNew || first) {

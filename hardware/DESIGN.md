@@ -18,6 +18,107 @@ The deliverable is a schematic of ordinary parts. The plugin (`source/dsp/UH20En
 - First results: cold clipper 0.3%, gain stage 0.7%, input stage 1.0% of swing.
 - Interstage dividers are the tube divider × the next stage's input scale × the previous stage's output scale.
 
+## v0.5 final: knobs clearly audible (Drive's pot law, the Bass shelf) (2026-12-01)
+
+The per-knob table (every knob, every quarter, in CLEAN, CRUNCH (Volume 7, Master 7.5), LEAD and HOT (the lead at Master 9.5)) found
+two knobs that broke Clay's rule (every quarter at least 1 dB on some perceptual measure; no half carrying more than about 60%).
+
+### ANTRIEB: the pot's law
+
+On a fine grid of the circuit's own position d:
+- The sound changes almost linearly over d 0..5, where the digital pot blends the Drive stage in (clean PDL -4.9 to +0.4).
+- Over d 5..10 it changes only +1.1 dB PDL, +2.5 THD soft and +2.2 THD hard. The stage, Q2, Q3 and the pair already read about
+  -10 dB THD at -6 dBFS, and the limiter holds the stage's input.
+- Removing the threshold's tracking altogether (the third gang) changed 5 -> 7.5 by under 0.1 dB.
+- The quarter 5 -> 7.5 moved PDL 0.3-0.4 dB in every context, and 0 -> 5 carried 83% of clean PDL.
+
+So the knob gets a pot law: d = 0.55 x + B (e^x - 1), B set so that x = 10 is d = 10 (smooth, no kink). Knob 2.5 / 5 / 7.5 is d
+1.38 / 2.78 / 4.49.
+- The engine applies it in setParams, so every internal law (the blend, the limiter's gangs, DOP, the trims, the Clip calibration,
+  the ONSET table) stays in d and keeps its calibration.
+- rhythm.py applies it in netlist(). uh20_onset builds the table on the d grid (driveKnobFor), and the tests name d.
+- The switch stays at the knob's 0.05.
+
+Renumbering, the same circuit and so the same sound: the old Drive 2 / 3 / 5 / 6 / 8 / 9 / 10 is knob 3.62 / 5.38 / 7.99 / 8.69 /
+9.51 / 9.78 / 10. The spec's contexts were renumbered to keep testing the same sounds.
+
+Quarters, PDL / level-matched shape max:
+
+| context | 0-2.5 | 2.5-5 | 5-7.5 | 7.5-10 | first half's share of PDL |
+|---|---|---|---|---|---|
+| CLEAN | +1.9 / 4.7 | +1.5 / 2.7 | +1.5 / 4.3 | +1.5 / 1.2 (THD soft +3.4) | 53% |
+| CRUNCH | +1.3 / 2.6 | +1.2 / 2.4 | +1.2 / 2.5 | +1.3 / 1.6 (THD soft +5.7) | 51% |
+| HOT | +1.8 / 3.5 | +1.6 / 3.4 | +1.6 / 3.3 | +1.3 / 1.0 (THD soft +3.6) | 55% |
+
+### SAG: judged on its own measures
+
+The table's static measures (shape, PDL, THD, decay) barely see Sag; its quarters are judged on sustain, comp6, attack squash and
+soft THD (round11/sagq.py). Every quarter moves one of them by at least 1 dB in every context:
+- CLEAN: comp6 1.30 / 1.18 / 1.33 / 1.56;
+- CRUNCH: comp6 1.42 / 1.26 / 1.38 / 1.57, attack 1.15 / 1.02 / 1.08 / 1.13;
+- LEAD: sustain 1.53 / 1.46 / 1.65 / 1.80 dB over 2 s, attack 1.18 / 1.05 / 1.14 / 1.23;
+- HOT: attack 1.24 / 1.09 / 1.17 / 1.26, comp6 1.18 / 1.00 / 1.05 / 1.15, soft THD +1.9 / +3.2 / +4.5 / +4.8.
+
+The first half carries 46-50% (HOT's sustain 60%). Unchanged.
+
+### TIEFEN: a ganged bass shelf
+
+Small-signal at the clean defaults (-40 dBFS, REC, 100 Hz re 1 kHz), Bass spanned 6.9 dB (63 Hz 9.4). Its top quarter moved
+0.8 dB, and at gain the quarters fell to 0.4-0.8 dB of level-matched shape.
+
+A nodal model of the stack (uh20-helpers/round11/stackvar.py) shows that the 100 Hz range is set by the Middle pot's resistance
+under the bass pot: 7.0 dB at the reference Middle. Bass cap 0.22-2.2 uF, slope resistor 2.2k-10k and bass pot 15k-100k all stay at
+6.4-7.0 dB. Only Middle 5 reaches 12.7 dB, which would move the reference tone. So it needed a stage.
+
+**The circuit.** An OPA2134 half on +/-15 V:
+- gain G0 = 1 + Rf / Rg = 2.5 (Rf 15k, Rg 10k);
+- a dual 100k digital pot ganged to TIEFEN:
+  - the boost element Rb (0-30k), across 33 nF, in series with Rf;
+  - the cut element Rc (0-100k), across 47 nF, in series with Rg.
+
+Both elements are 0 at the reference Bass 5.12, where the stage is exactly flat. Above it Rb = 30k u (u = 0..1 over 5.12..10).
+Below it Rc = 100k v^2 (v = 0..1 over 5.12..0). Each element is one first-order shelf, and they are exact inverses at equal settings.
+
+Two placements were built and measured (the coordinator's ruling):
+- **(a) pre-gain:** the stage in the Volume wiper's follower, at gain G0 with a 1 / G0 divider after it (no divider may load the
+  wiper).
+- **(c) post-gain:** between Q3's follower and Master, behind a 1 / G0 divider (15k over 10k, from the follower through 10 uF), so
+  the op-amp's output is the shelved signal itself.
+
+Small-signal, the two are identical:
+- 100 Hz re 1 kHz across Bass 0 / 2.5 / 5 / 7.5 / 10: -12.2 / -8.2 / -2.2 / +2.5 / +5.5 dB;
+- range 17.7 dB (target 12);
+- top quarter 3.0 dB (target 1.5);
+- the shelf's share at 100 Hz: -5.4 / +5.4 dB.
+
+Quarters, level-matched shape over 63-315 Hz, Bass 0-2.5 / 2.5-5 / 5-7.5 / 7.5-10:
+
+| context | (a) | (c) |
+|---|---|---|
+| CLEAN | 1.9 / 4.1 / 3.8 / 3.0 | 2.4 / 4.1 / 3.7 / 3.5 |
+| CRUNCH | 1.6 / 3.6 / 3.0 / **1.01** | 1.8 / 3.7 / 3.2 / 1.5 |
+| LEAD | 2.5 / 3.4 / 3.0 / 3.8 | 2.5 / 3.6 / 3.1 / 4.0 |
+| HOT | 2.1 / 3.4 / 2.2 / 3.0 | 2.0 / 3.4 / 2.3 / 3.1 |
+
+The mud check at Bass 10 against the reference: PDL on the puzzle DI, and two-tone IMD (82 + 123 Hz, 0.15 each: the products that
+are not harmonics, re the total):
+
+| | (a) | (c) | no shelf |
+|---|---|---|---|
+| LEAD: PDL / IMD | +0.44 / +7.5 dB | +0.47 / +7.3 dB | -0.17 / +3.6 dB |
+| HOT: PDL / IMD | +0.36 / +6.3 dB | +0.39 / +6.2 dB | -0.23 / +4.3 dB |
+
+**(c) is built.** Both reach the small-signal targets. (a) meets CRUNCH's top quarter by 0.008 dB (1.008). A steeper boost law
+(Rb = 30k u^1.4) left it at 1.0, because ahead of Q2 and Q3 the gain stages compress the top of the boost. (c) holds 1.5 there.
+Their PDL differs by 0.03 dB, inside the measure's repeatability, and (c)'s IMD is 0.1-0.2 dB lower. The soft-note THD at Bass
+10 tells them apart more clearly: in LEAD it is -33.2 dB with (a) and -39.6 with (c). Boosting the lows ahead of the gain stages
+drives them harder, the flub the mud check looks for.
+
+rhythm.py has the stage (bass_shelf(), about the follower's rest as the Presence shelf is), and spice_null compares it at Bass 0
+and 10 (circuit to circuit at 384 kHz: 0 of 11 failed, worst DI band -64.7 dB, worst multitone -43.2 dB). The bill of materials,
+hardware/BOM.md, is generated from rhythm.py's netlist by hardware/spice/bom.py. Parts: one OPA2134 (its other half is free), a dual 100k digital pot, 15k, 10k (feedback), 15k, 10k (divider), 33 nF,
+47 nF, 10 uF.
+
 ## v0.5 final: Clip in two audible steps (the LEDs' bias), Middle's taper, the reference build (2026-11-30)
 
 **Clip by halves** (Clay's ruling: a character knob is judged by halves, 0-5 and 5-10; each must be audible, by the difference R

@@ -20,19 +20,30 @@ def middleLaw(x): return (4.5 ** x - 1) / 3.5   # the stock 2.5k mid pot on an a
 def presenceR(p10):
     """Presence gang A (v0.5): 47 ohm + 2k ((10 - q) / 5)^0.6 from 5 up, 2.047k to 10.047k below (as the engine's presenceR)"""
     q = min(max(10 * p10, 0), 10); return 47 + 2000 * ((10 - q) / 5) ** 0.6 if q >= 5 else 2047 + 8000 * (5 - q) / 5
+BSH = dict(rf=15e3, rg=10e3, cb=33e-9, cc=47e-9, bmax=30e3, cmax=100e3, bp=1.0, cp=2.0, ref=5.1239)
+def bass_shelf(bass):
+    """(v0.5 final) the BASS shelf (the engine's bassShelf, placement (c)): between Q3's follower (b3) and the Presence shelf (b3b), an
+    OPA2134 half about the rest: a 1/G0 divider (Rf over Rg) into its + input, gain 1 + Zf / Zg with Zf = Rf + (Rb || Cb) and
+    Zg = Rg + (Rc || Cc); Rb and Rc are the dual 100k digital pot ganged to TIEFEN (both 0 at the reference Bass: flat)"""
+    b = BSH; q = min(max(bass, 0.0), 10.0)
+    rb = b["bmax"] * ((q - b["ref"]) / (10 - b["ref"])) ** b["bp"] if q > b["ref"] else 0.0
+    rc = b["cmax"] * ((b["ref"] - q) / b["ref"]) ** b["cp"] if q < b["ref"] else 0.0
+    return (f"* BASS shelf ({'boost' if rb > 0 else 'cut' if rc > 0 else 'flat'}: Rb {rb:.6g}, Rc {rc:.6g})\nRTBR b3 vtbr 1Meg\nCTBR vtbr 0 10u\nBTBR vtbs 0 V=V(vtbr)\n"
+            f"RTB1 b3 bsi {b['rf']:.6g}\nRTB2 bsi vtbs {b['rg']:.6g}\nETB b3b 0 bsi bsn 1e6\nRTBF b3b nbf {b['rf']:.6g}\nRTBB nbf bsn {max(rb, 1e-3):.6g}\nCTBB nbf bsn {b['cb']:.6g}\n"
+            f"RTBG bsn nbg {b['rg']:.6g}\nRTBC nbg vtbs {max(rc, 1e-3):.6g}\nCTBC nbg vtbs {b['cc']:.6g}")
 def presence_shelf(pres):
     """Presence gang B (v0.5): an active treble shelf of up to +/-6 dB around 2 kHz between Q3's follower (b3) and the Master
     network (b3s), flat at 5. Boost: a non-inverting op-amp, gain 1 + Rf / (Rg + 1/sC) (Rf = Rg (A - 1), Rg C = t); cut: a passive
     shelf, R1 then R2 + C to the rest reference (R2 C = t, (R1 + R2) C = t A); t = 1 / (2 pi 2 kHz sqrt A)."""
     q = min(max(10 * pres, 0), 10); dbv = 6 * (q - 5) / 5
-    if dbv == 0: return "VSH b3s b3 0"
+    if dbv == 0: return "VSH b3s b3b 0"
     A = 10 ** (abs(dbv) / 20); t = 1 / (2 * math.pi * 2000 * math.sqrt(A)); C = 10e-9
     ref = "RSR b3 vsr 1Meg\nCSR vsr 0 10u\nBSR vrs 0 V=V(vsr)"
     if dbv > 0:
         Rg = t / C; Rf = Rg * (A - 1)
-        return f"* PRESENCE gang B: +{dbv:.2f} dB shelf (non-inverting op-amp about the rest)\n{ref}\nEPS b3s 0 b3 psn 1e6\nRPF b3s psn {Rf:.6g}\nRPG psn psc {Rg:.6g}\nCPG psc vrs {C:.6g}"
+        return f"* PRESENCE gang B: +{dbv:.2f} dB shelf (non-inverting op-amp about the rest)\n{ref}\nEPS b3s 0 b3b psn 1e6\nRPF b3s psn {Rf:.6g}\nRPG psn psc {Rg:.6g}\nCPG psc vrs {C:.6g}"
     R2 = t / C; R1 = t * A / C - R2
-    return f"* PRESENCE gang B: {dbv:.2f} dB shelf (passive, buffered)\n{ref}\nRP1 b3 psm {R1:.6g}\nRP2 psm psc {R2:.6g}\nCPC psc vrs {C:.6g}\nEPB b3s 0 psm 0 1"
+    return f"* PRESENCE gang B: {dbv:.2f} dB shelf (passive, buffered)\n{ref}\nRP1 b3b psm {R1:.6g}\nRP2 psm psc {R2:.6g}\nCPC psc vrs {C:.6g}\nEPB b3s 0 psm 0 1"
 def srail(x, lo, hi, k):
     """the engine's softRail as an ngspice expression: x (a V(node)) itself up to k from a limit, then an exponential approach to it
     (an output stage saturating smoothly, as the engine's buf() (k 0.25 V) and LM3886 (k 1 V) do; a hard clamp aliased)"""
@@ -332,12 +343,16 @@ def jack(kn):
     (clip_post_db: unity at Clip 0); both jacks read it (REC through the cab simulator after it, AMP direct)"""
     jb = kn.get("jubilee", 0); db = clip_post_db(jb, kn.get("drive", 0), kn["volume"], kn["master"]) if jb >= 0.05 else 0.0
     return f"\n* the jacks' divider with Clip's makeup ({db:+.2f} dB)\nBJACK jack 0 V=V(out)*{10 ** (db / 20) / 20:.9g}"
+def drive_taper(x):
+    """(v0.5 final) ANTRIEB's pot law, as the engine's driveTaper: the knob x (0..10) to the circuit's position d"""
+    x = min(max(x, 0.0), 10.0); A, C = 0.55, 1.0; B = (10 - 10 * A) / math.expm1(10 * C); return A * x + B * math.expm1(C * x)
 def netlist(amp, kn, out):
+    kn = dict(kn, drive=drive_taper(kn.get("drive", 0)))   # every law below is in the circuit's position d
     J, JM, LIB = jm(kn)
     t = min(max((6.0 ** (kn["treble"] / 10) - 1) / 5, 0.0004), 0.9996); b = max(bassLaw(kn["bass"] / 10), 0.0004); m = max(middleLaw(kn["middle"] / 10), 0.004)
     vv = min(max(masterLaw(kn["volume"] / 10), 0.0005), 0.9995); ma = min(max(masterLaw(kn["master"] / 10), 0.0005), 0.9995)
     jub = kn["jubilee"]; con = True   # (v0.5 final) the Clip stage is never bypassed: at Clip 0 it runs at the PGA2311's minimum, unity overall
-    dr = kn.get("drive", 0); don = dr >= 0.05; dv = min(max(levelLaw(dr / 10), 0.0005), 0.9995)
+    dr = kn.get("drive", 0); don = dr >= drive_taper(0.05); dv = min(max(levelLaw(dr / 10), 0.0005), 0.9995)
     pres = min(max(kn["presence"] / 10, 0), 1); rail = 31.1 - 0.9 - 0.05 * 0.3 * 3 - 3.0
     VT = 0.025852; isled = 0.01 / math.exp(1.8 / (2 * VT))
     return f"""* UH-20 RHYTHM + power section (generated by rhythm.py)
@@ -401,6 +416,7 @@ RS3 s3 0 2.2k
 CS3 s3 0 22u
 {opamp('BUF3', 'd3', 'V(b3)', 'b3', OPA['gbw'], OPA['sr'], 0.02, 17.98, 0.25, srail('V(d3)', 0.02, 17.98, 0.25), kn)}
 * (round 10) Clip's makeup is in the REC / AMP jacks' dividers (jack(), clip_post_db), after the speaker
+{bass_shelf(kn["bass"])}
 {presence_shelf(pres)}
 RTH3 b3s d3b 4.7k
 C4 d3b a4 1u

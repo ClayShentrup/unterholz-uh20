@@ -80,7 +80,7 @@ static Params P(std::initializer_list<std::pair<const char*, double>> kv) {
         if (s == "volume") p.volume = v; else if (s == "treble") p.treble = v; else if (s == "middle") p.middle = v; else if (s == "bass") p.bass = v;
         else if (s == "presence") p.presence = v; else if (s == "clip" || s == "jubilee") p.clip = v; else if (s == "sag") p.sag = v; else if (s == "master") p.master = v;
         else if (s == "bright") p.bright = v > 0.5; else if (s == "shift") p.shift = v > 0.5; else if (s == "output") p.output = (int)v;
-        else if (s == "drive") p.drive = v;
+        else if (s == "drive") p.drive = Engine::driveKnobFor(v);   // (v0.5 final) the tests name the circuit's Drive position d; the knob is its inverse pot law
     }
     return p;
 }
@@ -292,8 +292,9 @@ int main(int argc, char** argv) {
         // renders what Clip 0 does (the drive G and its return 1 / G cancel; the hold, its makeup and the jacks' makeup are pure gains: round 10c), at clean and hot settings alike
         for (auto& [nm, base] : std::vector<std::pair<const char*, Params>>{{"clean", Params{}}, {"volume 8", P({{"volume", 8}})}, {"drive 8", P({{"drive", 8}})}}) {
             Params a = base, b = base; a.output = b.output = 1; b.clip = 10;
+            Params bi = b; bi.drive = Engine::driveTaper(b.drive);   // the helper reads the circuit's position (setParams applies the pot law)
             const Out oa = render(a, sine(196, -66, 1.2)), ob = render(b, sine(196, -66, 1.2));
-            double e = 0, r = 0; for (size_t i = (size_t)(0.6 * FS); i < oa.L.size(); ++i) { const double d = ob.L[i] / Engine().clipSmallSignalGain(b) - oa.L[i]; e += d * d; r += oa.L[i] * oa.L[i]; }
+            double e = 0, r = 0; for (size_t i = (size_t)(0.6 * FS); i < oa.L.size(); ++i) { const double d = ob.L[i] / Engine().clipSmallSignalGain(bi) - oa.L[i]; e += d * d; r += oa.L[i] * oa.L[i]; }
             const double res = 10 * std::log10(e / r + 1e-30);
             check(res < -40, (std::string("Clip 10 is gain-neutral for a soft note at ") + nm).c_str(), "%.1f dB residual against Clip 0 (limit -40)", res, -40);
         }
