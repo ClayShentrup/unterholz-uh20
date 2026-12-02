@@ -345,7 +345,7 @@ def jack(kn):
     return f"\n* the jacks' divider with Clip's makeup ({db:+.2f} dB)\nBJACK jack 0 V=V(out)*{10 ** (db / 20) / 20:.9g}"
 def drive_taper(x):
     """(v0.5 final) ANTRIEB's pot law, as the engine's driveTaper: the knob x (0..10) to the circuit's position d"""
-    x = min(max(x, 0.0), 10.0); A, C = 0.55, 1.0; B = (10 - 10 * A) / math.expm1(10 * C); return A * x + B * math.expm1(C * x)
+    x = min(max(x, 0.0), 10.0); A, C = 0.45, 0.45; B = (10 - 10 * A) / math.expm1(10 * C); return A * x + B * math.expm1(C * x)
 def netlist(amp, kn, out):
     kn = dict(kn, drive=drive_taper(kn.get("drive", 0)))   # every law below is in the circuit's position d
     J, JM, LIB = jm(kn)

@@ -32,23 +32,33 @@ On a fine grid of the circuit's own position d:
 - Removing the threshold's tracking altogether (the third gang) changed 5 -> 7.5 by under 0.1 dB.
 - The quarter 5 -> 7.5 moved PDL 0.3-0.4 dB in every context, and 0 -> 5 carried 83% of clean PDL.
 
-So the knob gets a pot law: d = 0.55 x + B (e^x - 1), B set so that x = 10 is d = 10 (smooth, no kink). Knob 2.5 / 5 / 7.5 is d
-1.38 / 2.78 / 4.49.
+So the knob gets a pot law: d = 0.45 x + B (e^(0.45 x) - 1), B set so that x = 10 is d = 10 (smooth, no kink). Knob 2.5 / 5 / 7.5
+is d 1.25 / 2.77 / 5.12.
 - The engine applies it in setParams, so every internal law (the blend, the limiter's gangs, DOP, the trims, the Clip calibration,
   the ONSET table) stays in d and keeps its calibration.
 - rhythm.py applies it in netlist(). uh20_onset builds the table on the d grid (driveKnobFor), and the tests name d.
 - The switch stays at the knob's 0.05.
 
-Renumbering, the same circuit and so the same sound: the old Drive 2 / 3 / 5 / 6 / 8 / 9 / 10 is knob 3.62 / 5.38 / 7.99 / 8.69 /
-9.51 / 9.78 / 10. The spec's contexts were renumbered to keep testing the same sounds.
+A steeper first try (0.55 x + B (e^x - 1)) spread PDL as well, but put d 6.6..10 into the last knob unit. Its small-signal gain
+there jumped 3.2 dB at the crunch, against 0.75 dB for the unit before: amp-sanity's cliffs rule. The gain over d 5..6 is nearly
+flat (the blend's end, before DOP) and rises again past it. The law was chosen by a search over (A, c) on the measured curves
+(round11/lawsearch.py) for:
+- every quarter's PDL >= 1 dB, or soft THD >= 2 dB, in CLEAN, CRUNCH and HOT;
+- the first half <= 60%;
+- no step failing cliff_local (over 1 dB, 2.5x the median and 1.8x its neighbours).
+
+The chosen law's largest unit steps are 2.40 dB (crunch, 9 -> 10; median 1.07) and 2.02 dB (clean).
+
+Renumbering, the same circuit and so the same sound: the old Drive 2 / 3 / 5 / 6 / 8 / 9 / 10 is knob 3.82 / 5.31 / 7.41 / 8.13 /
+9.22 / 9.64 / 10. The spec's contexts were renumbered to keep testing the same sounds.
 
 Quarters, PDL / level-matched shape max:
 
 | context | 0-2.5 | 2.5-5 | 5-7.5 | 7.5-10 | first half's share of PDL |
 |---|---|---|---|---|---|
-| CLEAN | +1.9 / 4.7 | +1.5 / 2.7 | +1.5 / 4.3 | +1.5 / 1.2 (THD soft +3.4) | 53% |
-| CRUNCH | +1.3 / 2.6 | +1.2 / 2.4 | +1.2 / 2.5 | +1.3 / 1.6 (THD soft +5.7) | 51% |
-| HOT | +1.8 / 3.5 | +1.6 / 3.4 | +1.6 / 3.3 | +1.3 / 1.0 (THD soft +3.6) | 55% |
+| CLEAN | +1.7 / 4.4 | +1.7 / 3.0 | +1.9 / 5.4 | +1.0 / 1.3 (THD soft +2.5) | 53% |
+| CRUNCH | +1.2 / 2.5 | +1.3 / 2.5 | +1.5 / 3.0 | +1.0 / 1.5 (THD soft +5.0) | 51% |
+| HOT | +1.7 / 3.3 | +1.7 / 3.6 | +2.0 / 4.1 | +0.9 / 0.9 (THD soft +2.8) | 55% |
 
 ### SAG: judged on its own measures
 

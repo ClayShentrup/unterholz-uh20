@@ -68,7 +68,7 @@
      "master": 7.8
     },
     {
-     "drive": 9.514
+     "drive": 9.219
     }
    ],
    "max_level_drop_db": 6.5,
@@ -122,13 +122,13 @@
   {
    "name": "lead",
    "knobs": {
-    "drive": 9.514
+    "drive": 9.219
    }
   },
   {
    "name": "lead, master 9.5",
    "knobs": {
-    "drive": 9.514,
+    "drive": 9.219,
     "master": 9.5
    }
   }
@@ -284,9 +284,9 @@
    }
   },
   {
-   "name": "drive 5.375, master 5",
+   "name": "drive 5.308, master 5",
    "knobs": {
-    "drive": 5.375,
+    "drive": 5.308,
     "master": 5
    }
   }
@@ -359,14 +359,14 @@
    "min": 3.0
   },
   {
-   "name": "TIEF adds at least 3 dB at 80 Hz (lead, Drive 9.514)",
+   "name": "TIEF adds at least 3 dB at 80 Hz (lead, Drive 9.219)",
    "knobs": {
     "shift": 1,
-    "drive": 9.514
+    "drive": 9.219
    },
    "ref_knobs": {
     "shift": 0,
-    "drive": 9.514
+    "drive": 9.219
    },
    "measure": "gain_at",
    "freq": 80,
@@ -385,14 +385,14 @@
    "min": 3.0
   },
   {
-   "name": "TIEF adds at least 3 dB at 120 Hz (lead, Drive 9.514)",
+   "name": "TIEF adds at least 3 dB at 120 Hz (lead, Drive 9.219)",
    "knobs": {
     "shift": 1,
-    "drive": 9.514
+    "drive": 9.219
    },
    "ref_knobs": {
     "shift": 0,
-    "drive": 9.514
+    "drive": 9.219
    },
    "measure": "gain_at",
    "freq": 120,
@@ -428,9 +428,9 @@
     }
    },
    {
-    "name": "high gain (Drive 9.514)",
+    "name": "high gain (Drive 9.219)",
     "knobs": {
-     "drive": 9.514
+     "drive": 9.219
     },
     "gain_knob": "drive"
    },
@@ -575,9 +575,9 @@
     }
    },
    {
-    "name": "drive 7.992",
+    "name": "drive 7.405",
     "knobs": {
-     "drive": 7.992
+     "drive": 7.405
     }
    },
    {
@@ -648,9 +648,9 @@
    "tol_db": 3.0
   },
   {
-   "name": "lead (ANTRIEB 9.514)",
+   "name": "lead (ANTRIEB 9.219)",
    "knobs": {
-    "drive": 9.514
+    "drive": 9.219
    },
    "ref": "no Studio Pre lead capture: at least as saturated as the crunch (the pristine spec judges its character)",
    "mode": "at_least",
@@ -664,7 +664,7 @@
    },
    "ref": "headroom above the lead",
    "mode": "at_least",
-   "of": "lead (ANTRIEB 9.514)",
+   "of": "lead (ANTRIEB 9.219)",
    "at_least_tol_db": 0.5
   }
  ],
@@ -692,7 +692,7 @@
    "floor_db": 0.0,
    "reason": "beyond the JTM45 crunch reference: soft never dirtier than hard (coordinator's ruling 2026-11-29)"
   },
-  "drive=9.514": {
+  "drive=9.219": {
    "reference": "JTM45 cranked capture 'Dusty Bite' (lead_targets.json jtm45_dusty)",
    "reference_cleanup_db": 1.9,
    "margin_db": 0.5
@@ -700,9 +700,9 @@
  },
  "touch_contexts": [
   {
-   "name": "drive=9.514",
+   "name": "drive=9.219",
    "knobs": {
-    "drive": 9.514
+    "drive": 9.219
    }
   },
   {
@@ -713,16 +713,16 @@
    }
   },
   {
-   "name": "clip 7.5, drive 9.514",
+   "name": "clip 7.5, drive 9.219",
    "knobs": {
-    "drive": 9.514,
+    "drive": 9.219,
     "clip": 7.5
    }
   },
   {
-   "name": "clip 10, drive 9.514",
+   "name": "clip 10, drive 9.219",
    "knobs": {
-    "drive": 9.514,
+    "drive": 9.219,
     "clip": 10
    }
   },
@@ -789,17 +789,17 @@
    }
   },
   {
-   "name": "clip 7.5, drive 9.514, master 9.5",
+   "name": "clip 7.5, drive 9.219, master 9.5",
    "knobs": {
-    "drive": 9.514,
+    "drive": 9.219,
     "master": 9.5,
     "clip": 7.5
    }
   },
   {
-   "name": "clip 10, drive 9.514, master 9.5",
+   "name": "clip 10, drive 9.219, master 9.5",
    "knobs": {
-    "drive": 9.514,
+    "drive": 9.219,
     "master": 9.5,
     "clip": 10
    }
@@ -861,9 +861,9 @@
   "lead": {
    "grid": {
     "knob": "drive",
-    "from": 8.38,
+    "from": 7.789,
     "to": 10.0,
-    "step": 0.162,
+    "step": 0.2211,
     "contexts": [
      {
       "master": 7.5
@@ -907,7 +907,7 @@
    "_limits_note": "continuous over the whole grid (no single-point checks): clarity from fresh_crunch (fizz at -12 -25.9, odd IMD -8.4, spread -19.0, tail -29.6, each with a margin), lows from full20s (fresh_crunch's -3.4 is looser than the brief)",
    "saturation": {
     "point": {
-     "drive": 9.514
+     "drive": 9.219
     },
     "_note": "between fresh_crunch and slo_punch54",
     "thd_-24_between": [
@@ -1054,5 +1054,5 @@
  },
  "_touch_contexts_clip_note": "2026-11-30 (coordinator, after Hanwell's release blocker): Clip 7.5 and 10 at the lead and hot contexts, judged by the general touch_db (3 dB clean-up): Clip 10 must not make soft picks as dirty as hard ones where gain is high. Measured at 9d91db6 before the fix: drive 10 / master 9.5 Clip 10 -0.6 dB, volume 10 / master 10 Clip 7.5 +1.0 and Clip 10 -3.5; after (the bias fades with the LED drive over +2..+7 dB, the knee rises below onset 0.55): every row >= 5.4 dB",
  "_alias_corners_note": "2026-12-01 (coordinator's ruling A on POWER_OS=1): alias_music's hot corners must include all gain 10 (a hot corner already) and Volume 10 / Master 10 / Clip 10 with the Drive stage out, added here",
- "_drive_law_note": "2026-12-01 (coordinator, knobs clearly audible): ANTRIEB has a pot law, d = 0.55 x + B (e^x - 1) (the engine's driveTaper). Every drive value here was renumbered to the knob position of the same circuit setting (8 -> 9.514, 5 -> 7.992, 3 -> 5.375, 10 -> 10), so each context tests the sound it was set for; pristine's lead grid covers the same d 5.5..10 (knob 8.38..10, step 0.162)"
+ "_drive_law_note": "2026-12-01 (coordinator, knobs clearly audible): ANTRIEB has a pot law, d = 0.45 x + B (e^(0.45 x) - 1) (the engine's driveTaper). Every drive value here was renumbered to the knob position of the same circuit setting (8 -> 9.219, 5 -> 7.405, 3 -> 5.308, 10 -> 10), so each context tests the sound it was set for; pristine's lead grid covers the same d 5.5..10 (knob 7.789..10, step 0.2211)"
 }

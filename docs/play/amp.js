@@ -26,7 +26,7 @@ export const amp = {
     { key: 'volume', cli: 'volume', label: 'LAUT', sub: 'volume', min: 0, max: 10, step: 0.1, def: 5, fmt: one,
       help: 'LAUT (volume): preamp gain, after the tone stack. Clean up to about 5, edge of breakup at 6-7, crunch above.' },
     { key: 'drive', cli: 'drive', label: 'ANTRIEB', sub: 'drive', min: 0, max: 10, step: 0.1, def: 0, fmt: one,
-      help: 'ANTRIEB (drive): one more J201 gain stage ahead of the tone stack. 0 = switched out (the clean amp); up to about 8 it blends in (the tone fills out rather than thinning: edge of breakup, then crunch), then more sustain and compression from a JFET limiter ahead of the stage: a clear, singing lead at 9-10 rather than more fizz.' },
+      help: 'ANTRIEB (drive): one more J201 gain stage ahead of the tone stack. 0 = switched out (the clean amp); up to about 7.5 it blends in (the tone fills out rather than thinning: edge of breakup, then crunch), then more sustain and compression from a JFET limiter ahead of the stage: a clear, singing lead at 9-10 rather than more fizz.' },
     { key: 'treble', cli: 'treble', label: 'HÖHEN', sub: 'treble', min: 0, max: 10, step: 0.1, def: 5.1, fmt: one,
       help: 'HÖHEN (treble): top end. The tone stack comes before the last gain stages, so more treble also drives them harder.' },
     { key: 'middle', cli: 'middle', label: 'MITTEN', sub: 'middle', min: 0, max: 10, step: 0.1, def: 8.2, fmt: one,

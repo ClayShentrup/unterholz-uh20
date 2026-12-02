@@ -39,7 +39,7 @@ Panel::Panel(AudioProcessorValueTreeState& state) : apvts(state) {
     struct K { const char *id, *de, *en, *help; };
     const K ks[] = {
         {"volume", "LAUT", "volume", "LAUT (volume): preamp gain, after the tone stack. Clean up to about 5, edge of breakup at 6-7, crunch above."},
-        {"drivestage", "ANTRIEB", "drive", "ANTRIEB (drive): one more J201 gain stage ahead of the tone stack. 0 = switched out (the clean amp); up to about 8 it blends in (the tone fills out rather than thinning: edge of breakup, then crunch), then more sustain and compression from a JFET limiter ahead of the stage: a clear, singing lead at 9-10 rather than more fizz."},
+        {"drivestage", "ANTRIEB", "drive", "ANTRIEB (drive): one more J201 gain stage ahead of the tone stack. 0 = switched out (the clean amp); up to about 7.5 it blends in (the tone fills out rather than thinning: edge of breakup, then crunch), then more sustain and compression from a JFET limiter ahead of the stage: a clear, singing lead at 9-10 rather than more fizz."},
         {"treble", "HÖHEN", "treble", "HOEHEN (treble): top end. The tone stack comes before the gain stages, so more treble also drives them harder; on the REC output it keeps working at high gain."},
         {"middle", "MITTEN", "middle", "MITTEN (middle): midrange body. Low = the scooped Mark-style stack; high = fuller, and more mids pushed into the gain stages."},
         {"bass", "TIEFEN", "bass", "TIEFEN (bass): low end, across the whole travel (about 18 dB at 100 Hz), with a bass shelf after the gain stages so it still moves the sound at high gain. With high LAUT or ANTRIEB keep it in the lower half, or the low end gets loose."},

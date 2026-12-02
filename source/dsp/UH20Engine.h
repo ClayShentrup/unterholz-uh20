@@ -195,13 +195,14 @@ public:
     // (v0.5 final, knobs clearly audible) ANTRIEB's pot law: the knob's rotation x (0..10) sets the circuit's position d = driveTaper(x).
     // Over d 0..5 the digital pot blends the Drive stage in and the sound changes steadily; past 5 the stage and the ones after it are
     // already saturated and the limiter holds the stage's input, so d 5..10 adds little (PDL +1.1 dB, against 5.3 over 0..5). The law
-    // spreads d 0..4.5 over the first three quarters (about 0.6 x) and puts d 4.5..10 in the last, so every quarter moves PDL >= 1 dB in every
-    // context and neither half carries more than 60%. Smooth: 0.55 x + B (e^x - 1), B set so that x = 10 is d = 10. The lead that
-    // was Drive 8 (d 8) is now about 9.5
+    // spreads d 0..5.1 over the first three quarters and puts d 5.1..10 in the last, so every quarter moves PDL >= 1 dB (or soft THD
+    // >= 2) in every context and neither half carries more than 56%; and no knob unit jumps in small-signal gain (amp-sanity cliffs:
+    // the steeper 0.55 x + B (e^x - 1) put d 6.6..10 in the last unit, 3.2 dB at the crunch against 0.75 before it). Smooth:
+    // 0.45 x + B (e^(0.45 x) - 1), B set so that x = 10 is d = 10. The lead that was Drive 8 (d 8) is now 9.22
 #if UH20_TUNE
-    static inline const double DT_A = std::getenv("DTA") ? std::atof(std::getenv("DTA")) : 0.55, DT_C = std::getenv("DTC") ? std::atof(std::getenv("DTC")) : 1.0;
+    static inline const double DT_A = std::getenv("DTA") ? std::atof(std::getenv("DTA")) : 0.45, DT_C = std::getenv("DTC") ? std::atof(std::getenv("DTC")) : 0.45;
 #else
-    static constexpr double DT_A = 0.55, DT_C = 1.0;
+    static constexpr double DT_A = 0.45, DT_C = 0.45;
 #endif
     static double driveTaper(double x) {
         x = clampd(x, 0, 10); if (DT_A >= 1) return x;
