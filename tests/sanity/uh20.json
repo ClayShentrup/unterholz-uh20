@@ -1074,7 +1074,7 @@
  "_alias_corners_note": "2026-12-01 (coordinator's ruling A on POWER_OS=1): alias_music's hot corners must include all gain 10 (a hot corner already) and Volume 10 / Master 10 / Clip 10 with the Drive stage out, added here",
  "_drive_law_note": "2026-12-01 (coordinator, knobs clearly audible): ANTRIEB has a pot law, d = 0.45 x + B (e^(0.45 x) - 1) (the engine's driveTaper). Every drive value here was renumbered to the knob position of the same circuit setting (8 -> 9.219, 5 -> 7.405, 3 -> 5.308, 10 -> 10), so each context tests the sound it was set for; pristine's lead grid covers the same d 5.5..10 (knob 7.789..10, step 0.2211)",
  "knob_class": {
-  "volume": "gain",
+  "volume": "volume",
   "drive": "gain",
   "treble": "tone",
   "middle": "tone",
@@ -1085,5 +1085,6 @@
   "master": "level"
  },
  "_roles_note": "2026-12-02 (the lead's quarters rule): knob_class for every quarter knob; contexts[].role anchored to the brief: CRUNCH Volume 7 / Master 7.5, LEAD the circuit's Drive 8 (knob 9.219), HOT the circuit's Drive 9 (knob 9.638) / Master 9.5",
- "_pump_grid_note": "2026-12-02 (coordinator): the pluck's late rise is gated in pump; the grid covers the hot corner with Bass 7.5 and 10 (where the post-gain bass shelf feeds the power section) and keeps a clean point (Drive 0, Master 3) and Sag 5: 108 cases"
+ "_pump_grid_note": "2026-12-02 (coordinator): the pluck's late rise is gated in pump; the grid covers the hot corner with Bass 7.5 and 10 (where the post-gain bass shelf feeds the power section) and keeps a clean point (Drive 0, Master 3) and Sag 5: 108 cases",
+ "_knob_class_note": "2026-12-02 (coordinator's ruling): LAUT is knob_class volume. Below circuit Volume 4 the stage ahead of LAUT sets the breakup, so LAUT is a level control there and a gain control above it: its onset sits still in 0-5 (63-76% of the onset move in 5-10 at the pinned reference Volume 5, by circuit, for any pot law), while loudness and then PDL/shape move every quarter"
 }
