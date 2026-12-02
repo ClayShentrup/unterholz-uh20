@@ -58,13 +58,6 @@ jobs:
           python3 tools/perceptual.py --selftest
           # the CI smoke tier (breakage, not tuning); quick, full and deep are the local release gates, run with every DI present
           python3 tools/amp_sanity.py tests/sanity/uh20.json --cli build/uh20_cli --tier ci --ci --jobs 3 --json sanity.json
-      - name: Reference set (tone, loudness and aliasing against the reference engine's renders; touch and sweep)
-        if: runner.os == 'macOS'
-        run: |
-          cmake --build build --config Release --target uh20_cli uh20_cli_ref32
-          python3 -m pip install --quiet --break-system-packages numpy scipy soundfile pyloudnorm
-          python3 tools/reference_check.py --cli build/uh20_cli_ref32 --tight --no-sanity
-          python3 tools/reference_check.py --cli build/uh20_cli --ref-cli build/uh20_cli_ref32 --quick
       - name: Sample files (format, channels, loudness, true peak, holes, length)
         if: runner.os == 'macOS'
         run: |
@@ -178,9 +171,63 @@ jobs:
             dist/*.pkg
             dist/*.exe
 
+  # (2026-12-02, from Hanwell f2b6f35) the reference set, sharded: about 4 h as one step, so 12 macOS runners each take every 12th row
+  # (deterministic), a 13th runs amp_sanity's touch and sweep, and reference-merge gives one verdict. macOS arm64, like the machine
+  # that rendered tests/reference (the tight check compares the 32x build to it within 0.01 dB). The CLIs are built directly (no
+  # JUCE), with the flags of the local CMake build that wrote the set.
+  reference:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["0/12", "1/12", "2/12", "3/12", "4/12", "5/12", "6/12", "7/12", "8/12", "9/12", "10/12", "11/12", "sanity"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Reference set shard ${{ matrix.shard }}
+        timeout-minutes: 55
+        run: |
+          set -euo pipefail
+          mkdir -p build out
+          c++ -O3 -DNDEBUG -std=gnu++20 -DUH20_POWER_OS=1 -Iextern/rootstock/include tools/uh20_cli.cpp -o build/uh20_cli
+          c++ -O3 -DNDEBUG -std=gnu++20 -DUH20_POWER_OS=1 -DUH20_OS=32 -Iextern/rootstock/include tools/uh20_cli.cpp -o build/uh20_cli_ref32
+          python3 -m pip install --quiet --break-system-packages numpy scipy soundfile pyloudnorm
+          S="${{ matrix.shard }}"; T=$(echo "$S" | tr / _)
+          if [ "$S" != sanity ]; then
+            python3 tools/reference_check.py --cli build/uh20_cli_ref32 --tight --no-sanity --shard "$S" --jobs 3 --json "out/tight_$T.json" || true
+          fi
+          python3 tools/reference_check.py --cli build/uh20_cli --ref-cli build/uh20_cli_ref32 --quick --shard "$S" --jobs 3 --json "out/check_$T.json" || true
+          ls out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reference-${{ strategy.job-index }}
+          path: out/*.json
+  reference-merge:
+    needs: reference
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Reference set verdict - tight 32x vs the stored set, the shipping engine vs 32x, touch and sweep
+        timeout-minutes: 8
+        run: |
+          python3 -m pip install --quiet --break-system-packages numpy scipy soundfile pyloudnorm
+          ls out; test -f out/check_sanity.json || { echo "FAIL the touch and sweep shard wrote nothing"; exit 1; }
+          echo "== the 32x build against tests/reference (tight)"; python3 tools/reference_check.py --cli x --merge out/tight_*.json
+          echo "== the shipping engine against the 32x build"; python3 tools/reference_check.py --cli x --merge out/check_*.json
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: [build, reference-merge]
     runs-on: ubuntu-latest
     permissions:
       contents: write

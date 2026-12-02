@@ -173,9 +173,10 @@ def alias_cases(spec):
     return {n: dict(base, **k) for n, k in amp_sanity.hot_corners(amp_sanity.Amp(spec))}
 
 
-def measure(render, pool, ref_render=None):
+def measure(render, pool, ref_render=None, shard=None):
     sig = signals(); spec = json.load(open(SPEC))
     jobs = [(s, n) for s in sig for n in SETTINGS]
+    if shard: jobs = [j for i, j in enumerate(jobs) if i % shard[1] == shard[0]]   # (CI, from Hanwell f2b6f35) this shard's rows: every N-th, deterministic
     meter = pyln.Meter(SR)
     def one(j):
         y = render(sig[j[0]], SETTINGS[j[1]])
@@ -200,7 +201,9 @@ def measure(render, pool, ref_render=None):
         n, f = j; y = render(amp_sanity.sine(f, 0.3).astype(np.float32), ac[n]); seg = y[SR:2 * SR]
         mk = max(max(perceptual.alias_audibility(seg[:, c], f, SR)[b]["line"] for b in ("below f0", "f0-5 kHz", "5-20 kHz")) for c in range(y.shape[1]))
         return j, amp_sanity.harmonic_shares(y.mean(1), f)[1], alias_exact(y, f), mk
-    for (n, f), s_, e, mk in pool.map(two, [(n, f) for n in ac for f in ALIAS_NOTES]):
+    aj = [(n, f) for n in ac for f in ALIAS_NOTES]
+    if shard: aj = [j for i, j in enumerate(aj) if i % shard[1] == shard[0]]
+    for (n, f), s_, e, mk in pool.map(two, aj):
         al.setdefault(n, {})[str(f)] = {"sanity": round(float(s_), 3), "exact": round(float(e), 3), "masked": round(float(mk), 2)}
     return tone, al
 
@@ -210,9 +213,16 @@ def main():
     ap.add_argument("--write", action="store_true"); ap.add_argument("--tight", action="store_true")
     ap.add_argument("--quick", action="store_true", help="amp_sanity's quick sweep"); ap.add_argument("--no-sanity", action="store_true")
     ap.add_argument("--json"); ap.add_argument("--jobs", type=int, default=min(4, os.cpu_count() or 1))
+    # (CI, from Hanwell f2b6f35) --shard K/N: only every N-th row from the K-th (tone, PEAQ and tone-aliasing rows alike); --shard
+    # sanity: only amp_sanity's touch and sweep; --merge: the shards' --json files combined into one verdict
+    ap.add_argument("--shard"); ap.add_argument("--merge", nargs="+")
     a = ap.parse_args(); t0 = time.time()
+    if a.merge: return merge(a.merge)
+    shard = None
+    if a.shard and a.shard != "sanity":
+        k, n = (int(v) for v in a.shard.split("/")); shard = (k, n)
     with ThreadPoolExecutor(a.jobs) as pool:
-        tone, al = measure(Renderer(a.cli), pool, Renderer(a.ref_cli) if a.ref_cli else None)
+        tone, al = ({}, {}) if a.shard == "sanity" else measure(Renderer(a.cli), pool, Renderer(a.ref_cli) if a.ref_cli else None, shard)
         if a.write:
             json.dump({"reference_engine": "32x", "about": "Measured from the reference engine (the same source at 32x oversampling) by tools/reference_check.py --write. "
                        "bands: third-octave levels in dB, 50 Hz - 20 kHz (centres listed), per channel; lufs: integrated loudness; "
@@ -225,7 +235,7 @@ def main():
         if ref.get("reference_engine") != "32x": print("FAIL the reference set was rendered by an 8x engine: re-render it from the 32x build (--write --cli build/<amp>_cli_ref32)"); return 1
         res = {(s, n): (tone[s][n]["residual"], tone[s][n]["aligned"]) for s in tone for n in tone[s] if "residual" in tone[s][n]}
         sanity = None
-        if not a.no_sanity:
+        if not a.no_sanity and (a.shard is None or a.shard == "sanity"):
             spec = json.load(open(SPEC)); amp = amp_sanity.Amp(spec, a.cli); R = amp_sanity.Report()
             di = amp_sanity.guitar_di()
             amp_sanity.t_touch(amp, R, pool, a.quick); amp_sanity.t_sweep(amp, R, pool, a.quick, di); sanity = R
@@ -234,6 +244,7 @@ def main():
     worst_b = worst_l = 0
     for s in ref["tone"]:
         for n in ref["tone"][s]:
+            if s not in tone or n not in tone[s]: continue   # another shard's row
             r = ref["tone"][s][n]; m = tone[s][n]
             db = np.abs(np.array(m["bands"]) - np.array(r["bands"])); i = np.unravel_index(np.argmax(db), db.shape)
             # (2026-11-30, merged from the suite) under the -70 LUFS absolute gate gated loudness is -inf and the difference NaN:
@@ -262,7 +273,7 @@ def main():
             ok = nmr <= tol["nmr_db"] and rdf <= tol["rdf"] and (mn is None or mn <= tol["music_nmr_db"]); fails += not ok
             print(f"  {'PASS' if ok else 'FAIL'}  {s_} / {n}: Total NMR {nmr:.1f} dB, distorted frames {rdf:.1%}, "
                   + (f"music NMR (aliasing gate) {mn:+.1f} dB (limit {tol['music_nmr_db']:+.0f}), " if mn is not None else "") + f"ODG drop {d:+.3f} (information)")
-            rows.append({"peaq": s_, "setting": n, "ok": bool(ok), "odg_drop": d, "nmr": nmr, "rdf": rdf})
+            rows.append({"peaq": s_, "setting": n, "ok": bool(ok), "odg_drop": d, "nmr": nmr, "rdf": rdf, "music_nmr": mn})
     else:
         print("\ndifference audibility: not measured (needs --ref-cli, the reference engine, to render the waveforms PEAQ compares)")
     if sanity is not None: fails += sanity.fails; print(f"\namp_sanity touch and sweep: {sanity.fails} FAIL")
@@ -271,7 +282,28 @@ def main():
         print(f"waveform residual vs the reference engine (information): median {np.median(v[:, 0]):.1f} dB, worst {v[:, 0].max():.1f} dB; "
               f"time-aligned median {np.median(v[:, 1]):.1f} dB, worst {v[:, 1].max():.1f} dB")
     print(f"\nworst band {worst_b:.3f} dB, worst loudness {worst_l:.3f} LU; {fails} failed; {time.time() - t0:.0f} s")
-    if a.json: json.dump({"tolerances": tol, "fails": fails, "rows": rows}, open(a.json, "w"), indent=1)
+    if a.json: json.dump({"tolerances": tol, "fails": fails, "rows": rows, "shard": a.shard, "sanity_fails": sanity.fails if sanity is not None else None,
+                          "worst_band_db": float(worst_b), "worst_lufs": float(worst_l)}, open(a.json, "w"), indent=1)
+    return min(fails, 100)
+
+
+def merge(files):
+    """(CI, from Hanwell f2b6f35) the shards' --json files: every shard K/N of one N present (and the sanity shard if any file names
+    it), the failed rows listed, the worst band, loudness and music NMR over all of them; 1 if anything failed or is missing"""
+    ds = [json.load(open(f)) for f in files]; fails = 0
+    ks = sorted(d["shard"] for d in ds if d.get("shard") and d["shard"] != "sanity")
+    ns = {int(k.split("/")[1]) for k in ks}
+    if len(ns) != 1 or sorted(int(k.split("/")[0]) for k in ks) != list(range(next(iter(ns)))):
+        print(f"FAIL the shards are not complete: {ks}"); return 1
+    rows = [r for d in ds for r in d["rows"]]
+    for r in rows:
+        if not r["ok"] and "alias" not in r: fails += 1; print("  FAIL ", {k: v for k, v in r.items() if k != "ref"})
+    for d in ds:
+        if d.get("sanity_fails"): fails += d["sanity_fails"]; print(f"  FAIL  amp_sanity touch and sweep: {d['sanity_fails']} FAIL")
+    mn = [r["music_nmr"] for r in rows if r.get("music_nmr") is not None]
+    print(f"merged {len(ds)} files ({len(ks)} shards{', sanity' if any(d.get('shard') == 'sanity' for d in ds) else ''}), {len(rows)} rows: "
+          f"worst band {max(d.get('worst_band_db', 0) for d in ds):.3f} dB, worst loudness {max(d.get('worst_lufs', 0) for d in ds):.3f} LU"
+          + (f", worst music NMR {max(mn):+.1f} dB" if mn else "") + f"; {fails} failed")
     return min(fails, 100)
 
 
