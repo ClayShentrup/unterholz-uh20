@@ -133,6 +133,9 @@ It is checked against ngspice on the same netlists ([`hardware/verify/`](hardwar
 | the power section's loop (round 7, Middlebrook injection) | one crossover, 501 Hz, 147 degrees of margin (TIEF: 251 Hz, 159 degrees); no LF peaking; unity DC gain |
 | small-signal response, 50 Hz - 16 kHz | within 0.35 dB |
 | v0.3's active rheostat against a 0-2.7 Ω power rheostat (not built since v0.3.1, kept as the record), Sag 0/3/7/10 ([`sag.py`](hardware/spice/sag.py)) | rails within 4 mV (43 mV at Sag 0, the bypass relay's contacts), speaker -82 to -117 dB residual |
+| v0.5 final: the circuit to circuit comparison (amp-sanity spice_null: the engine at 384 kHz with no converters, fed the samples ngspice integrates), base, Volume 8, Drive 7.99, Bass 0 and 10 (the bass shelf), the puzzle DI and a multitone | worst judged third octave -64.7 dB on the DI, -43.2 dB on the multitone (limit -24.5) |
+
+Drive values in the rows before v0.5 final are the circuit's positions; on v0.5's ANTRIEB pot law the knob reads 3 → 5.38, 5 → 7.99, 8 → 9.51, 10 → 10.
 
 The REC cab simulator (active filters) is fitted through this circuit to a measured studio preamp's clean tone: 1.39 dB rms from 60 Hz to 12.5 kHz at v0.4.1's Volume 5, Treble 3, Middle 7, Bass 5, Presence 5, Master 6.5 (its knob laws).
 
