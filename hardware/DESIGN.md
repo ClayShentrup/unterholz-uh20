@@ -60,6 +60,29 @@ Quarters, PDL / level-matched shape max:
 | CRUNCH | +1.2 / 2.5 | +1.3 / 2.5 | +1.5 / 3.0 | +1.0 / 1.5 (THD soft +5.0) | 51% |
 | HOT | +1.7 / 3.3 | +1.7 / 3.6 | +2.0 / 4.1 | +0.9 / 0.9 (THD soft +2.8) | 55% |
 
+### Knob moves: the suite's walk detectors (2026-12-02)
+
+amp-sanity's refined walk metric (HF share over the sides) and its low host rates found four real problems, all in how knobs move.
+
+1. **Master out of 0.** The level law is 0 at 0, so a one-pole glide crossed its steep start (0 to -40 dB) within a quarter of a
+   millisecond. The 8-sample rebuilds stepped the level by up to 2x per step, a 6 kHz zipper: from Master 0 the level came up within
+   1 ms (+43 dB of HF share), where from 0.3 it glided over 11 ms.
+   - Fix: SUMME and LAUT glide through two poles (no initial velocity). Below 1, SUMME glides sample by sample, with only its own
+     network rebuilt (masterNet).
+   - Unit test: the HF share after a jump from 0 is within 3 dB of the same jump from 0.3. It reads 0.3 dB.
+2. **Low host rates.** At 16 kHz, 8-sample rebuilds stepped every 0.5 ms, a 2 kHz zipper whose harmonics land in the 4-8 kHz band
+   (+12 / +17 dB after Presence and Master jumps). Under 32 kHz the circuit now rebuilds every sample while a knob glides. From
+   32 kHz up it rebuilds every 8 samples, as before; a step scaled with the rate (32 at 192 kHz) left a 6 kHz zipper.
+3. **The limiter's threshold.** A fast Drive 10 -> 8.26 (the circuit's d 10 -> 6) swung the threshold within milliseconds, and the
+   VCR's gain with it: +9 dB of HF share 6 ms later. The threshold now reaches the control amp through 10k / 1u (10 ms), as Clip's
+   bias reaches its references. This is still exact at a fixed setting.
+4. **The Drive switch's fade.** The fade is now a smoothstep. The linear fade's kink where it ended (43 ms after Drive 0 -> 8)
+   read +6.3 dB.
+
+Walks, clicks and switches at the full tier: 1 of 48 walks flagged, the 8 kHz walk 6 in 257-sample blocks. At 8 kHz a 257-sample
+block (32 ms) merges two of the walk's moves (Master 0 -> 6.56 -> 2.65), so the odd-block render plays a different automation, 8 dB
+louder; the old engine flagged it too. The suite owner has proposed to the lead a principled exclusion for merged moves.
+
 ### SAG: judged on its own measures
 
 The table's static measures (shape, PDL, THD, decay) barely see Sag; its quarters are judged on sustain, comp6, attack squash and

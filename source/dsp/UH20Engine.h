@@ -174,7 +174,8 @@ public:
             prUp.prepare(PR, d); prDn.prepare(PR, d);
         }
 #endif
-        built = false; brightPos = tgt.bright ? 1.0 : 0.0; shiftPos = tgt.shift ? 1.0 : 0.0; update(tgt, true); reset(); gliding = false;
+        gs = srate < 32000 ? 1 : GS;   // (at 192 kHz a scaled 32 left a 6 kHz zipper after big Presence jumps: kept at 8 there)
+        built = false; brightPos = tgt.bright ? 1.0 : 0.0; shiftPos = tgt.shift ? 1.0 : 0.0; gm1 = tgt.master; gv1 = tgt.volume; update(tgt, true); reset(); gliding = false;
     }
     void reset() {
         mainUp.reset(); mainDn.reset(); inUp.reset(); inDn.reset(); ig3 = igL = 0;
@@ -215,12 +216,22 @@ public:
         Params np = in; np.drive = driveTaper(in.drive);
         if (np == tgt) return;
         tgt = np;
-        if (!built) { brightPos = np.bright ? 1.0 : 0.0; shiftPos = np.shift ? 1.0 : 0.0; update(np, false); return; }
-        if (!gliding) { gliding = true; gcount = GS; }
+        if (!built) { brightPos = np.bright ? 1.0 : 0.0; shiftPos = np.shift ? 1.0 : 0.0; gm1 = np.master; gv1 = np.volume; update(np, false); return; }
+        if (!gliding) { gliding = true; gcount = gs; }
     }
     void process(float* buf, int n) { for (int i = 0; i < n; ++i) buf[i] = (float)tick(buf[i]); }
     double tick(double in) {
-        if (gliding && ++gcount >= GS) { gcount = 0; glideStep(); }
+        // (v0.5 final) SUMME near 0 glides sample by sample (its network alone rebuilt each sample): there its level law's relative slope
+        // is steep, so the 8-sample rebuilds stepped the level by up to 2x per step and their 6 kHz zipper showed as HF (from Master 0,
+        // -26 dB of HF share in the first 2 ms). Elsewhere every knob steps at gs as before
+        masterFine = gliding && p.master != tgt.master && std::min(p.master, gm1) < MASTER_FINE;
+        if (masterFine) {
+            const double a1 = 1 - std::exp(-1 / (GLIDE_TAU * srate));
+            gm1 += (tgt.master - gm1) * a1; if (std::abs(tgt.master - gm1) < 1e-6) gm1 = tgt.master;
+            p.master += (gm1 - p.master) * a1; if (std::abs(gm1 - p.master) < 1e-6 && gm1 == tgt.master) p.master = tgt.master;
+            masterNet(p.master, FSI);
+        }
+        if (gliding && ++gcount >= gs) { gcount = 0; glideStep(); }
         in = rootstock::dsp::sanitize(in, 1e3);   // (round 5) a NaN or Inf from the host would poison every filter state: silence instead
         // the input calibration and the output trim follow their settings per sample (10 ms), so a jump does not step or zipper
         ivs += (p.inputVolts - ivs) * kgain; gcur += (gout - gcur) * kgain;
@@ -237,7 +248,13 @@ public:
         return guard.check(ydec, [this] { reset(); }) * gcur;
     }
     double ivs = 1.6, gcur = 1, kgain = 1;
+    double gm1 = 7.841, gv1 = 5;   // the two-pole glides' first stage (SUMME, LAUT)
+    bool masterFine = false; static constexpr double MASTER_FINE = 1.0;
 
+    // (v0.5 final, amp-sanity's walks at low host rates) under 32 kHz the circuit is rebuilt every sample while a knob glides: at 16 kHz
+    // 8 samples stepped the glide every 0.5 ms, a 2 kHz zipper whose harmonics landed in the 4-8 kHz band (+12 / +17 dB of HF share
+    // after Presence and Master jumps); from 32 kHz up every GS samples, as before
+    int gs = 8;
     static constexpr int GS = 8;               // glide: samples between rebuilds (v0.5 final: 32 -> 8; a Drive 10 -> 2.3 move stepped 6.8x the playing's largest step at Master 0 / Clip 10, where the playing is smooth; 1.4x now)
     static constexpr double GLIDE_TAU = 0.010;  // glide: time constant (s)
 #if UH20_TUNE
@@ -252,20 +269,25 @@ public:
     double BRIGHT_C = 390e-12, BRIGHT_R = 33e3;   // HELL: 390 pF in series with 33k (v0.4.1: 1 nF alone, +7 dB of level at low Volume)
     int ofade = 0, OFADE = 1;   // the output switch's crossfade (samples left, length)
     void glideStep() {
-        const double a = 1 - std::exp(-GS / (GLIDE_TAU * srate));
+        const double a = 1 - std::exp(-gs / (GLIDE_TAU * srate));
         Params c = tgt;   // the switches and calibrations at once
         auto mv = [&](double cur, double t) { const double v = cur + (t - cur) * a; return std::abs(t - v) < 1e-3 ? t : v; };
         c.volume = mv(p.volume, tgt.volume); c.treble = mv(p.treble, tgt.treble); c.middle = mv(p.middle, tgt.middle); c.bass = mv(p.bass, tgt.bass);
-        c.presence = mv(p.presence, tgt.presence); c.clip = mv(p.clip, tgt.clip); c.sag = mv(p.sag, tgt.sag); c.master = mv(p.master, tgt.master);
+        c.presence = mv(p.presence, tgt.presence); c.clip = mv(p.clip, tgt.clip); c.sag = mv(p.sag, tgt.sag);
+        // (v0.5 final, amp-sanity's walk HF share) SUMME and LAUT glide through two poles (critically damped: no initial velocity). Their
+        // level law is 0 at 0, so a one-pole glide out of 0 crossed the law's steep start (0 to -40 dB) in a quarter of a millisecond: from
+        // Master 0 the level came up within about 1 ms, where from 0.3 it glided over about 11 ms (+43 dB of HF share, 44.1 kHz walk 2)
+        if (!masterFine) { gm1 = mv(gm1, tgt.master); c.master = mv(p.master, gm1); } else c.master = p.master;
+        gv1 = mv(gv1, tgt.volume); c.volume = mv(p.volume, gv1);
         // (v0.5 final, the review) Drive always glides, across its switch too (it switches in at the first step, with almost none of the
         // blend), and slower than the other knobs (DRIVE_TAU), slower than its limiter's 50 ms averaging detector: jumping across the switch
         // to Drive 10 at once started the stage from its reset at full gain, and the burst got through the fade (crunch, Drive 0 -> 10:
         // -30 dBFS above 3 kHz, 8.5x the note's largest step)
-        { const double ad = 1 - std::exp(-GS / (DRIVE_TAU * srate)), v = p.drive + (tgt.drive - p.drive) * ad; c.drive = std::abs(tgt.drive - v) < 1e-3 ? tgt.drive : v; }
-        { const double ab = 1 - std::exp(-GS / (BRIGHT_TAU * srate)), bt = tgt.bright ? 1.0 : 0.0, nb = brightPos + (bt - brightPos) * ab; brightPos = std::abs(bt - nb) < 1e-3 ? bt : nb; }
-        { const double ab = 1 - std::exp(-GS / (BRIGHT_TAU * srate)), st = tgt.shift ? 1.0 : 0.0, ns = shiftPos + (st - shiftPos) * ab; shiftPos = std::abs(st - ns) < 1e-3 ? st : ns; }
+        { const double ad = 1 - std::exp(-gs / (DRIVE_TAU * srate)), v = p.drive + (tgt.drive - p.drive) * ad; c.drive = std::abs(tgt.drive - v) < 1e-3 ? tgt.drive : v; }
+        { const double ab = 1 - std::exp(-gs / (BRIGHT_TAU * srate)), bt = tgt.bright ? 1.0 : 0.0, nb = brightPos + (bt - brightPos) * ab; brightPos = std::abs(bt - nb) < 1e-3 ? bt : nb; }
+        { const double ab = 1 - std::exp(-gs / (BRIGHT_TAU * srate)), st = tgt.shift ? 1.0 : 0.0, ns = shiftPos + (st - shiftPos) * ab; shiftPos = std::abs(st - ns) < 1e-3 ? st : ns; }
         update(c, false);
-        if (c == tgt && brightPos == (tgt.bright ? 1.0 : 0.0) && shiftPos == (tgt.shift ? 1.0 : 0.0)) gliding = false;
+        if (c == tgt && gm1 == tgt.master && gv1 == tgt.volume && brightPos == (tgt.bright ? 1.0 : 0.0) && shiftPos == (tgt.shift ? 1.0 : 0.0)) gliding = false;
     }
 
     // ---------------------------------------------------------------- circuit
@@ -508,8 +530,8 @@ public:
     } lp;
     jk::Network<4> lN;   // Q1 follower -> Cin -> Ra -> v (Rb): the limiter's divider
     jk::JCap lgs, lgd;   // the VCR J201's junction capacitances
-    double lv = 0, lvg = 0, lenv = 0, lsm = 0, lVc = -6, lVth = 1, lT = 1 / 384000.0, lvP = 0, lhv = 0, lhpA = 0, lhpB = 1, lClean = 0, lpk = 0;
-    void limReset() { lN.initDC(q1.vd0); lv = lvg = lenv = lsm = lvP = lhv = lpk = 0; lVc = lp.VcMin; lgs.rest(lVc / 2); lgd.rest(lVc / 2); }
+    double lv = 0, lvg = 0, lenv = 0, lsm = 0, lVc = -6, lVth = 1, lVthS = 1, lT = 1 / 384000.0, lvP = 0, lhv = 0, lhpA = 0, lhpB = 1, lClean = 0, lpk = 0;
+    void limReset() { lN.initDC(q1.vd0); lVthS = lVth; lv = lvg = lenv = lsm = lvP = lhv = lpk = 0; lVc = lp.VcMin; lgs.rest(lVc / 2); lgd.rest(lVc / 2); }
     // one sample of the limiter: returns the makeup amp's output about the reference (LREF, the 18 V supply's mid-rail: a divider and a buffer)
     inline double limiter(double b1) {
         const double vth = lN.injV(b1), rth = lN.Zi, Rg = lp.Rg;
@@ -549,7 +571,10 @@ public:
         }
         if (LIM_AVG) { if (LIM_AV2 > 0) { const double k2 = lT / (LIM_AV2 * lp.Ca); lsm = (lsm + k2 * e) / (1 + k2); } else lsm = e; }   // (round 9b) the averager drives the control amp through a buffer (LIM_AV2: a second buffered RC)
         else { const double ks = lT / (lp.Rsm * lp.Csm); lsm = (lsm + ks * e) / (1 + ks); }
-        lVc = clampd(lp.K * (lsm - lVth) - lp.Voff, lp.VcMin, lp.VcMax);
+        // (v0.5 final, amp-sanity's walks) the threshold reaches the control amp through 10k / 1u (10 ms), as Clip's bias reaches its
+        // references: a fast Drive move (10 -> 8.26) swung the threshold within milliseconds and the VCR's gain with it, +9 dB of HF share
+        { const double kth = lT / 10e-3; lVthS = (lVthS + kth * lVth) / (1 + kth); }
+        lVc = clampd(lp.K * (lsm - lVthS) - lp.Voff, lp.VcMin, lp.VcMax);
         return m;
     }
     jk::Network<6> dN;    // Drive: Q1 follower -> 1k -> 47n -> 39k -> 100k log pot (3.3k below it) -> 47k gate stopper -> Drive stage gate
@@ -566,6 +591,10 @@ public:
     Biquad chp, cp1, cp2, clp1, clp2;
     double a1 = 0, a2 = 0, csc = 4.12 / 14.12, gout = 1;
     bool con = false, don = false, built = false; int xf = 0, XF = 32768;   // Drive switch fade: ~85 ms
+    // (v0.5 final, amp-sanity's walks) the fade is a smoothstep of min(1, XF_SPEED t): the linear one's kink where it ended (43 ms after a
+    // Drive 0 -> 8 move) read +6.3 dB of HF share on a ringing chord
+    static double xfShape(double u) { u = clampd(u, 0, 1); return u * u * (3 - 2 * u); }
+    static double xfShapeInv(double w) { double lo = 0, hi = 1; for (int i = 0; i < 40; ++i) { const double m = 0.5 * (lo + hi); if (xfShape(m) < w) lo = m; else hi = m; } return 0.5 * (lo + hi); }
 #if UH20_TUNE
     static inline const double XF_SPEED = std::getenv("XFS") ? std::atof(std::getenv("XFS")) : 2.0;
 #else
@@ -981,7 +1010,7 @@ public:
             double ac = (1 - dw) * (b1 - q1.vd0) + dw * (bs - qd.vd0);
 #endif
             if (xf > 0) {   // the switch moving while playing: a short crossfade, so it neither clicks nor thumps
-                const double t = 1.0 - (double)--xf / XF, wa = std::min(1.0, XF_SPEED * t), on = don ? wa : 1 - wa;
+                const double t = 1.0 - (double)--xf / XF, wa = xfShape(XF_SPEED * t), on = don ? wa : 1 - wa;
                 ac = (1 - on) * (b1 - q1.vd0) + on * ac;
             }
             b1 = q1.vd0 + ac;
@@ -1042,6 +1071,13 @@ public:
         return p.output == 1 ? y : c;
     }
 
+    // the Master pot's network (Q3's follower -> 4.7k -> 1u -> 4.7k -> Master -> 1u -> the pair's gate), rebuilt alone while SUMME glides
+    // near 0 (see tick)
+    void masterNet(double master, double fs) {
+        const double ma = clampd(masterLaw(master / 10), 0.0005, 0.9995);
+        { auto& n = rN3; n.clear(); n.rs = 4700; n.inj = 4; n.C(0, 1, 1e-6); n.R(1, 2, 4700); n.R(2, -1, 1e9);   // Q3 follower, 47k / 10
+          n.R(2, 3, 100e3 * (1 - ma)); n.R(3, -1, 100e3 * ma); n.C(3, 4, 1e-6); n.R(4, -1, 100e3); if (PW_STOP > 0) { n.R(4, 5, PW_STOP); n.out = 5; n.inj = 5; } else n.out = 4; n.build(fs); }
+    }
     void update(const Params& np, bool force) {
         const bool first = !built;
         if (!first && np.output != p.output) { OFADE = std::max(1, (int)(0.010 * FSI)); ofade = OFADE - ofade; }
@@ -1108,9 +1144,7 @@ public:
               if (clipSnap || !con) { clipSnap = false; gDrv = gDrvT; gMk = gMkT; gProd = gDrvT * gMkT; } if (biasSnapPost) { biasSnapPost = false; postG = postGT; } }
             ccin.firstOrder(0, CLIP_CIN * 100e3, 1, CLIP_CIN * 100e3, K); cref.firstOrder(1, 0, 1, CLIP_CIN * 100e3, K);   // (round 9) the return buffer's reference: the follower through 100k / 2.2u, the coupling's exact complement, so Clip switches in seamlessly   // (round 7) 2.2 uF into the op-amp's 100k bias resistor: 0.72 Hz (10 uF stored the LEDs' asymmetric mean for seconds after hard playing)
         }
-        const double ma = clampd(masterLaw(p.master / 10), 0.0005, 0.9995);
-        { auto& n = rN3; n.clear(); n.rs = 4700; n.inj = 4; n.C(0, 1, 1e-6); n.R(1, 2, 4700); n.R(2, -1, 1e9);   // Q3 follower, 47k / 10
-          n.R(2, 3, 100e3 * (1 - ma)); n.R(3, -1, 100e3 * ma); n.C(3, 4, 1e-6); n.R(4, -1, 100e3); if (PW_STOP > 0) { n.R(4, 5, PW_STOP); n.out = 5; n.inj = 5; } else n.out = 4; n.build(fs); }
+        masterNet(p.master, fs);
         {   // Presence gang B: the treble shelf, (1 + s t A) / (1 + s t) above 5 (A = its gain at the top), the inverse below; t puts
             // the shelf's middle at PRES_FC
             const double db = PRES_DB * (clampd(p.presence, 0, 10) - 5) / 5, A = std::pow(10.0, std::abs(db) / 20), t = 1 / (2 * kPi * PRES_FC * std::sqrt(A)), K = 2 * fs;
@@ -1163,8 +1197,8 @@ public:
             // a reversal mid-fade continues from the mix it has reached: the fade is shaped min(1, XF_SPEED t), so mapping the count
             // (xf = XF - xf, right only for a linear fade) jumped a finished fade-out straight back to fully on (a click 25x its neighbours'
             // in the deep tier's knob walks, Drive 0.42 -> 0.049 -> 7.1 in 32 ms)
-            const double t0 = xf > 0 ? 1.0 - (double)xf / XF : 1.0, w0 = std::min(1.0, XF_SPEED * t0), c = xf > 0 ? (don ? w0 : 1 - w0) : (don ? 1.0 : 0.0);
-            const double tn = (donNew ? c : 1 - c) / XF_SPEED;          // the new fade's start, where its mix equals c
+            const double t0 = xf > 0 ? 1.0 - (double)xf / XF : 1.0, w0 = xfShape(XF_SPEED * t0), c = xf > 0 ? (don ? w0 : 1 - w0) : (don ? 1.0 : 0.0);
+            const double tn = xfShapeInv(donNew ? c : 1 - c) / XF_SPEED;          // the new fade's start, where its mix equals c
             xf = std::max(1, (int)std::lround(XF * (1 - tn)));
         }
         don = donNew;

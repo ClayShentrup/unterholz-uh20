@@ -298,6 +298,25 @@ int main(int argc, char** argv) {
         f.ltp.Vn = -Engine::LTP_V + 4; f.ltp.Vp = Engine::LTP_V - f.sp.kP * 4; const double d0 = f.ltp.d20; f.ltp.settle();
         check(std::abs(f.ltp.d2 - d0) < 0.15, "Sag: the pair's resting output stays put with its rails 4 V down", "%.3f V moved (limit %.2f)", std::abs(f.ltp.d2 - d0), 0.15);
     }
+    {   // (v0.5 final, amp-sanity's walks) SUMME out of 0 glides like any other move: the level law is 0 at 0, and a one-pole glide crossed
+        // its steep start in a quarter of a millisecond (from 0 the level rose within 1 ms, from 0.3 over 11 ms: +43 dB of HF share). The HF
+        // share (above 4 kHz, re the broadband level, 2 ms frames) in the 20 ms after a jump to 7.84 may not exceed the same jump's from 0.3 by 3 dB
+        auto hfShare = [&](double m0) {
+            Engine e; Params p = P({{"master", m0}, {"output", 1}}); start(e, p);
+            Biquad h1, h2; h1.hp2(4000, 0.5412, FS); h2.hp2(4000, 1.3066, FS);
+            const int n0 = (int)(0.5 * FS), fl = (int)(0.002 * FS); std::vector<double> sh, lv; double eh = 0, eb = 0; int k = 0;
+            for (int i = 0; i < n0 + (int)(0.1 * FS); ++i) {
+                if (i == n0) { p.master = 7.841; e.setParams(p); }
+                const double y = e.tick(0.1 * std::sin(2 * kPi * 196 * i / FS) + 0.1 * std::sin(2 * kPi * 247 * i / FS)), hy = h2.process(h1.process(y));
+                if (i >= n0) { eh += hy * hy; eb += y * y; if (++k == fl) { sh.push_back(db(eh / (eb + 1e-30))); lv.push_back(db(eb / fl)); eh = eb = 0; k = 0; } }
+            }
+            // the frames of the first 20 ms that are within 40 dB of the settled level (as amp-sanity's walk metric: a near-silent frame's share is noise)
+            double best = -300; for (size_t j = 0; j < 10 && j < sh.size(); ++j) if (lv[j] > lv.back() - 40) best = std::max(best, sh[j]);
+            return best;
+        };
+        const double s0 = hfShare(0), s3 = hfShare(0.3);
+        check(s0 <= s3 + 3, "SUMME 0 -> 7.84 glides like 0.3 -> 7.84 (HF share)", "%.1f dB over the move from 0.3 (limit %.0f)", s0 - s3, 3);
+    }
     {   // Clip (v0.5, a character knob) takes over the clipping without adding gain: for a soft note far below every knee, Clip 10
         // renders what Clip 0 does (the drive G and its return 1 / G cancel; the hold, its makeup and the jacks' makeup are pure gains: round 10c), at clean and hot settings alike
         for (auto& [nm, base] : std::vector<std::pair<const char*, Params>>{{"clean", Params{}}, {"volume 8", P({{"volume", 8}})}, {"drive 8", P({{"drive", 8}})}}) {
