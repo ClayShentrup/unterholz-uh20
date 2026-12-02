@@ -829,7 +829,7 @@ public:
     };
     const LedTable& ledTable() const { static const LedTable T(cp.Rs, cp.Vsat, ISLED2, NVT2, ISLED, NVT1); return T; }
     double ledU1 = 0, ledH1 = 0; bool ledFresh = true;
-    double cbias = 0, cbiasH = 0, cbiasT = 0, kbias = 1; bool biasFresh = true, clipSnap = true, biasSnapPost = true;   // cbiasT: the DAC's setting; cbias: the reference after its 10k / 1u RC
+    double cbias = 0, cbiasH = 0, cbiasT = 0, kbias = 1, kclip = 1; bool biasFresh = true, clipSnap = true, biasSnapPost = true;   // cbiasT: the DAC's setting; cbias: the reference after its 10k / 1u RC
     static double biasFracOf(double clip, double lo, double pw) { return std::pow(clampd((clip - lo) / (10 - lo), 0, 1), pw); }   // the LEDs' bias (tune prototype): the drive's reference offset and the string's output there
 #if UH20_TUNE
 #define UH20_ENVD(n, d) (std::getenv(n) ? std::atof(std::getenv(n)) : (d))
@@ -963,7 +963,7 @@ public:
         if (con) {   // CLIP: Q1's follower -> 2.2 uF -> drive stage (G) -> Rs -> the LEDs -> buffer -> 1 / G -> buffer, back at the follower's level
             // (the op-amp's output saturates smoothly within 0.5 V of its swing, as an output stage does: a hard clamp aliased)
             // the drive and the product drive x return glide; the return is their ratio, so the small-signal gain never leaves its setting mid-glide
-            cbias += (cbiasT - cbias) * kbias; cbiasH = cbias; gDrv += (gDrvT - gDrv) * kbias; gProd += (gDrvT * gMkT - gProd) * kbias; gMk = gProd / gDrv;
+            cbias += (cbiasT - cbias) * kbias; cbiasH = cbias; gDrv += (gDrvT - gDrv) * kclip; gProd += (gDrvT * gMkT - gProd) * kclip; gMk = gProd / gDrv;
             const double u = gDrv * cinOut + cbias, v = softRail(u, -cp.Vsat, cp.Vsat, 0.5); ledV = v;   // cbias: the drive op-amp's reference (0 unless CBIAS)
             if (ledFresh) { ledFresh = false; ledU1 = u; ledH1 = ledTable().Hv(u); }   // (the gangs are snapped at the switch-in: see update())   // switched in: the antiderivative starts at this sample
             // the LEDs: two in series conduct on the positive swing, one on the negative
@@ -1134,6 +1134,9 @@ public:
             // (clicks, 2026-11-30) the DAC reaches both references through 10k / 1u (10 ms): a knob move that changes the bias (a Drive move
             // shifts its fades) glides instead of stepping the clipped signal's mean (21x the largest step before it at Master 0)
             cbiasT = biasVolts(p) * biasFrac(p); kbias = 1 - std::exp(-1 / (10e3 * 1e-6 * fs));
+            // (v0.5 final, amp-sanity's walks) the PGA2311 gangs ramp over 20 ms (the controller's ramp): at 10 ms a TIEF switch, a Master
+            // drop 10 ms later and Clip 7.4 together read +6.1 dB of HF share (96 kHz walk, CI tier)
+            kclip = 1 - std::exp(-1 / (20e-3 * fs));
             if (biasFresh) { biasFresh = false; cbias = cbiasT; clipSnap = true; biasSnapPost = true; } cbiasH = cbias;   // the return buffer is referenced to the same bias voltage (the string's leakage at rest, under 1 mV through Rs, passes as DC to the AC-coupled stages)
             { const double tr = std::pow(10.0, clipTrimDb(p) / 20), on = onsetAt(p.drive, p.volume, p.master);
               const double mk = std::pow(std::max(G * std::pow(tr, TR_LED), G0T) / G0T, MKB + MKH * std::max(0.0, std::log(MK_ON / std::max(on, ONSET_MIN))));   // the makeup at the held drive

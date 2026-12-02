@@ -78,10 +78,12 @@ amp-sanity's refined walk metric (HF share over the sides) and its low host rate
    bias reaches its references. This is still exact at a fixed setting.
 4. **The Drive switch's fade.** The fade is now a smoothstep. The linear fade's kink where it ended (43 ms after Drive 0 -> 8)
    read +6.3 dB.
+5. **Clip's gain gangs.** The PGA2311 gangs ramp over 20 ms (the controller's ramp; the bias's 10k / 1u stays 10 ms). At 10 ms, a
+   TIEF switch, a Master drop 10 ms later and Clip 7.4 together read +6.1 dB (a 96 kHz CI-tier walk).
 
-Walks, clicks and switches at the full tier: 1 of 48 walks flagged, the 8 kHz walk 6 in 257-sample blocks. At 8 kHz a 257-sample
-block (32 ms) merges two of the walk's moves (Master 0 -> 6.56 -> 2.65), so the odd-block render plays a different automation, 8 dB
-louder; the old engine flagged it too. The suite owner has proposed to the lead a principled exclusion for merged moves.
+With the suite settled on 2026-12-02 (the lead's merged-move ruling: where an odd block size merges moves, those windows are judged by HF
+share on the odd-block render), walks, clicks, switches and the low host rates pass at the full tier: 0 of 100 failed, 48 walks,
+1158 merged-move windows judged by HF share. The CI tier: 0 of 133 failed.
 
 ### SAG: judged on its own measures
 

@@ -472,6 +472,21 @@ def held_note():
 
 HELD_S = 2.5   # how long held_chord and held_note sound before their 0.5 s of silence
 
+def pump_pluck(f=196.0, a=0.3, dur=2.5, tau=0.8, seed=0):
+    """(2026-12-02) the UH-20 knob table's pluck: 11 harmonics at 1/h, each decaying with tau / (1 + 0.3 h), peak a in the first
+    100 ms, a 2 ms fade-in, after 100 ms of silence"""
+    rng = np.random.default_rng(seed); t = np.arange(int(dur * SR)) / SR; x = np.zeros_like(t)
+    for h in range(1, 12): x += (1 / h) * np.sin(2 * np.pi * f * h * t + rng.uniform(0, 6.28)) * np.exp(-t / (tau / (1 + 0.3 * h)))
+    x *= a / np.abs(x[:SR // 10]).max(); n = int(0.002 * SR); x[:n] *= np.linspace(0, 1, n)
+    return np.concatenate([np.zeros(SR // 10), x])
+
+def pluck_late_rise(y, onset_s=0.1):
+    """(2026-12-02) the pluck's late rise, dB: the 5 ms rms envelope's largest from 30 to 300 ms after the onset, less its largest in
+    the first 10 ms (the attack)"""
+    n = int(0.005 * SR); e = 20 * np.log10(np.sqrt(np.convolve(np.asarray(y, float) ** 2, np.ones(n) / n, "same")) + 1e-12)
+    i0 = int(onset_s * SR); seg = e[i0:i0 + int(0.3 * SR)]
+    return float(seg[int(0.03 * SR):].max() - seg[:int(0.01 * SR)].max())
+
 def rise_db(y, skip=0.15, until=HELD_S):
     """how far the 100 ms loudness climbs above its lowest point so far, after the first `skip` s (within 40 dB of its peak),
     over the windows that end by `until` s: while the held input still sounds. (The input then stops dead, and an amp's
@@ -507,6 +522,10 @@ def t_pump(amp, R, pool, quick, di):
             for s in sigs: keys[(tuple(sorted(kn.items())), s)] = (kn, s)
     res = dict(pool.map(lambda kv: (kv[0], rise_db(amp.render(sigs[kv[1][1]], kv[1][0], cab=False))), keys.items()))
     r_in = {nm: rise_db(x) for nm, x in sigs.items()}
+    # (2026-12-02, the lead via the UH-20 builder) a pluck's late rise is the "dip that swells back" case, gated with the same limit
+    pl = pump_pluck(); lr = dict(pool.map(lambda c: (c[0], pluck_late_rise(amp.render(pl, c[1], cab=False))), cases))
+    for c in cases:
+        R.check("pump", f"{c[0]}: pluck", lr[c[0]] <= LIMITS["pump_db"], f"a 0.3 FS pluck at 196 Hz rises {lr[c[0]]:+.2f} dB from its attack (the 5 ms envelope's largest in the first 10 ms) to its largest 30-300 ms after the onset (limit {LIMITS['pump_db']:g})")
     for c in cases:
         k = tuple(sorted(c[1].items())); k0 = tuple(sorted(base0(c[1]).items()))
         stiff = (not has) or dict(base := {**amp.s.get("fixed", {}), **amp.s["base"], **c[1]}).get(sk, 0) < 0.05
@@ -899,6 +918,15 @@ def fuzz_signal():
     x = guitar_di(seed=3)[:int(4 * SR)].copy(); x[-int(0.01 * SR):] *= np.linspace(1, 0, int(0.01 * SR))
     return np.concatenate([x, np.zeros(4 * SR)])
 
+def render_with_tap(amp, x, kn):
+    """(2026-12-02) a render that also writes the pedal-output tap (spec pedal_tap_arg names the renderer's argument): (output,
+    the tap's first channel), the tap None if the renderer wrote none"""
+    import soundfile as sf
+    tp = os.path.join(amp.tmp, f"tap_{os.getpid()}_{np.random.randint(1 << 30)}.wav")
+    y = amp.render(x, dict(kn, **{amp.s["pedal_tap_arg"]: tp}), keep_channels=True)
+    if not os.path.exists(tp): return y, None
+    t, _ = sf.read(tp, dtype="float64"); os.remove(tp); return y, (t[:, 0] if t.ndim == 2 else t)
+
 def blocking_dips(y, x, loud):
     """output frames (10 ms) that fall fuzz_block_db under the output's own last 50 ms while the input did not fall, in runs:
     the longest run in ms"""
@@ -906,12 +934,14 @@ def blocking_dips(y, x, loud):
     bad = np.zeros(m, bool)
     for i in range(5, m):
         if not loud[i]: continue
-        dy = ey[i] - ey[i - 5:i].max(); dx = ex[i] - ex[i - 5:i].max()
+        # (2026-12-02) both drops clamped at fuzz_block_floor_db (40 dB): past it a frame is silent, and comparing two silences'
+        # depths (an amp output of exact zeros against a pedal tap's residue) would read a gated pedal as the amp blocking
+        dy = max(ey[i] - ey[i - 5:i].max(), -LIMITS["fuzz_block_floor_db"]); dx = max(ex[i] - ex[i - 5:i].max(), -LIMITS["fuzz_block_floor_db"])
         bad[i] = dy - min(dx, 0) < -LIMITS["fuzz_block_db"]
     runs = np.diff(np.flatnonzero(np.diff(np.concatenate([[0], bad.astype(int), [0]]))))[::2] if bad.any() else [0]
     return max(runs) * FL / SR * 1000
 
-LIMITS.update({"fuzz_silent_margin_db": 6.0})
+LIMITS.update({"fuzz_silent_margin_db": 6.0, "fuzz_block_floor_db": 40.0})
 _LAWS = {}
 def level_laws(amp, x, fx_off):
     """(cached per amp) each level knob's small-signal law: the fuzz signal's playing level at base with that knob at 0, 0.25, 0.5,
@@ -937,6 +967,24 @@ def fuzz_one(amp, kn, x, fx_off):
     """every per-setting check on one random setting; returns a list of problems"""
     bad = []; y = amp.render(x, kn, keep_channels=True); n_play = int(4 * SR)
     if not np.all(np.isfinite(y)): return ["NaN/Inf in the output"], -200.0
+    # (2026-12-01, ruled) blocking is a bias shift in the amp: measured at the amp's output with the time-based effects after it
+    # bypassed (fx_knobs, less any the spec lists in fx_pre: ahead of the gain stages, kept in); pedals and the amp stay in. An
+    # effect's tail ending can only mimic blocking (Rindu random 129: a starved fuzz's sputter plus one echo repeat ending)
+    fx_time = {f: 0 for f in amp.s.get("fx_knobs", []) if f not in amp.s.get("fx_pre", [])}
+    # (2026-12-02, the lead's refinement) blocking is judged against the amp's own input: where the spec names the renderer's
+    # pedal-output tap (pedal_tap_arg, e.g. "pedal_tap": it writes what the amp's input sees, after the pedal, to that file), the
+    # output's dip counts only beyond the tap's own dip over the same window (a starved fuzz's gating, verified in its netlist and
+    # passed straight through by a linear amp, is not the amp blocking); the tap high-passed at 20 Hz first (a starved fuzz leaves
+    # DC the amp's input coupling blocks, which would hold the tap's envelope up through decays). Without a tap: the guitar input
+    xin = x
+    if amp.s.get("pedal_tap_arg"):
+        yb, tp = render_with_tap(amp, x, dict(kn, **fx_time))
+        if tp is None or not np.all(np.isfinite(tp)): return ["no finite pedal-output tap (spec pedal_tap_arg)"], -200.0
+        from scipy.signal import butter, sosfilt
+        xin = sosfilt(butter(2, 20, "hp", fs=SR, output="sos"), tp)
+    else:
+        yb = y if not any(float(kn.get(f, 0)) > 0 for f in fx_time) else amp.render(x, dict(kn, **fx_time), keep_channels=True)
+    if not np.all(np.isfinite(yb)): return ["NaN/Inf in the output (effects bypassed)"], -200.0
     mutes = muted(amp, kn); sus = matches(kn, amp.s.get("sustain_by_design", []))
     ex = env_db(x); loud = ex > ex.max() - 30
     for c in range(y.shape[1]):
@@ -955,9 +1003,10 @@ def fuzz_one(amp, kn, x, fx_off):
         if tN > -70 and tN > t1 + LIMITS["fuzz_tail_grow_db"]: bad.append(f"ch{c + 1} tail grows {t1:.0f} -> {tN:.0f} dBFS (runaway)")
         elif tN > -70 and not sus and tN > t1 - LIMITS["fuzz_tail_fall_db"]: bad.append(f"ch{c + 1} tail does not die away ({t1:.0f} -> {tN:.0f} dBFS: self-oscillation?)")
         if pk_tail > pk_play + LIMITS["fuzz_bound_db"] and pk_tail > -40: bad.append(f"ch{c + 1} tail peak {pk_tail:.0f} dBFS over the playing's {pk_play:.0f}")
-        if not mutes and not any(kn.get(f, 0) > 0.05 for f in amp.s.get("fx_dynamic", [])) and rp > -60:
-            ms = blocking_dips(play, x[:n_play], loud[:len(env_db(play))])
-            if ms >= LIMITS["fuzz_block_ms"]: bad.append(f"ch{c + 1} blocking: the output drops out for {ms:.0f} ms")
+        pb = yb[:n_play, min(c, yb.shape[1] - 1)]
+        if not mutes and db(np.mean(pb ** 2)) > -60:
+            ms = blocking_dips(pb, xin[:n_play], loud[:len(env_db(pb))])
+            if ms >= LIMITS["fuzz_block_ms"]: bad.append(f"ch{c + 1} blocking: the amp's output drops out for {ms:.0f} ms" + (" beyond its input (the pedal's output)" if xin is not x else "") + (" (time-based effects bypassed)" if yb is not y else ""))
     dyn = any(kn.get(f, 0) > 0.05 for f in amp.s.get("fx_dynamic", []))   # a swell empties the dry at each onset: the echoes' sides differ by design
     if y.shape[1] == 2 and not mutes and not dyn:
         el, er = env_db(y[:n_play, 0]), env_db(y[:n_play, 1]); m = min(len(el), len(loud)); act = loud[:m]
@@ -1095,8 +1144,12 @@ def t_rates_all(amp, R, pool, quick, di):
     """every common host rate, 44.1 to 192 kHz: finite, the same level (rate_level_db) and spectrum (rate_band_db, 60 Hz -
     8 kHz) as 48 kHz, at the hot corners, the effects in, and a few random settings (effects included); the tail still dies"""
     from scipy.signal import resample_poly
-    print("rates (all): 44.1, 48, 88.2, 96, 176.4 and 192 kHz agree, effects in and out")
+    print("rates (all): 44.1, 48, 88.2, 96, 176.4 and 192 kHz agree, effects in and out; 8, 11.025 and 16 kHz finite and bounded")
     rates = [(44100, (147, 160)), (48000, (1, 1)), (88200, (147, 80)), (96000, (2, 1)), (176400, (147, 40)), (192000, (4, 1))]
+    # (2026-12-02, the lead via Rindu's review) the low host rates: Rindu's effects set filters above Nyquist there and blew up
+    # (1e25 / inf). Judged finite, bounded (walk_peak_dbfs) and with a tail that dies; their level and bands against 48 kHz are a
+    # diagnostic (the input itself loses everything over a quarter of 16 kHz, so the distortion they drive differs by design)
+    low = [(8000, (1, 6)), (11025, (147, 640)), (16000, (1, 3))]; rates = rates + low; lowset = {sr for sr, _ in low}
     clip = di[:int(6 * SR)]
     fxk = {f: 5 for f in amp.s.get("fx_knobs", []) if f not in amp.s.get("fx_dynamic", [])}
     cases = hot_corners(amp)[:3] + ([("effects 5", dict({k: v for f in fxk for k, v in amp.s.get("fx_context", {}).get(f, {}).items()}, **fxk))] if fxk else [])
@@ -1112,14 +1165,20 @@ def t_rates_all(amp, R, pool, quick, di):
     for n, kn in cases:
         ref = res[(n, 48000)][1]; bad = []; worst_l = worst_b = 0.0
         if muted(amp, kn) or db(np.mean(ref ** 2)) < -70: R.check("rates_all", n, all(res[(n, sr)][0] for sr, _ in rates), "muted setting: finite at every rate"); continue
+        lowd = []
         for sr, _ in rates:
             fin, y = res[(n, sr)]
             if not fin: bad.append(f"{sr / 1000:g} kHz NaN/Inf"); continue
+            if sr in lowset:
+                pk = 20 * np.log10(np.abs(y).max() + 1e-12)
+                if pk > LIMITS["walk_peak_dbfs"]: bad.append(f"{sr / 1000:g} kHz peak {pk:.1f} dBFS (limit {LIMITS['walk_peak_dbfs']:g})")
+                lowd.append(f"{sr / 1000:g} kHz level {loud_level(y[:, 0]) - loud_level(ref[:, 0]):+.1f} dB")
+                continue
             for c in range(y.shape[1]):
                 dl = loud_level(y[:, c]) - loud_level(ref[:, c]); bd = np.max(np.abs(third_octaves(y[:, c])[1][band] - third_octaves(ref[:, c])[1][band]))
                 worst_l = max(worst_l, abs(dl)); worst_b = max(worst_b, bd)
                 if abs(dl) > LIMITS["rate_level_db"] or bd > LIMITS["rate_band_db"]: bad.append(f"{sr / 1000:g} kHz ch{c + 1}: level {dl:+.2f} dB, worst band {bd:.1f} dB")
-        R.check("rates_all", n, not bad, "; ".join(bad[:4]) if bad else f"level within {worst_l:.2f} dB, bands within {worst_b:.1f} dB of 48 kHz")
+        R.check("rates_all", n, not bad, ("; ".join(bad[:4]) if bad else f"level within {worst_l:.2f} dB, bands within {worst_b:.1f} dB of 48 kHz") + ("; low rates finite and bounded (diagnostic: " + ", ".join(lowd) + ")" if lowd else ""))
 
 def t_presets(amp, R, pool, quick, di):
     """every factory preset: finite, no DC, not silent, both channels alive, its tail dies away, its loudness near the other
@@ -1135,8 +1194,11 @@ def t_presets(amp, R, pool, quick, di):
         soft = [harmonic_shares(amp.render(sine(f, a), dict(kn, **fx_off)), f)[0] for f in (110, 196) for a in (0.03, 0.2)]
         alias = max(harmonic_shares(amp.render(sine(f, 0.2), dict(kn, **fx_off)), f)[1] for f in (880, 1318))
         pump = rise_db(amp.render(held_chord(), dict(kn, **fx_off), cab=False)) if "rise_db" in globals() else 0.0
-        return p, y, soft, alias, pump
-    out = list(pool.map(run, ps)); lv = {p["name"]: loud_level(0.5 * (y[:, 0] + y[:, -1])) for p, y, *_ in out}; med = float(np.median(list(lv.values())))
+        fx_time = {f: 0 for f in amp.s.get("fx_knobs", []) if f not in amp.s.get("fx_pre", [])}   # (2026-12-01, ruled) blocking's scope
+        yb = y if not any(float(kn.get(f, 0)) > 0 for f in fx_time) else amp.render(x, dict(kn, **fx_time), keep_channels=True)
+        return p, y, soft, alias, pump, yb
+    out6 = list(pool.map(run, ps)); ybs = {p["name"]: yb for p, y, soft, alias, pump, yb in out6}
+    out = [(p, y, soft, alias, pump) for p, y, soft, alias, pump, yb in out6]; lv = {p["name"]: loud_level(0.5 * (y[:, 0] + y[:, -1])) for p, y, *_ in out}; med = float(np.median(list(lv.values())))
     n_play = int(12 * SR); ex = env_db(x[:n_play]); loud = ex > ex.max() - 30
     for p, y, soft, alias, pump in out:
         bad = []; kn = p["knobs"]
@@ -1149,9 +1211,9 @@ def t_presets(amp, R, pool, quick, di):
             if dc > LIMITS["fuzz_dc_dbfs"]: bad.append(f"ch{c + 1} DC {dc:.0f} dBFS")
             if db(np.mean(yc[:n_play] ** 2)) < LIMITS["fuzz_silent_dbfs"]: bad.append(f"ch{c + 1} silent")
             if tl > -70 and not matches(kn, amp.s.get("sustain_by_design", [])): bad.append(f"ch{c + 1} still {tl:.0f} dBFS 8 s after the playing")
-            if not any(kn.get(f, 0) > 0.05 for f in amp.s.get("fx_dynamic", [])):
-                ms = blocking_dips(yc[:n_play], x[:n_play], loud)
-                if ms >= LIMITS["fuzz_block_ms"]: bad.append(f"ch{c + 1} blocking {ms:.0f} ms")
+            yb_ = ybs[p["name"]]
+            ms = blocking_dips(yb_[:n_play, min(c, yb_.shape[1] - 1)], x[:n_play], loud)   # (2026-12-01) the amp's output, time-based effects bypassed
+            if ms >= LIMITS["fuzz_block_ms"]: bad.append(f"ch{c + 1} blocking {ms:.0f} ms" + (" (time-based effects bypassed)" if yb_ is not y else ""))
         clean = min(soft[1] - soft[0], soft[3] - soft[2]); sd = max(soft[0], soft[2])
         if clean < LIMITS["touch_db"]: bad.append(f"cleans up only {clean:.1f} dB from hard to soft picking")
         if sd > amp.s.get("soft_thd_max_db", -6.0): bad.append(f"soft-picking distortion {sd:.1f} dB")
@@ -1253,7 +1315,7 @@ def attack_db(y):
 
 def hf_frames(y, sr=SR):
     from scipy.signal import butter, sosfilt
-    h = sosfilt(butter(4, 4000, "hp", fs=sr, output="sos"), y); n = int(0.002 * sr)
+    h = sosfilt(butter(4, min(4000.0, 0.35 * sr), "hp", fs=sr, output="sos"), y); n = int(0.002 * sr)   # (2026-12-02) under Nyquist at 8 kHz
     k = len(h) // n; return 10 * np.log10(np.mean(h[:k * n].reshape(k, n) ** 2, 1) + 1e-30)
 
 def t_switches(amp, R, pool, quick):
@@ -1550,6 +1612,77 @@ def quarter_floor(amp, k, cn):
     f = amp.s.get("quarter_floors", {}).get(k, {}).get(cn, {})
     return (float(f.get("shape_db", LIMITS["quarter_shape_db"])), float(f.get("thd_db", LIMITS["quarter_thd_db"])), float(f.get("attack_db", LIMITS["quarter_attack_db"])))
 
+LIMITS.update({"quarter_pdl_db": 1.0, "quarter_pdl_floor_db": -30.0, "quarter_half_max": 0.60, "quarter_half_min_db": 2.0, "quarter_onset_db": 1.0})   # (2026-12-01, ruled)
+QUARTER_ROLES = ("clean", "crunch", "lead", "hot")
+KNOB_CLASSES = ("gain", "tone", "level", "sag", "clip")
+
+def knob_class(amp, k):
+    """(2026-12-01, ruled) the spec's knob_class for k (gain, tone, level, sag, clip); the clip_character knob is clip; None if unset"""
+    cc = amp.s.get("clip_character")
+    if cc and k == cc.get("knob", "clip"): return "clip"
+    c = amp.s.get("knob_class", {}).get(k)
+    return c if c in KNOB_CLASSES else None
+
+ONSET_LEVELS = np.arange(-66.0, 0.1, 3.0)   # (2026-12-01, ruled) the stepped 196 Hz sine's levels, dBFS
+
+def breakup_onset(amp, kn, f0=196.0, step_s=0.15):
+    """(2026-12-01, ruled) the breakup onset: the input level (dBFS) where a 196 Hz sine's THD (H2-H10 over the fundamental, cab
+    off) first crosses -30 dB, and where it crosses -20 dB, from one render of a sine stepped up in 3 dB steps (ONSET_LEVELS, 150
+    ms each, each step's last 100 ms Hann-windowed), linear between steps in dB. It is what a player feels as gain, moves in dB
+    with the preamp gain, and does not saturate until even the softest pick is clipped. (on30, on20); a crossing below the lowest
+    step reads that step (fully distorted even there), and none by 0 dBFS reads +3 (clean at every level)"""
+    n = int(step_s * SR); t = np.arange(n) / SR; ramp = np.minimum(1, t / 0.005)
+    x = np.concatenate([10 ** (L / 20) * np.sin(2 * np.pi * f0 * t) * ramp for L in ONSET_LEVELS]); y = amp.render(x, kn, cab=False)
+    m = int(0.1 * SR); w = np.hanning(m); tt = np.arange(m) / SR; thd = []
+    for i in range(len(ONSET_LEVELS)):
+        sg = y[i * n + n - m:i * n + n] * w
+        h = [np.hypot(np.sum(sg * np.cos(2 * np.pi * f0 * k * tt)), np.sum(sg * np.sin(2 * np.pi * f0 * k * tt))) for k in range(1, 11) if f0 * k < SR / 2]
+        thd.append(20 * np.log10(np.sqrt(sum(v * v for v in h[1:])) / max(h[0], 1e-15) + 1e-15))
+    thd = np.array(thd)
+    def cross(lim):
+        above = np.flatnonzero(thd >= lim)
+        if not len(above): return 3.0
+        i = int(above[0])
+        if i == 0: return float(ONSET_LEVELS[0])
+        a, b = thd[i - 1], thd[i]; return float(ONSET_LEVELS[i - 1] + (lim - a) / max(b - a, 1e-9) * 3.0)
+    return cross(-30.0), cross(-20.0)
+
+LIMITS.update({"tone_reverse_db": 0.5})   # (2026-12-02)
+
+def tone_reversals(r, bandm):
+    """(2026-12-02, the lead via the UH-20 builder: its Bass shelf lifted 63-80 Hz but lowered 200-400 Hz in the top quarter, and
+    80-100 Hz by 0.8 / 1.5 dB at crunch, while every quarter's largest change passed) each band of the knob's derived band must
+    move with its own 0 -> 10 change in every quarter: [(band centre Hz, quarter index, the reversing change dB)] wherever a
+    quarter moves a band against its 0 -> 10 direction by more than tone_reverse_db (0.5 dB), level-matched (shape_of)"""
+    shp = [x[0] for x in r]; cs = shape_bands(); out = []
+    d010 = shp[4] - shp[0]
+    for b in np.flatnonzero(bandm):
+        sg = np.sign(d010[b])
+        for i in range(4):
+            d = shp[i + 1][b] - shp[i][b]
+            if sg != 0 and d * sg < -LIMITS["tone_reverse_db"]: out.append((float(cs[b]), i, float(d)))
+    return sorted(out, key=lambda t: -abs(t[2]))
+
+def shape_bands(band_lo=60, band_hi=10000):
+    """the third-octave centres shape_of reports"""
+    cs = 1000 * 2 ** (np.arange(-14, 10) / 3); return cs[(cs >= band_lo) & (cs <= band_hi)]
+
+def att_ms(y):
+    """(2026-12-01, ruled) the held chord's attack time: from its onset (the envelope's first frame within 40 dB of its maximum)
+    to the first frame within 0.5 dB of the maximum, so a flat limiter plateau is not read as a long swell"""
+    e = env_db(y); m = e.max(); i0 = int(np.argmax(e > m - 40)); i1 = int(np.argmax(e >= m - 0.5))
+    return float((i1 - i0) * FL / SR * 1000)
+
+def quarters_spec_rows(amp, R, ks):
+    """(2026-12-01, ruled) the spec must declare clean, crunch, lead and hot contexts (contexts[].role), and classify every quarter
+    knob (knob_class): FAIL rows otherwise; the suite does not guess from knob names"""
+    roles = {c.get("role") for c in amp.s.get("contexts", [])}; miss = [r_ for r_ in QUARTER_ROLES if r_ not in roles]
+    R.check("quarters", "contexts (roles)", not miss, (f"the spec's contexts lack the role(s) {', '.join(miss)}: every amp declares clean, crunch, lead and hot contexts (contexts[].role), anchored to its brief" if miss else
+            "clean, crunch, lead and hot contexts declared: " + "; ".join(f"{c['name']} ({c['role']})" for c in amp.s.get("contexts", []) if c.get("role"))))
+    bad = [k for k in ks if knob_class(amp, k) is None]
+    R.check("quarters", "knob classes", not bad, (f"no knob_class for {', '.join(bad)} (one of {', '.join(KNOB_CLASSES)}; Volume as a preamp gain is gain)" if bad else
+            "; ".join(f"{k} {knob_class(amp, k)}" for k in ks)))
+
 QUARTER_SUSTAIN_DBS = 0.5   # (2026-11-29, ruled) quarters' sustain measure: the pluck's decay rate moves 0.5 dB/s (1 dB over its 2 s)
 QUARTER_COMP6_DB = 1.0      # ... and comp6: compression at -6 dBFS moves 1 dB
 
@@ -1795,6 +1928,201 @@ def std_music_selftest(verbose=True):
     chk("tone rows over the 32x, audible on the real DIs: FAIL", b and b[0]["status"] == "FAIL", (b[0]["status"] + ": " + b[0]["detail"][-140:]) if b else "no row")
     return fails
 
+def _qmock_shelf(x, db):   # (quarters_strict_selftest) an RBJ low shelf at 150 Hz
+    from scipy.signal import lfilter
+    A = 10 ** (db / 40); w0 = 2 * np.pi * 150 / SR; al = np.sin(w0) / 2 * np.sqrt(2); c = np.cos(w0)
+    b = [A * ((A + 1) - (A - 1) * c + 2 * np.sqrt(A) * al), 2 * A * ((A - 1) - (A + 1) * c), A * ((A + 1) - (A - 1) * c - 2 * np.sqrt(A) * al)]
+    a = [(A + 1) + (A - 1) * c + 2 * np.sqrt(A) * al, -2 * ((A - 1) + (A + 1) * c), (A + 1) + (A - 1) * c - 2 * np.sqrt(A) * al]
+    return lfilter(b, a, x)
+
+def _qmock_peak(x, f0, db, q=2.0):   # (quarters_strict_selftest) an RBJ peaking filter
+    from scipy.signal import lfilter
+    A = 10 ** (db / 40); w0 = 2 * np.pi * f0 / SR; al = np.sin(w0) / (2 * q); c = np.cos(w0)
+    return lfilter([1 + al * A, -2 * c, 1 - al * A], [1 + al / A, -2 * c, 1 - al / A], x)
+
+class _QMock:
+    """(quarters_strict_selftest) a gain knob (a tanh drive) and a tone knob (a 150 Hz shelf): "even" (the drive 3 dB per unit, so
+    its breakup onset moves evenly; the shelf 1.2 dB per unit), "bunched" (the drive 0, 24, 30, 31.5, 33 dB at the quarter points:
+    nearly full onset by 5; the shelf
+    -8, +4, +7, +9.5, +12 dB): every quarter still moves past its floor, but 0-5 carries over 60 %"""
+    def __init__(s, kind, spec_extra=None):
+        s.kind = kind; s.s = {"knobs": ["gain", "bass"], "gain_knobs": ["gain"], "base": {"gain": 5, "bass": 5}, "fixed": {},
+                              "contexts": [{"name": n, "role": n, "knobs": {}} for n in QUARTER_ROLES], "knob_class": {"gain": "gain", "bass": "tone"}}
+        s.s.update(spec_extra or {})
+    def render(s, x, kn, cab=True, sr=SR, keep_channels=False, **a):
+        k = dict(s.s["base"], **kn); g, b = float(k["gain"]), float(k["bass"]); x = np.asarray(x, float); qs = [0, 2.5, 5, 7.5, 10]
+        gdb = 3.0 * g if s.kind in ("even", "reverse") else float(np.interp(g, qs, [0, 24, 30, 31.5, 33]))   # the drive in dB: its breakup onset moves with it
+        db = 1.2 * (b - 5) if s.kind in ("even", "reverse") else float(np.interp(b, qs, [-8, 4, 7, 9.5, 12]))
+        xs = _qmock_shelf(x, db)
+        if s.kind == "reverse": xs = _qmock_peak(xs, 125.0, -9.0 * max(0.0, (b - 7.5) / 2.5))   # the top quarter cuts 125 Hz against the shelf
+        gg = 10 ** (gdb / 20); y = np.tanh(gg * xs) / np.tanh(gg); return np.stack([y, y], 1) if keep_channels else y
+
+def quarters_strict_selftest(verbose=True):
+    """(2026-12-01, ruled) the stricter quarters rule, on _QMock: (a) "even": every quarter and half PASSes; (b) "bunched": every
+    quarter still moves past its floor (the floor alone passes it, as the old rule did) but the half rule FAILs both knobs;
+    (c) a spec without context roles or knob classes FAILs those rows; (e) "reverse": the even shelf plus a 125 Hz cut growing to
+    -9 dB over 7.5-10, so its band turns back in the top quarter, FAILs as not monotone; (d) att_ms reads a limiter plateau (a 5 ms rise, then
+    +0.3 dB of drift to 250 ms) as about 5-10 ms, not 250. Returns the number of failures."""
+    import io, contextlib
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    class Pool:
+        def map(s, f, it): return list(map(f, it))
+    out = {}
+    one = {"contexts": [{"name": "clean", "role": "clean", "knobs": {"gain": 0}}]}   # (one context is enough for the rule's rows; roles judged in (c))
+    for kind, extra, key in (("even", one, "even"), ("bunched", one, "bunched"), ("even", {"contexts": [{"name": "c", "knobs": {}}], "knob_class": {}, "quarter_knobs": ["bass"]}, "spec"),
+                             ("reverse", dict(one, quarter_knobs=["bass"]), "reverse")):
+        Rp = Report()
+        with contextlib.redirect_stdout(io.StringIO()): t_quarters(_QMock(kind, extra), Rp, Pool(), True, guitar_di(seed=2))
+        out[key] = Rp.rows
+    ev = [r for r in out["even"] if r["case"] not in ("contexts (roles)", "knob classes")]
+    bu = [r for r in out["bunched"] if r["case"] not in ("contexts (roles)", "knob classes")]
+    chk("even knobs: every quarter and half PASS", ev and all(r["status"] == "PASS" for r in ev), " | ".join(f"{r['case']} {r['status']}: " + r["detail"][r["detail"].find("by quarter"):][:230] for r in ev))
+    bg = [r for r in bu if r["case"].startswith("gain")]; bb = [r for r in bu if r["case"].startswith("bass")]
+    chk("bunched knobs: the half rule FAILs both, no quarter dead", bg and bb and all(r["status"] == "FAIL" and "bunched" in r["detail"] and "dead:" not in r["detail"] for r in bg + bb),
+        " | ".join(r["detail"][:200] for r in bg + bb))
+    rv = [r for r in out["reverse"] if r["case"].startswith("bass")]
+    chk("a tone knob that turns back in its band FAILs (monotone)", rv and all(r["status"] == "FAIL" and "not monotone" in r["detail"] for r in rv), (rv[0]["detail"][:200] if rv else "no row"))
+    sp = {r["case"]: r for r in out["spec"]}
+    chk("no context roles or knob classes: FAIL", sp.get("contexts (roles)", {}).get("status") == "FAIL" and sp.get("knob classes", {}).get("status") == "FAIL",
+        f"{sp.get('contexts (roles)', {}).get('detail', '')[:90]} | {sp.get('knob classes', {}).get('detail', '')[:80]}")
+    t = np.arange(int(1.0 * SR)) / SR; env = np.where(t < 0.005, t / 0.005, 10 ** ((0.3 * np.minimum(t, 0.25) / 0.25) / 20)) * np.where(t > 0.6, np.exp(-(t - 0.6) * 8), 1)
+    y = np.r_[np.zeros(SR // 10), env * np.sin(2 * np.pi * 196 * t)]; a_ = att_ms(y)
+    chk("att: a limiter plateau is not a swell", a_ < 30, f"{a_:.0f} ms (time to the maximum itself: 250 ms)")
+    return fails
+
+def low_rate_block_selftest(verbose=True):
+    """(2026-12-02, Rindu's review) (a) the low host rates are listed (rates_all, the walks, deep convergence) and the HF click
+    metric runs at 8 kHz (its high-pass kept under Nyquist); (b) ramp_tracking: a mock whose glide freezes in 1- and 2-sample
+    blocks (the knob held through the ramp, then a jump at its end, as Rindu 2.2's setParams reset) FAILs; one that tracks PASSes.
+    Returns the number of failures."""
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    src = open(os.path.abspath(__file__)).read()
+    try: hfc = walk_hf_clicks(walk_chord(8000, 0.1), 8000); ok8 = True
+    except Exception as e: hfc, ok8 = str(e), False
+    chk("low rates listed; the HF metric at 8 kHz", ok8 and 8000 in WALK_RATES and 16000 in WALK_RATES and 11025 in CONV_RATES["deep"] and "(8000, (1, 6))" in src, f"walks {WALK_RATES}; deep convergence {CONV_RATES['deep']}; HF clicks on a clean chord at 8 kHz: {hfc if not ok8 else len(hfc)}")
+    class Mock:
+        def __init__(s, frozen): s.frozen = frozen; s.s = {"knobs": ["vol"], "gain_knobs": ["vol"], "level_knobs": ["vol"], "base": {"vol": 5}, "fixed": {}}
+        def render(s, x, kn, cab=True, sr=SR, keep_channels=False, **a):
+            x = np.asarray(x, float); t = np.arange(len(x)) / sr; mv = sorted((float(k.split("@")[1]), v) for k, v in kn.items() if "@" in k)
+            v0 = float(kn.get("vol", 5)); g = np.full(len(x), v0)
+            if mv:
+                if s.frozen and kn.get("block") in (1, 2): g[t >= mv[-1][0]] = mv[-1][1]   # held through the ramp, then a jump
+                else:
+                    for tm, v in mv: g[t >= tm] = v
+            y = x * 10 ** ((g - 5) * 2 / 20); return np.stack([y, y], 1) if keep_channels else y
+    class Pool:
+        def map(s, f, it): return list(map(f, it))
+    bad = ramp_tracking(Mock(True), Pool(), {}); good = ramp_tracking(Mock(False), Pool(), {})
+    chk("a frozen glide in tiny blocks FAILs; a tracking one PASSes", all(d > LIMITS["walk_track_db"] for _, d in bad) and all(d <= LIMITS["walk_track_db"] for _, d in good),
+        f"frozen: {', '.join(f'blocks of {b} {d:.1f} dB' for b, d in bad)}; tracking: {', '.join(f'blocks of {b} {d:.2f} dB' for b, d in good)}")
+    return fails
+
+def pluck_rise_selftest(verbose=True):
+    """(2026-12-02) the pump check's pluck gate: the plain pluck through a linear amp reads well under 0 dB (it only decays); through
+    an amp that ducks after the attack and swells back (a gain 1 -> 0.7 at 10 ms, back to 1.8 by 150 ms) it reads over the 1 dB
+    limit; and t_pump reports a "pluck" row per case. Returns the number of failures."""
+    import io, contextlib
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    x = pump_pluck(); t = np.arange(len(x)) / SR - 0.1
+    g = np.interp(t, [0, 0.01, 0.03, 0.15, 3.0], [1.0, 1.0, 0.7, 1.8, 1.8])
+    a, b = pluck_late_rise(x), pluck_late_rise(x * g)
+    class Mock:
+        s = {"knobs": ["g"], "gain_knobs": ["g"], "base": {"g": 5}, "fixed": {}}
+        def render(s, x, kn, cab=True, sr=SR, **k): return np.tanh(np.asarray(x, float))
+    class Pool:
+        def map(s, f, it): return list(map(f, it))
+    Rp = Report()
+    with contextlib.redirect_stdout(io.StringIO()): t_pump(Mock(), Rp, Pool(), True, None)
+    rows = [r for r in Rp.rows if r["case"].endswith(": pluck")]
+    chk("pluck late rise: a decay passes, a duck-and-swell fails, rows reported", a < 0 and b > LIMITS["pump_db"] and rows and all(r["status"] == "PASS" for r in rows),
+        f"linear {a:+.2f} dB, duck-and-swell {b:+.2f} dB; {len(rows)} pluck row(s) on a mock")
+    return fails
+
+def detector_rulings_selftest(verbose=True):
+    """(2026-12-01, the lead's rulings on Rindu's three detector cases)
+    (1) blocking at the amp's output, time-based effects bypassed: a mock whose echo (an fx knob) ends in a 60 ms dip while the
+        input holds PASSes; one whose drive at 8+ blocks (a 60 ms bias-shift dip with the echo off) FAILs;
+    (2) walk clicks: a 27 ms excursion of the drive (1.7 -> 7.4 -> 1.7, glided), the same at every block size, PASSes; a level
+        jump (1 -> 3) applied at the odd block size's next edge while the default glides it FAILs (the differential); the same
+        jump applied at once at every block size FAILs (the HF metric on the default walk), and so does it in a quiet passage
+        (the chord at -40 dBFS rms);
+    (3) speaker modes: a step's decay plus one blip (lobes 81 / 56 / 39 mV, lengths 40 / 10 / 100 ms) PASSes; a periodic
+        70 %-damped mode (100 / 70 / 49 / 34 mV, 50 ms each) FAILs. Returns the number of failures."""
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    # (1) blocking
+    x = fuzz_signal(); fx_off = {"echo": 0}
+    class BMock:
+        s = {"knobs": ["drive", "echo"], "gain_knobs": ["drive"], "fx_knobs": ["echo"], "base": {"drive": 5, "echo": 0}, "fixed": {}}
+        def render(s, x, kn, cab=True, sr=SR, keep_channels=False, **a):
+            k = dict(s.s["base"], **kn); y = np.tanh(3 * np.asarray(x, float)) / 3
+            if float(k["echo"]) > 0 or float(k["drive"]) >= 8: i = int(2.0 * SR); y[i:i + int(0.06 * SR)] *= 1e-3   # a 60 ms dip
+            return np.stack([y, y], 1) if keep_channels else y
+    b1, _ = fuzz_one(BMock(), {"drive": 5, "echo": 10}, x, fx_off); b2, _ = fuzz_one(BMock(), {"drive": 9, "echo": 0}, x, fx_off)
+    chk("blocking: an echo tail ending is not blocking; a bias shift is", not any("blocking" in m for m in b1) and any("blocking" in m for m in b2), f"echo case: {b1 or 'no problem'}; drive 9: {b2}")
+    # (2026-12-02, the lead) against the amp's input (the renderer's pedal-output tap, a file): a pedal whose fuzz gates (a 60 ms dip
+    # in its own output, as Rindu random 174, with the starved fuzz's DC left on the tap) into a linear amp passes; the amp's own
+    # bias shift (its output dips while the pedal's does not) fails, injected or driven there
+    class PMock:
+        s = {"knobs": ["fuzz", "amp_shift"], "gain_knobs": ["fuzz"], "fx_knobs": [], "base": {"fuzz": 5, "amp_shift": 0}, "fixed": {}, "pedal_tap_arg": "pedal_tap"}
+        tmp = __import__("tempfile").mkdtemp(prefix="taptest_")
+        def render(s, x, kn, cab=True, sr=SR, keep_channels=False, **a):
+            import soundfile as sf
+            k = dict(s.s["base"], **kn); p = np.tanh(2 * np.asarray(x, float)) / 2 + 0.0126; i = int(2.0 * SR); n = int(0.06 * SR)   # (with a starved fuzz's DC)
+            if float(k["fuzz"]) >= 9: p[i:i + n] = 0.0126                                        # the starved fuzz gates (its DC stays)
+            y = 0.8 * (p - 0.0126)                                                                # the amp's input coupling blocks the DC
+            if float(k["amp_shift"]) > 0 or 7 <= float(k["fuzz"]) < 9: y[int(2.5 * SR):int(2.5 * SR) + n] *= 1e-3   # the amp's own bias shift
+            if k.get("pedal_tap"): sf.write(k["pedal_tap"], np.stack([p, p], 1).astype(np.float32), SR, subtype="FLOAT")
+            return np.stack([y, y], 1) if keep_channels else y
+    c1, _ = fuzz_one(PMock(), {"fuzz": 10}, x, {}); c2, _ = fuzz_one(PMock(), {"fuzz": 5, "amp_shift": 1}, x, {}); c3, _ = fuzz_one(PMock(), {"fuzz": 8}, x, {})
+    chk("blocking against the amp's input: a gating pedal passes; the amp's bias shift fails, injected or pedal-driven",
+        not any("blocking" in m for m in c1) and any("blocking" in m for m in c2) and any("blocking" in m for m in c3), f"gating pedal: {c1 or 'no problem'}; amp shift: {c2[:1]}; pedal-driven shift: {c3[:1]}")
+    # (2) walk clicks, on a 0.1 chord at 96 kHz
+    sr = 96000; xc = walk_chord(sr, 0.1); t = np.arange(len(xc)) / sr
+    g = np.where((t >= 1.220) & (t < 1.247), 7.4, 1.7)   # a 27 ms excursion of the gain, as Rindu's walk 2
+    def glide(v): from scipy.signal import lfilter; a = np.exp(-1 / (0.0076 * sr)); return lfilter([1 - a], [1, -a], lfilter([1 - a], [1, -a], v - v[0]) ) + v[0]
+    amp_out = lambda gg: np.tanh(gg * xc) / np.tanh(gg)
+    smooth = amp_out(glide(g))
+    v = np.where(t >= 1.5, 3.0, 1.0)                       # a level knob jumping 1 -> 3 at 1.5 s (a walk's jump move)
+    lvl_glide = glide(v) * xc; lvl_block = np.where(t >= (int(1.5 * sr) // 61 + 1) * 61 / sr, 3.0, 1.0) * xc   # glided / applied at the next block edge
+    p1 = walk_click_problems(smooth, smooth, sr, 61); p2 = walk_click_problems(lvl_block, lvl_glide, sr, 61); p3 = walk_click_problems(lvl_block, lvl_block, sr, 61)
+    chk("walk: an excursion the same at every block size PASSes", not p1, "; ".join(p1) or "no click")
+    chk("walk: steps at the odd block size's edges FAIL", bool(p2), "; ".join(p2)[:160])
+    chk("walk: a knob applied instantly FAILs (the HF metric on the default walk)", any("HF click" in m for m in p3), "; ".join(p3)[:160])
+    # (2026-12-02, the lead) the same instant step in a quiet passage: the chord at -40 dBFS rms
+    lo = 10 ** (-40 / 20) / np.sqrt(np.mean(xc[int(0.5 * sr):int(1.4 * sr)] ** 2)); p4 = walk_click_problems(lvl_block * lo, lvl_block * lo, sr, 61)
+    chk("walk: an instant step at -40 dBFS FAILs too", any("HF click" in m for m in p4), "; ".join(p4)[:160])
+    # (2b) merged moves (2026-12-02, ruled): at 8 kHz in blocks of 257 (32 ms) two Master moves 6 ms apart (2 -> 8 -> 2) fall into
+    # one block, so the odd-block render plays the first value for a whole block (louder) where the default render goes on to the
+    # second: the differential alone flags it; the HF share on the odd render does not (glided), and does where the step is instant
+    sr8, b8 = 8000, 257; x8 = walk_chord(sr8, 0.1); t8 = np.arange(len(x8)) / sr8; mv8 = {"master@1.3300": 8.0, "master@1.3360": 2.0}   # both in block 41 (1.317-1.349 s)
+    def glide8(v): from scipy.signal import lfilter; a = np.exp(-1 / (0.0076 * sr8)); return lfilter([1 - a], [1, -a], lfilter([1 - a], [1, -a], v - v[0])) + v[0]
+    lev = lambda m: m / 8.0
+    ref8 = glide8(lev(np.select([t8 < 1.3300, t8 < 1.3360], [2.0, 8.0], 2.0))) * x8
+    bs = (int(1.3300 * sr8) // b8 + 1) * b8 / sr8; be = bs + b8 / sr8
+    stepv = lev(np.select([t8 < bs, t8 < be], [2.0, 8.0], 2.0)); odd8 = glide8(stepv) * x8; oddc = stepv * x8   # glided / applied at once
+    q1 = walk_click_problems(odd8, ref8, sr8, b8, mv8); q2 = walk_click_problems(oddc, ref8, sr8, b8, mv8)
+    old_ = [k for k, (a_, r_) in enumerate(zip(walk_click_ratios(odd8, sr8), walk_click_ratios(ref8, sr8))) if a_ > LIMITS["walk_click_ratio"] and a_ > LIMITS["walk_block_margin"] * r_]
+    chk("walk: merged moves at 8 kHz / 257 PASS on HF share", not q1, ("; ".join(q1) or "no click") + f" (the differential alone flagged {len(old_)} window(s))")
+    chk("walk: a click inside a merged window still FAILs", any("merges moves" in m for m in q2), "; ".join(q2)[:180])
+    # (3) speaker modes
+    ovl, flo = LIMITS["spk_dc_overshoot"], LIMITS["spk_dc_overshoot_floor_v"]
+    blip = lf_mode_pairs([1.4, 0.081, 0.056, 0.039], [40, 10, 10, 100], flo, ovl); mode = lf_mode_pairs([0.1, 0.07, 0.049, 0.034], [50, 50, 50, 50], flo, ovl)
+    old = [(i, 1) for i in range(2, 4) if [1.4, 0.081, 0.056, 0.039][i] > ovl * [1.4, 0.081, 0.056, 0.039][i - 1]]
+    chk("speaker: a step plus a blip is not a mode; a periodic 70 % mode is", not blip and bool(mode) and bool(old), f"step + blip pairs {blip} (without the period rule {old}); mode pairs {[(i, round(r, 2)) for i, r in mode]}")
+    return fails
+
 def spice_os1_selftest(verbose=True):
     """(2026-12-01, the lead's ruling) spice_null compares circuit to circuit. A mock "circuit" (a soft clipper and a 1 kHz shelf,
     run at 384 kHz on the band-limited input) stands for ngspice; the mock engine runs the same circuit, at 384 kHz with OS 1
@@ -1840,8 +2168,11 @@ def spice_os1_selftest(verbose=True):
     chk("no OS-1 route: FAIL, never a comparison through converters", len(u) == 1 and u[0]["status"] == "FAIL" and "OS" in u[0]["case"], (u[0]["status"] + ": " + u[0]["detail"][:140]) if u else "no row")
     return fails
 
+_SHARD_TEST_CALLS = {}
+
 def shard_selftest(verbose=True):
-    """(2026-12-01) --shard / --merge on a mock check with three pool.map stages: stage 1 (24 settings, numpy results), stage 3
+    """(2026-12-01) --shard / --merge on a mock check with a lambda mapped over the same values for two knobs (closing over the
+    knob: the sweep's pattern, which collided before the closure entered the key), and three pool.map stages: stage 1 (24 settings, numpy results), stage 3
     (7 items, independent) and stage 2 (built from stage 1's results, so no shard reaches it). (a) every stage-1 and stage-3 item
     is computed in exactly one of N = 3 shards; (b) the merge (through shard files on disk) gives the unsharded run's rows exactly,
     computing only stage 2 itself; (c) a missing shard, or a shard from another spec, stops the merge. Returns the failures."""
@@ -1850,20 +2181,27 @@ def shard_selftest(verbose=True):
     def chk(name, ok, detail):
         nonlocal fails; fails += not ok
         if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
-    calls = {"f1": 0, "f2": 0, "f3": 0}
+    calls = _SHARD_TEST_CALLS; calls.update(f1=0, f2=0, f3=0)   # (a module global: a counter in the closure would change the keys)
     def f1(j):
-        calls["f1"] += 1; k, v = j; return j, np.sin(np.arange(64) * (k + 1) * 0.01) * v
+        _SHARD_TEST_CALLS["f1"] += 1; k, v = j; return j, np.sin(np.arange(64) * (k + 1) * 0.01) * v
     def f2(j):
-        calls["f2"] += 1; return j, float(np.sum(j[1] ** 2))
+        _SHARD_TEST_CALLS["f2"] += 1; return j, float(np.sum(j[1] ** 2))
     def f3(j):
-        calls["f3"] += 1; return j, {"sq": j * j, "arr": np.full(3, j, float)}
+        _SHARD_TEST_CALLS["f3"] += 1; return j, {"sq": j * j, "arr": np.full(3, j, float)}
     def mock_check(amp, R, pool, quick):
-        res = pool.map(f1, [(k, 0.5 + 0.1 * k) for k in range(24)]); r3 = dict(pool.map(f3, list(range(7))))
+        def bump(j):   # closes over a real Amp, whose render counter moves as a run goes (keyed by what it renders, not its pickle)
+            amp.n += 1; return j, j * 2
+        r4 = pool.map(bump, list(range(5)))
+        res = pool.map(f1, [(k, 0.5 + 0.1 * k) for k in range(24)]); r3 = pool.map(f3, list(range(7)))
+        for knob in ("a", "b"):   # the same lambda over the same values, closing over a different knob (the sweep's pattern)
+            lv = dict(pool.map(lambda v: (v, v * (3.0 if knob == "a" else 5.0)), [1, 2, 3]))
+            R.check("mock", f"knob {knob}", True, " ".join(f"{lv[v]:g}" for v in (1, 2, 3)))
+        r3 = dict(r3)
         res = dict(res); jobs2 = [(k, y) for (k, v), y in res.items() if v > 1.5]; r2 = dict((j[0], e) for j, e in pool.map(f2, jobs2))
         for (k, v), y in res.items(): R.check("mock", f"setting {k}", float(np.max(y)) < 1.8, f"peak {float(np.max(y)):.6f}" + (f", energy {r2[k]:.6f}" if k in r2 else ""))
         R.check("mock", "stage 3", sum(d["sq"] for d in r3.values()) == 91, f"{sum(float(d['arr'].sum()) for d in r3.values()):.1f}")
-    class Amp_:
-        s = {}
+        R.check("mock", "amp closure", True, " ".join(str(v) for _, v in r4))
+    def Amp_(): return Amp({"cli": "/usr/bin/true", "io": "f32", "base": {}})
     old = dict(TESTS); TESTS.clear(); TESTS["mock"] = mock_check; n = 3; tmp = tempfile.mkdtemp(prefix="shardtest_")
     meta = {"tier": "quick", "only": None, "skip": None, "ci": False, "spec_sha256": "x", "suite_sha256": "y", "cli_sha256": "z", "cli32_sha256": None}
     try:
@@ -1877,14 +2215,29 @@ def shard_selftest(verbose=True):
                 for k in sp.owned: owned[k] = owned.get(k, 0) + 1
                 pth = os.path.join(tmp, f"s{i + 1}.json" + (".gz" if i == 0 else "")); write_shard(pth, meta, i, n, sp, 0.0); paths.append(pth)
             want = {_item_key(_site(f1), (k, 0.5 + 0.1 * k)) for k in range(24)} | {_item_key(_site(f3), j) for j in range(7)}
-            chk("every item in exactly one shard", set(owned) == want and all(v == 1 for v in owned.values()), f"{len(owned)} items over {n} shards (want {len(want)}), each once: {all(v == 1 for v in owned.values())}")
+            want_n = len(want) + 3 + 5   # and knob a's lambda (a shard stops at its result; knob b's is the merge's), and bump's 5
+            chk("every item in exactly one shard", want <= set(owned) and len(owned) == want_n and all(v == 1 for v in owned.values()), f"{len(owned)} items over {n} shards (want {want_n}), each once: {all(v == 1 for v in owned.values())}")
             shards = read_shards(paths); probs = check_shards(shards, meta); cache = {}
             for s_ in shards: cache.update(s_["items"])
             calls.update(f1=0, f2=0, f3=0); Rm = Report(); rp = ShardPool(ex, "replay", cache=cache)
             with contextlib.redirect_stdout(io.StringIO()): run_checks(Amp_(), Rm, rp, True, None)
             same = [(r["test"], r["case"], r["status"], r["detail"]) for r in Ru.rows] == [(r["test"], r["case"], r["status"], r["detail"]) for r in Rm.rows]
-            chk("the merge equals the unsharded run", not probs and same and calls["f1"] == 0 and calls["f3"] == 0 and calls["f2"] == len([k for k in range(24) if 0.5 + 0.1 * k > 1.5]),
+            chk("the merge equals the unsharded run", not probs and same and calls["f1"] == 0 and calls["f3"] == 0 and rp.stats["computed"] == calls["f2"] + 3 and calls["f2"] == len([k for k in range(24) if 0.5 + 0.1 * k > 1.5]),
                 f"{len(Rm.rows)} rows identical: {same}; recomputed in the merge: stage 1 {calls['f1']}, stage 3 {calls['f3']}, stage 2 {calls['f2']} (dependent)")
+            # (d) a second round: each shard replays round 1 and computes its share of what round 1 did not reach
+            prior = dict(cache); r2 = {}; paths2 = []
+            for i in range(n):
+                sp = ShardPool(ex, "shard", i, n, prior=prior)
+                with contextlib.redirect_stdout(io.StringIO()): run_checks(Amp_(), _QuietReport(), sp, True, None, shard=True)
+                for k in sp.owned: r2[k] = r2.get(k, 0) + 1
+                pth = os.path.join(tmp, f"r2_s{i + 1}.json.gz"); write_shard(pth, dict(meta, round=2), i, n, sp, 0.0); paths2.append(pth)
+            both = read_shards(paths + paths2); cache2 = {}
+            for s_ in both: cache2.update(s_["items"])
+            _SHARD_TEST_CALLS.update(f1=0, f2=0, f3=0); Rm2 = Report(); rp2 = ShardPool(ex, "replay", cache=cache2)
+            with contextlib.redirect_stdout(io.StringIO()): run_checks(Amp_(), Rm2, rp2, True, None)
+            same2 = [(r["test"], r["case"], r["status"], r["detail"]) for r in Ru.rows] == [(r["test"], r["case"], r["status"], r["detail"]) for r in Rm2.rows]
+            chk("a second round: nothing computed twice, the merge computes less, the same rows", not (set(r2) & set(owned)) and all(v == 1 for v in r2.values()) and same2 and rp2.stats["computed"] < rp.stats["computed"] and not check_shards_rounds(both, meta),
+                f"round 2 computed {len(r2)} new items; the merge computes {rp2.stats['computed']} (one round: {rp.stats['computed']}); rows identical: {same2}")
             p1 = check_shards(shards[:1] + shards[2:], meta); p2 = check_shards(shards, dict(meta, spec_sha256="other"))
             chk("a missing or foreign shard stops the merge", any("missing shard(s) [2]" in p for p in p1) and any("spec_sha256" in p for p in p2), "; ".join(p1 + p2)[:200])
     finally:
@@ -2153,7 +2506,7 @@ def quarters_extra_selftest(verbose=True):
         if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
     class Mock:
         def __init__(s): s.s = {"knobs": ["rel", "dead"], "gain_knobs": [], "base": {"rel": 5, "dead": 5}, "fixed": {}, "contexts": [{"name": "base", "knobs": {}}],
-                                "quarters": {"extra_measures": {"rel": ["sustain"], "dead": ["sustain", "comp6"]}}}
+                                "quarters": {"extra_measures": {"rel": ["sustain"], "dead": ["sustain", "comp6"]}}, "knob_class": {"rel": "level", "dead": "level"}}
         def render(s, x, kn, cab=True, **a):
             x = np.asarray(x, float); tau = 300.0 * 2.0 ** ({**s.s["base"], **kn}["rel"] / 2.5)   # ms: 300, 600, 1200, 2400, 4800 (slower than any waveform)
             L = _env_db_1ms(np.r_[np.zeros(int(0.05 * SR)), x], win=0.05)   # (a 50 ms rms detector: steady tones and a held chord's beating give it no ripple)
@@ -2175,10 +2528,12 @@ def quarters_extra_selftest(verbose=True):
     r2 = {r["case"]: r for r in R2.rows}.get("rel (base)")
     su = [float(v) for v in _re_q.findall(r"sustain ([0-9.]+) dB/s", rl["detail"])] if rl else []
     chk("the release-only knob's sustain moves in every quarter", len(su) == 4 and min(su) >= QUARTER_SUSTAIN_DBS, f"sustain by quarter {su} dB/s (each at least {QUARTER_SUSTAIN_DBS:g})")
-    chk("... and passes on sustain alone", r2 is not None and r2["status"] == "FAIL", f"without the extra measure the row reads {r2['status'] if r2 else '?'} (its THD, -85 to -115 dB, is residue under the floor): {r2['detail'][:120] if r2 else ''}")
+    # (2026-12-02) without the extra measure the row now passes too: the ruled PDL measure (2026-12-01) sees the release change
+    # (1.6 dB in 0-2.5 on the real DI); the extra measure's own move is checked above. What still holds: no THD carries it
+    chk("... and not on THD residue", r2 is not None and "THD under the floor" not in r2["detail"].split("dead:")[0] if r2 else False, f"without the extra measure the row reads {r2['status'] if r2 else '?'} (on PDL, the 2026-12-01 measure; its THD, -85 to -115 dB, is residue under the floor): {r2['detail'][:120] if r2 else ''}")
     # the THD floor itself: a knob whose only change is THD, as residue (-85 -> -115 dB) must FAIL; a real one (-40 -> -35) must PASS
     class MockT:   # an H2 term set so the medium sine's THD runs from lo at the knob's 0 by step dB per quarter
-        def __init__(s, lo, step): s.lo, s.step = lo, step; s.s = {"knobs": ["t"], "gain_knobs": [], "base": {"t": 5}, "fixed": {}, "contexts": [{"name": "base", "knobs": {}}]}
+        def __init__(s, lo, step): s.lo, s.step = lo, step; s.s = {"knobs": ["t"], "gain_knobs": [], "base": {"t": 5}, "fixed": {}, "contexts": [{"name": "base", "knobs": {}}], "knob_class": {"t": "level"}}
         def render(s, x, kn, cab=True, **a):
             x = np.asarray(x, float); v = {**s.s["base"], **kn}["t"]; d = s.lo + s.step * v / 2.5
             return x + 2 * 10 ** (d / 20) / 0.1 * x ** 2   # (x + k x^2: H2 re H1 = k a / 2 for a sine of amplitude a, 0.1 here)
@@ -2196,8 +2551,9 @@ def t_quarters(amp, R, pool, quick, di):
     """(UH-20 review 4, Hanwell 4) every knob does something in every quarter of its travel at every context: each quarter must
     move the level-matched spectral shape by quarter_shape_db, or medium-picking THD by quarter_thd_db, or a held chord's attack
     (first 30 ms over 100-400 ms) or decay (100-400 ms over 1.8-2.3 s) by quarter_attack_db."""
-    print("quarters: every knob, every quarter, every context: an audible effect (shape, distortion, attack or decay)")
-    ks = amp.s.get("quarter_knobs") or amp.s["knobs"]; clip = di[:int(9 * SR)]; st = [0, 2.5, 5, 7.5, 10]; ch = held_chord()
+    print("quarters: every knob, every quarter, every context: an audible effect (shape in its band, PDL, THD soft/medium/hard, attack/decay); no half carries over 60%")
+    ks = amp.s.get("quarter_knobs") or amp.s["knobs"]; clip = di[:int(9 * SR)]; st = [0, 2.5, 5, 7.5, 10]; ch = held_chord(); PM = _perceptual()
+    quarters_spec_rows(amp, R, ks)
     # a supply knob (pump_supply_knob, default "sag") is judged only where the supply is pushed: its range_knobs supply contexts
     sk = amp.s.get("pump_supply_knob", "sag"); rk = amp.s.get("range_knobs", {}).get(sk, {})
     supply_ctx = [(", ".join(f"{a} {b}" for a, b in c.items() if a != "_limits"), {a: b for a, b in c.items() if a != "_limits"}) for c in rk.get("contexts", [])] if rk.get("measure") == "supply" else None
@@ -2212,9 +2568,17 @@ def t_quarters(amp, R, pool, quick, di):
     # 2203-equivalent loop: a presence control can only act on the feedback that is there)
     ov = amp.s.get("quarter_overlay", {})
     def ctx_kn(ci, k): return dict(cl[ci][1], **ov.get(k, {}))
+    # (2026-12-01, ruled) more measures per point: THD at soft and hard picking (0.03 and 0.3 of a 196 Hz sine) beside medium, the
+    # apparent distortion PDL (perceptual.pdl_of: the render against its linear-level copy, -40 dB) on the puzzle lead's real DI
+    # and on the synthetic DI, and the held chord's time to within 0.5 dB of its envelope maximum (att_ms, reported)
+    rdi = clip_real_di({"real_di": amp.s.get("quarters", {}).get("pdl_di", {})}, 9.0); alin = 10 ** (-40 / 20)
     def run(j):
-        ci, k, v = j; kn = dict(ctx_kn(ci, k), **{k: v}); y = amp.render(clip, kn)
-        return j, (shape_of(y), medium_thd(amp, kn), attack_db(amp.render(ch, kn, cab=False)), loud_level(y))
+        ci, k, v = j; kn = dict(ctx_kn(ci, k), **{k: v}); y = amp.render(clip, kn); yc = amp.render(ch, kn, cab=False)
+        th = lambda a: harmonic_shares(amp.render(sine(196, a), kn, cab=False), 196)[0]
+        pr = PM.pdl_of(amp.render(rdi, kn), amp.render(rdi * alin, kn) / alin) if rdi is not None else float("nan")
+        ps = PM.pdl_of(y, amp.render(clip * alin, kn) / alin)
+        on = breakup_onset(amp, kn) if knob_class(amp, k) == "gain" else (np.nan, np.nan)
+        return j, (shape_of(y), medium_thd(amp, kn), attack_db(yc), loud_level(y), th(0.03), th(0.3), pr, ps, att_ms(yc), on[0], on[1])
     res = dict(pool.map(run, jobs))
     # (2026-11-29, ruled) extra quarter measures for knobs that act through sustain and compression (spec
     # quarters.extra_measures {knob: ["sustain", "comp6"]}, or quarter_extra_measures): OR'd with the others
@@ -2274,15 +2638,30 @@ def t_quarters(amp, R, pool, quick, di):
                 R.check("quarters", f"{k} ({cn})", not bad, ("not a heard change of texture: " + ", ".join(bad) + "; " if bad else "")
                         + f"by clip_character's measures at weight {wq[ci]:.2f} (preamp Clip 0 pdl {allp[ci]:.1f} dB; R under {1 - wq[ci] * (1 - aud):.4f}, a descriptor past {wq[ci]:.2f} of its JND), by {'half (audibility_steps 2)' if nseg == 2 else 'quarter'}: " + "; ".join(desc))
                 continue
-            r = [res[(ci, k, v)] for v in st]; bad = []; desc = []; floored = []; lvk = k in amp.s.get("level_knobs", amp.s.get("cliff_lu_exempt", []))
+            r = [res[(ci, k, v)] for v in st]; bad = []; other = []; desc = []; floored = []; kcl = knob_class(amp, k); lvk = kcl == "level"
+            # (2026-12-01, ruled) the knob's band in this context: the third octaves where its 0 -> 10 level-matched difference is
+            # within 6 dB of its peak (and at least half the peak, so a peak under 12 dB does not take in every band: a 4 dB shelf
+            # would otherwise be measured over the whole spectrum); a quarter's shape is the largest level-matched band change within
+            # it. (An RMS over the band was tried first: on Hanwell e8e51d5 it read Middle and Presence dead in every quarter of every
+            # context, 0.4-0.9 dB, where the largest band moves 1 dB or more: a broad tone control's gentle bands dilute the RMS. The
+            # floor was not meant to tighten; the half rule and the hot contexts catch bunching.)
+            d010 = np.abs(r[4][0] - r[0][0]); bandm = d010 >= min(d010.max() - 6.0, d010.max() / 2)   # (at least half the peak where it is under 12 dB)
+            def inband(a_, b_): return float(np.max(np.abs(b_[0][bandm] - a_[0][bandm])))   # the largest level-matched band change within it
+            def thd_d(a_, b_, ix):   # (2026-11-29, ruled) THD counts only where the larger end is at least quarter_thd_floor_db (-60 dB)
+                return abs(b_[ix] - a_[ix]) if max(b_[ix], a_[ix]) >= LIMITS["quarter_thd_floor_db"] else 0.0
+            mainq = []
             for i in range(4):
-                s = float(np.max(np.abs(r[i + 1][0] - r[i][0]))); t = abs(r[i + 1][1] - r[i][1]); at = max(abs(r[i + 1][2][0] - r[i][2][0]), abs(r[i + 1][2][1] - r[i][2][1]))
-                # (2026-11-29, ruled) THD counts only where the larger of the two ends is at least quarter_thd_floor_db (-60 dB, 0.1 %):
-                # below it a THD change is numerical residue (a mock read -85 -> -115 dB, a "30 dB change", from nothing audible)
-                traw = t
-                if max(r[i + 1][1], r[i][1]) < LIMITS["quarter_thd_floor_db"]: t = 0.0
-                lu = abs(r[i + 1][3] - r[i][3]) if lvk else 0.0   # a level or gain knob's own job is loudness: a level change counts
-                desc.append(f"{s:.1f}/{t:.1f}/{at:.1f}" + (f"/{lu:.1f} LU" if lvk else ""))
+                s = inband(r[i], r[i + 1]); t = max(thd_d(r[i], r[i + 1], 1), thd_d(r[i], r[i + 1], 4), thd_d(r[i], r[i + 1], 5))
+                at = max(abs(r[i + 1][2][0] - r[i][2][0]), abs(r[i + 1][2][1] - r[i][2][1]))
+                # (2026-12-02) PDL counts only where the larger end is at least quarter_pdl_floor_db (-30 dB): the THD floor's
+                # counterpart (PDL reads about medium THD + 35 dB at low distortion on the puzzle lead, so -30 is THD -65 dB);
+                # below it a PDL change is residue (a THD -85 -> -115 dB mock read 7.5 dB of PDL a quarter)
+                pd = np.nanmax([abs(r[i + 1][x_] - r[i][x_]) if max(r[i + 1][x_], r[i][x_]) >= LIMITS["quarter_pdl_floor_db"] else 0.0 for x_ in (6, 7)])
+                traw = max(abs(r[i + 1][x] - r[i][x]) for x in (1, 4, 5))
+                lu = abs(r[i + 1][3] - r[i][3]) if lvk else 0.0   # a pure level knob's own job is loudness: a level change counts
+                onq = abs(r[i + 1][9] - r[i][9]) if kcl == "gain" else 0.0   # (2026-12-01, ruled) the breakup onset's move, dB
+                mainq.append({"gain": onq, "tone": s, "sag": abs(r[i + 1][4] - r[i][4])}.get(kcl, np.nan))
+                desc.append(f"{s:.1f}/{t:.1f}/{at:.1f}/PDL {pd:.1f}" + (f"/onset {onq:.1f}" if kcl == "gain" else "") + (f"/{lu:.1f} LU" if lvk else ""))
                 # (2026-11-28, UH-20) per-amp floors from the amp's own reference circuit (spec quarter_floors): see quarter_floor
                 fs_, ft_, fa_ = quarter_floor(amp, k, cn)
                 xok = False
@@ -2293,11 +2672,33 @@ def t_quarters(amp, R, pool, quick, di):
                     if "comp6" in xm[k]:
                         dc6 = abs(x1["comp6"] - x0["comp6"]); xok |= dc6 >= QUARTER_COMP6_DB; parts_.append(f"comp6 {dc6:.1f} dB")
                     desc[-1] += " [" + ", ".join(parts_) + "]"
-                if s < fs_ and t < ft_ and at < fa_ and lu < LIMITS["quarter_level_db"] and not xok:
+                if s < fs_ and t < ft_ and at < fa_ and lu < LIMITS["quarter_level_db"] and not (pd >= LIMITS["quarter_pdl_db"]) and not (onq >= LIMITS["quarter_onset_db"]) and not xok:
                     bad.append(f"{st[i]:g}-{st[i + 1]:g}")
-                    if traw >= ft_: floored.append(f"{st[i]:g}-{st[i + 1]:g} (THD {r[i][1]:.0f} -> {r[i + 1][1]:.0f} dB)")
-            R.check("quarters", f"{k} ({cn})", not bad, ("dead: " + ", ".join(bad) + "; " if bad else "")
-                    + (f"[dead only by the THD floor ({LIMITS['quarter_thd_floor_db']:g} dB): {', '.join(floored)}] " if floored else "") + "shape/THD/attack-or-decay by quarter (dB): " + ", ".join(desc)
+                    if traw >= ft_: floored.append(f"{st[i]:g}-{st[i + 1]:g} (THD under the floor)")
+            # (2026-12-01, ruled) no half of 0-10 carries more than quarter_half_max (60 %) of the knob's main measure, wherever its
+            # total move on that measure is at least quarter_half_min_db (2 dB): the breakup onset for gain knobs (PDL saturates once
+            # the amp distorts and cannot see a gain knob's top half; ruled), in-band shape for tone knobs,
+            # soft-pick THD for the supply (and its sustain when the spec lists it); pure level knobs and Clip are exempt
+            hal = ""
+            if kcl in ("gain", "tone", "sag"):
+                sets_ = [("breakup onset" if kcl == "gain" else "in-band shape" if kcl == "tone" else "soft THD", mainq)]
+                if kcl == "sag" and k in xm and "sustain" in xm[k]:
+                    sets_.append(("sustain", [abs(xres[(ci, k, st[i + 1])]["sustain"] - xres[(ci, k, st[i])]["sustain"]) for i in range(4)]))
+                for nm_, q_ in sets_:
+                    q_ = [float(x) for x in q_]; tot = float(np.nansum(q_))
+                    if not np.all(np.isfinite(q_)): other.append(f"{nm_}: NaN in a quarter"); continue
+                    if tot >= LIMITS["quarter_half_min_db"]:
+                        h1, h2 = (q_[0] + q_[1]) / tot, (q_[2] + q_[3]) / tot; hal += f"; {nm_} by half {h1:.0%}/{h2:.0%} of {tot:.1f}"
+                        if max(h1, h2) > LIMITS["quarter_half_max"] + 1e-9: other.append(f"bunched: {'0-5' if h1 > h2 else '5-10'} carries {max(h1, h2):.0%} of the {nm_} move ({tot:.1f}; max {LIMITS['quarter_half_max']:.0%})")
+                    else: hal += f"; {nm_} moves {tot:.1f} in all (under {LIMITS['quarter_half_min_db']:g}: the quarter floor governs)"
+            if kcl == "tone":   # (2026-12-02, the lead via the UH-20 builder) a tone knob moves its band one way across the travel
+                mono = tone_reversals(r, bandm)
+                if mono: other.append("not monotone: " + "; ".join(f"{fc:.0f} Hz goes {d_:+.1f} dB in {st[i_]:g}-{st[i_ + 1]:g} against its 0-10 move" for fc, i_, d_ in mono[:3]) + (f" (+{len(mono) - 3} more)" if len(mono) > 3 else ""))
+            elif kcl is None: other.append(f"{k} has no knob_class in the spec (gain, tone, level, sag or clip): the half rule cannot be applied")
+            R.check("quarters", f"{k} ({cn})", not bad and not other, ("dead: " + ", ".join(bad) + "; " if bad else "") + "".join(o_ + "; " for o_ in other)
+                    + (f"[dead only by the THD floor ({LIMITS['quarter_thd_floor_db']:g} dB): {', '.join(floored)}] " if floored else "") + f"shape in band ({int(bandm.sum())} third octaves)/THD soft-medium-hard/attack-or-decay by quarter (dB): " + ", ".join(desc)
+                    + hal + "; att to 0.5 dB of max (ms): " + "/".join(f"{x[8]:.0f}" for x in r)
+                    + ("; breakup onset -30 / -20 dB THD (dBFS in): " + ", ".join(f"{x[9]:.1f}/{x[10]:.1f}" for x in r) if kcl == "gain" else "")
                     + (f" (extra measures [{', '.join(xm[k])}]: sustain moves {QUARTER_SUSTAIN_DBS:g} dB/s, comp6 {QUARTER_COMP6_DB:g} dB)" if k in xm else ""))
 
 def ss_response(amp, kn, cab):
@@ -3025,7 +3426,7 @@ def t_touch_region(amp, R, pool, quick):
                 f"(limit +{LIMITS['touch_region_db']:.0f}), at {w[0]}, {w[1]} Hz: soft {w[2]:.1f} dB, hard {w[3]:.1f} dB re fundamental")
 
 # ---------------------------------------------------------------- automation, block sizes, NaN recovery
-WALK_RATES = (44100, 48000, 96000, 192000)
+WALK_RATES = (8000, 16000, 44100, 48000, 96000, 192000)   # (2026-12-02) 8 and 16 kHz added (Rindu's low-rate blow-ups)
 WALK_BLOCKS = (1, 7, 31, 61, 97, 127, 257, 509, 1021)
 WALK_N = {"quick": 2, "full": 8, "deep": 25}
 
@@ -3047,6 +3448,93 @@ def knob_walk(amp, rng, ks, t0=0.5, t1=3.0):
             v = float(rng.uniform(lo, hi)) if rng.uniform() < 0.12 else float(np.clip(cur[k] + rng.choice([-1, 1]) * rng.uniform(0.05, 0.6) * u, lo, hi))
         cur[k] = round(v, 3); moves[f"{k}@{t:.4f}"] = cur[k]; t += float(rng.uniform(0.005, 0.04))
     return moves, cur
+
+LIMITS.update({"walk_block_margin": 1.25, "spk_mode_period_tol": 0.30})   # (2026-12-01, ruled)
+
+def walk_click_ratios(y, sr):
+    """per 20 ms window from 0.5 to 3.05 s: its largest sample step over the largest in the 300 ms either side (0 where the
+    window's step is under 1e-3: no playing)"""
+    st = window_steps(y, sr); n = len(st); w0, w1 = int(0.5 / 0.02), int(3.05 / 0.02); out = np.zeros(n)
+    for k in range(w0, min(w1, n - 16)):
+        if st[k] < 1e-3: continue
+        out[k] = st[k] / max(st[k - 15:k - 1].max(), st[k + 2:k + 16].max(), 1e-9)
+    return out
+
+def walk_hf_clicks(y, sr, any_rate=False):
+    """(2026-12-01, ruled) the HF click metric on a knob walk, as the switches check's: the energy above 4 kHz in 2 ms frames; a
+    frame is a click where its HF share (its HF less its own broadband level) is over hf_click_db (6 dB) above the largest share
+    10-30 ms before it AND 10-30 ms after it (a burst, not a level-and-distortion excursion, which lasts longer than 20 ms; the
+    share, so a level step, such as the UH-20 walk's Master 0 -> 6.6 glided in 7.6 ms, which raises the HF and the rest together,
+    is not one), and its HF is over hf_click_floor_db (-45 dB) re the note (the playing's rms, 0.5-3.05 s). Not applicable under a
+    16 kHz host rate (no band above 4 kHz). [(time s, dB over the sides, dB re the note)], worst first"""
+    if sr < 16000 and not any_rate: return []   # no band above 4 kHz under 16 kHz (the merged-move fallback uses the band over 0.35 sr)
+    fr = hf_frames(y, sr); fl = int(0.002 * sr); note = 10 * np.log10(np.mean(y[int(0.5 * sr):int(3.05 * sr)] ** 2) + 1e-30); out = []
+    k_ = len(y) // fl; fb = 10 * np.log10(np.mean(y[:k_ * fl].reshape(k_, fl) ** 2, 1) + 1e-30)[:len(fr)]
+    rel = fr - fb   # (2026-12-02) the HF share of each frame: a level step (Master from 0, glided) raises both, a click raises the HF share
+    for k in range(int(0.5 * sr) // fl, min(int(3.05 * sr) // fl, len(fr) - 15)):
+        side = max(rel[k - 15:k - 5].max(), rel[k + 6:k + 16].max()); up = rel[k] - side
+        if up > LIMITS["hf_click_db"] and fr[k] - note > LIMITS["hf_click_floor_db"]: out.append((k * fl / sr, up, fr[k] - note))
+    return sorted(out, key=lambda t: -t[1])
+
+LIMITS.update({"walk_track_db": 1.0})   # (2026-12-02)
+
+def ramp_knob(amp):
+    """the knob the block-size ramp test moves: spec ramp_knob, else the first level knob, else the first gain knob"""
+    return amp.s.get("ramp_knob") or (amp.s.get("level_knobs") or amp.s.get("cliff_lu_exempt") or amp.s["gain_knobs"])[0]
+
+def ramp_tracking(amp, pool, fx_off, sr=48000):
+    """(2026-12-02) the ramp knob from 30 % to 70 % of its range over 1 s (0.8-1.8 s), as 501 moves 2 ms apart, on a held chord at
+    48 kHz, rendered at the default block size and in blocks of 1 and 2: [(block, the largest |10 ms level difference| from the
+    default's, 0.6-2.6 s, where the default is over -60 dBFS)]"""
+    k = ramp_knob(amp); lo, hi = amp.s.get("knob_ranges", {}).get(k, [0, 10]); a0, a1 = lo + 0.3 * (hi - lo), lo + 0.7 * (hi - lo)
+    x = walk_chord(sr, 0.1, dur=3.0, tail=0.3)
+    mv = {f"{k}@{t:.4f}": round(a0 + (a1 - a0) * (t - 0.8), 4) for t in np.arange(0.8, 1.8001, 0.002)}
+    kn = dict(fx_off, **{k: a0}, **mv)
+    outs = dict(pool.map(lambda b: (b, amp.render(x, dict(kn, **({"block": b} if b else {})), sr=sr, keep_channels=True)), [None, 1, 2]))
+    fl = int(0.01 * sr); i0, i1 = int(0.6 * sr) // fl, int(2.6 * sr) // fl
+    def env(y): k_ = len(y) // fl; return 10 * np.log10(np.mean(y[:k_ * fl].reshape(k_, fl) ** 2, 1) + 1e-30)
+    res = []
+    for b in (1, 2):
+        d = 0.0
+        for c in range(outs[None].shape[1]):
+            e0, e1 = env(outs[None][:, c])[i0:i1], env(outs[b][:, c])[i0:i1]; m = e0 > -60
+            if not np.all(np.isfinite(outs[b])): d = float("inf")
+            elif m.any(): d = max(d, float(np.max(np.abs(e1[m] - e0[m]))))
+        res.append((b, d))
+    return res
+
+def merged_windows(moves, sr, b, n_win, w=0.02):
+    """(2026-12-02, ruled) the 20 ms windows within one block of an odd-size block that holds two or more of the walk's moves (the
+    host delivers them merged, so that render's automation differs from the default block size's): a boolean mask"""
+    m = np.zeros(n_win, bool)
+    if not moves or not b: return m
+    blocks = {}
+    for k in moves:
+        if "@" in k: i = int(float(k.split("@")[1]) * sr) // b; blocks[i] = blocks.get(i, 0) + 1
+    for i, c in blocks.items():
+        if c < 2: continue
+        t0, t1 = (i - 1) * b / sr, (i + 2) * b / sr
+        m[max(0, int(t0 / w)):min(n_win, int(np.ceil(t1 / w)) + 1)] = True
+    return m
+
+def walk_click_problems(y, yr, sr, b, moves=None):
+    """(2026-12-01, ruled) a walk's clicks: at an odd block size b, a window whose step ratio is over walk_click_ratio and over
+    walk_block_margin x the same window's in yr, the same walk at the default block size; and the HF click metric on yr.
+    (2026-12-02, ruled) where the odd block size merges two or more moves into one block (merged_windows), the two renders got
+    different automation: there the differential gives way to the HF-share metric on the odd-block render itself (a merged
+    fade-in raises every band together; a discontinuity still reads), at every rate (its band kept under Nyquist)"""
+    out = []
+    if b:
+        rb, rr = walk_click_ratios(y, sr), walk_click_ratios(yr, sr); mw = merged_windows(moves, sr, b, len(rb))
+        over = [(k, rb[k], rr[k]) for k in range(len(rb)) if not mw[k] and rb[k] > LIMITS["walk_click_ratio"] and rb[k] > LIMITS["walk_block_margin"] * rr[k]]
+        if over:
+            k, v, vr = max(over, key=lambda t: t[1]); out.append(f"click at blocks of {b}: a step {v:.1f}x its neighbours' at {k * 0.02:.2f} s (the default block size: {vr:.1f}x)")
+        if mw.any():
+            fb = [c for c in walk_hf_clicks(y, sr, any_rate=True) if mw[min(len(mw) - 1, int(c[0] / 0.02))]]
+            if fb: out.append(f"HF click at blocks of {b} in a window where the block merges moves ({int(mw.sum())} such windows judged by HF share): {fb[0][1]:+.0f} dB over the sides at {fb[0][0]:.3f} s")
+    hfc = walk_hf_clicks(yr, sr)
+    if hfc: out.append(f"HF click{' (the default block size)' if b else ''}: {hfc[0][1]:+.0f} dB over the HF either side, {hfc[0][2]:.0f} dB re the note, at {hfc[0][0]:.3f} s" + (f" (+{len(hfc) - 1} more)" if len(hfc) > 1 else ""))
+    return out
 
 def window_steps(y, sr, w=0.02):
     n = int(w * sr); k = len(y) // n; return np.abs(np.diff(y[:k * n].reshape(k, n), axis=1)).max(1)
@@ -3074,20 +3562,23 @@ def t_automation(amp, R, pool, quick):
     def run(j):
         sr, i, mv, fin, a, b = j; x = walk_chord(sr, a); extra = dict(fx_off, **({"block": b} if b else {}))
         y = amp.render(x, dict(extra, **mv), sr=sr, keep_channels=True); ys = amp.render(x, dict(extra, **fin), sr=sr, keep_channels=True)
-        return j, y, ys
-    bad_all = []
-    for (sr, i, mv, fin, a, b), y, ys in pool.map(run, jobs):
+        yr = amp.render(x, dict(fx_off, **mv), sr=sr, keep_channels=True) if b else y   # (2026-12-01) the same walk at the default block size
+        return j, y, ys, yr
+    bad_all = []; n_fb = 0
+    for (sr, i, mv, fin, a, b), y, ys, yr in pool.map(run, jobs):
+        if b and np.all(np.isfinite(y)): n_fb += int(merged_windows(mv, sr, b, len(window_steps(y[:, 0], sr))).sum())
         bad = []; nm = f"{sr / 1000:g} kHz walk {i + 1}" + (f", blocks of {b}" if b else "")
-        if not np.all(np.isfinite(y)): bad.append("NaN/Inf")
+        if not np.all(np.isfinite(y)) or not np.all(np.isfinite(yr)): bad.append("NaN/Inf")
         else:
             pk = 20 * np.log10(np.abs(y).max() + 1e-12)
             if pk > LIMITS["walk_peak_dbfs"]: bad.append(f"peak {pk:.1f} dBFS")
             for c in range(y.shape[1]):
-                st = window_steps(y[:, c], sr); n = len(st); w0, w1 = int(0.5 / 0.02), int(3.05 / 0.02); worst = 0.0
-                for k in range(w0, min(w1, n - 16)):
-                    if st[k] < 1e-3: continue
-                    nb = max(st[k - 15:k - 1].max(), st[k + 2:k + 16].max(), 1e-9); worst = max(worst, st[k] / nb)
-                if worst > LIMITS["walk_click_ratio"]: bad.append(f"ch{c + 1} click: a step {worst:.1f}x its neighbours'")
+                # (2026-12-01, ruled) clicks: (a) at an odd block size, a window's step ratio counts only where it is over
+                # walk_click_ratio AND over walk_block_margin x the same window's ratio in the same walk at the default block size
+                # (a level-and-distortion excursion is the same at every block size; a block-boundary click is not); (b) the
+                # default-block walk itself must pass the HF click metric (walk_hf_clicks), which catches a click that does not
+                # depend on the block size (a knob applied instantly)
+                bad += [f"ch{c + 1} " + m_ for m_ in walk_click_problems(y[:, c], yr[:, c], sr, b, mv)]
                 s0, s1 = int(3.6 * sr), int(4.4 * sr); e = ys[s0:s1, c]; d = y[s0:s1, c] - e
                 res = 10 * np.log10(np.sum(d ** 2) / (np.sum(e ** 2) + 1e-30) + 1e-30) if np.sum(e ** 2) > 1e-12 else -300.0
                 if res > LIMITS["walk_settle_db"]: bad.append(f"ch{c + 1} has not settled to the final setting 0.6-1.4 s after the walk (residual {res:.0f} dB)")
@@ -3096,9 +3587,15 @@ def t_automation(amp, R, pool, quick):
         if bad: bad_all.append((nm, bad, mv))
     for nm, bad, mv in bad_all[:12]:
         R.check("automation", nm, False, "; ".join(bad) + f"  [{len(mv)} moves of {', '.join(sorted({k.split('@')[0] for k in mv}))}]")
-    R.check("automation", f"{len(jobs)} knob walks", not bad_all, f"{len(bad_all)} of {len(jobs)} walks with a problem" if bad_all else
+    R.check("automation", f"{len(jobs)} knob walks", not bad_all, (f"{len(bad_all)} of {len(jobs)} walks with a problem" if bad_all else
             f"all finite, bounded, click-free and settled to the final setting (limits: {LIMITS['walk_click_ratio']}x, {LIMITS['walk_settle_db']:.0f} dB)")
+            + f"; {n_fb} window(s) where an odd block size merged moves were judged by HF share instead of the block-size differential")
     if blk:
+        # (2026-12-02, the lead via Rindu's review: with 1- or 2-sample blocks Rindu 2.2's glides froze, so Volume held through a
+        # ramp and jumped at its end) a knob ramp delivered as per-block updates must be tracked at blocks of 1 and 2
+        for b, d in ramp_tracking(amp, pool, fx_off):
+            R.check("automation", f"a ramp of {ramp_knob(amp)} in blocks of {b}", d <= LIMITS["walk_track_db"],
+                    f"10 ms level within {d:.2f} dB of the default block size through the ramp (limit {LIMITS['walk_track_db']:g})")
         cases = [(sr, kn) for sr in (44100, 48000, 96000) for kn in random_settings(amp, 1, seed=sr)]
         def eq(c):
             sr, kn = c; kn = dict(kn, **fx_off); x = walk_chord(sr, 0.1, dur=1.5, tail=0.2); y0 = amp.render(x, kn, sr=sr, keep_channels=True)
@@ -3132,7 +3629,7 @@ def t_nan_recovery(amp, R, pool, quick):
         R.check("nan_recovery", f"{bad} at {n}, {sr / 1000:g} kHz", not msgs, "; ".join(msgs) if msgs else f"back within {rec_ms:.0f} ms (limit {LIMITS['nan_recover_ms']:.0f})")
 
 # ---------------------------------------------------------------- convergence: the shipping engine against 32x
-CONV_RATES = {"quick": (48000,), "full": (44100, 48000, 96000), "deep": (44100, 48000, 96000, 192000)}
+CONV_RATES = {"quick": (48000,), "full": (44100, 48000, 96000), "deep": (11025, 44100, 48000, 96000, 192000)}   # (2026-12-02) 11.025 kHz in deep
 
 def amp32(amp):
     """the 32x build as an Amp, or None"""
@@ -4593,6 +5090,14 @@ def cone_excursion(v, sr, zout, ts=SPK_TS, box=None):
     H = ts["bl"] / (ze * (kms - w ** 2 * ts["mms"] + 1j * w * rms_) + 1j * w * ts["bl"] ** 2)
     return np.fft.irfft(np.fft.rfft(v, N) * H, N)[:n]
 
+def lf_mode_pairs(hv, hd, flo, ovl):
+    """(2026-11-29, 2026-12-01 ruled) the underdamped pairs of post-playing half-cycles hv (their lengths hd): judged once three are
+    over flo, from (2, 3) on, a half-cycle over ovl x the one before, and only where the half-cycles it closes (i - 2 .. i) have
+    lengths within spk_mode_period_tol of their median (periodic: a mode; a step's decay plus one blip is not one)"""
+    if sum(1 for h in hv if h > flo) < 3: return []
+    def periodic(i): d = hd[max(0, i - 2):i + 1]; md = float(np.median(d)); return md > 0 and all(abs(x - md) <= LIMITS["spk_mode_period_tol"] * md for x in d)
+    return [(i, hv[i] / hv[i - 1]) for i in range(2, len(hv)) if hv[i - 1] > 0 and hv[i] > flo and hv[i] > ovl * hv[i - 1] and periodic(i)]
+
 def t_speaker_dc(amp, R, pool, quick):
     """(2026-11-29) speaker DC and what the cone does after playing, cab off (the speaker signal), each channel, in volts (spec
     speaker_v_per_fs: speaker volts per 1.0 of cab-off output; without it the held rule runs against -60 dBFS and the excursion
@@ -4657,8 +5162,9 @@ def t_speaker_dc(amp, R, pool, quick):
             rec = mean[t0 >= b_end / SR + 0.05]; i1 = int(np.argmax(np.abs(rec))); e1 = float(rec[i1])
             # the post-playing LF motion's half-cycles: the largest |value| between successive zero crossings, from its largest one on
             seg = rec[i1:]; sg = np.sign(seg); cuts = np.flatnonzero(np.diff(sg) != 0) + 1
-            halves = [float(np.max(np.abs(p))) for p in np.split(seg, cuts) if len(p)]
-            o = dict(idle=idle, tail=tail, e1=e1, halves=halves)
+            parts = [p for p in np.split(seg, cuts) if len(p)]
+            halves = [float(np.max(np.abs(p))) for p in parts]; hdur = [len(p) for p in parts]   # (2026-12-01) and each one's length
+            o = dict(idle=idle, tail=tail, e1=e1, halves=halves, hdur=hdur)
             if k:
                 xe = cone_excursion(v, SR, zout, box=box); o["x_play"] = float(np.max(np.abs(xe[b0:b_end]))); a0 = b_end + SR // 20
                 o["x_after"] = float(np.max(np.abs(xe[a0:]))); o["t_after"] = float(np.argmax(np.abs(xe[a0:])) / SR) + 0.05   # from 50 ms on: the playing's own motion rung out
@@ -4680,7 +5186,10 @@ def t_speaker_dc(amp, R, pool, quick):
             hv = o["halves"]; nf = sum(1 for h in hv if h > flo)
             # (2026-11-29) a half-cycle after one of exactly 0 (no prior excursion) has no ratio: judged on its absolute value
             # against the held-DC limit instead (Hanwell's CI crashed dividing by it; never a silent pass)
-            under = [(i, hv[i] / hv[i - 1]) for i in range(2, len(hv)) if hv[i - 1] > 0 and hv[i] > flo and hv[i] > ovl * hv[i - 1]] if nf >= 3 else []
+            # (2026-12-01, ruled) a mode is periodic: a pair counts only where the half-cycles it closes (i - 2, i - 1, i) alternate in
+            # sign (they do: they are split at zero crossings) with lengths within spk_mode_period_tol (30 %) of their median, so
+            # a step's decay plus one blip (Rindu random 26) is not read as a mode; the held-DC limits still judge the step itself
+            under = lf_mode_pairs(hv, o.get("hdur", [1] * len(hv)), flo, ovl)
             for i in range(1, len(hv)):
                 if hv[i - 1] <= 0 and hv[i] > lim_s: bad.append(f"ch{ch + 1} a {fmt(hv[i])} half-cycle after the playing with no prior excursion (half-cycle {i + 1}; over {fmt(lim_s)})")
             if under:
@@ -4892,35 +5401,86 @@ class _Missing:
     def __getattr__(self, n): raise _ShardSkip()
 _MISSING = _Missing()
 
-def _site(f):
+def _site(f, depth=0):
+    """the job function's identity for the item keys: its code (file, line, name) and everything it closes over (its closure
+    cells, defaults and bound self, pickled and hashed; a function in a cell by its own _site). The same lambda over the same
+    values in a loop over knobs differs only in the closed-over knob: without the cells those items collide (the 2026-12-01
+    Hanwell proof: the sweep's per-knob renders replayed one knob's results for every knob). None if anything cannot be
+    hashed (then its items are computed in the merge, never replayed)"""
     c = getattr(f, "__code__", None)
-    return f"{os.path.basename(c.co_filename)}:{c.co_firstlineno}:{c.co_name}" if c else repr(type(f))
+    if c is None: return None
+    parts = [f"{os.path.basename(c.co_filename)}:{c.co_firstlineno}:{c.co_name}"]
+    vals = [cl.cell_contents for cl in (f.__closure__ or ())] + list(f.__defaults__ or ()) + sorted((f.__kwdefaults__ or {}).items()) + ([f.__self__] if hasattr(f, "__self__") else [])
+    for v in vals:
+        # the report and the pool are write-only for a job (its rows differ between a shard and the merge): by type only
+        if isinstance(v, (Report, ShardPool, ThreadPoolExecutor)): parts.append(type(v).__name__); continue
+        # an Amp by what it renders (its spec, CLI and 32x CLI), not its pickle: its temp folder and render counter differ between
+        # processes and grow during a run (the 2026-12-01 proof's merge replayed nothing until this)
+        if isinstance(v, Amp): parts.append("amp:" + hashlib.sha1((json.dumps(v.s, sort_keys=True, default=str) + v.cli + str(getattr(v, "cli32", ""))).encode()).hexdigest()); continue
+        import types as _ty
+        if isinstance(v, _ty.ModuleType): parts.append("module:" + v.__name__); continue   # code, not data (perceptual, peaq)
+        if isinstance(v, type): parts.append("type:" + v.__module__ + "." + v.__qualname__); continue
+        if isinstance(v, (_ty.BuiltinFunctionType, np.ufunc)): parts.append("builtin:" + getattr(v, "__name__", repr(v))); continue
+        if callable(v) and getattr(v, "__code__", None) is not None:
+            if depth > 3: return None
+            sv = _site(v, depth + 1)
+            if sv is None: return None
+            parts.append(sv); continue
+        try: parts.append(hashlib.sha1(pickle.dumps(v, protocol=4)).hexdigest())
+        except Exception: return None
+    return "|".join(parts)
 
 def _item_key(site, x):
+    if site is None: return None
     try: return hashlib.sha1(site.encode() + pickle.dumps(x, protocol=4)).hexdigest()
     except Exception: return None
 
+def _pack(r):
+    """a job result for the shard file: float64 arrays that are exactly float32 values (the CLIs' renders are float32) stored as
+    float32 (half the size, the same numbers back), recursively through tuples, lists and dicts"""
+    if isinstance(r, np.ndarray) and r.dtype == np.float64 and r.size > 64:
+        f = r.astype(np.float32)
+        if np.array_equal(f.astype(np.float64), r, equal_nan=True): return ("__f32__", f)
+        return r
+    if isinstance(r, tuple): return tuple(_pack(x) for x in r)
+    if isinstance(r, list): return [_pack(x) for x in r]
+    if isinstance(r, dict): return type(r)((k, _pack(v)) for k, v in r.items()) if type(r) is dict else r
+    return r
+
+def _unpack(r):
+    if isinstance(r, tuple) and len(r) == 2 and isinstance(r[0], str) and r[0] == "__f32__" and isinstance(r[1], np.ndarray): return r[1].astype(np.float64)
+    if isinstance(r, tuple): return tuple(_unpack(x) for x in r)
+    if isinstance(r, list): return [_unpack(x) for x in r]
+    if isinstance(r, dict) and type(r) is dict: return {k: _unpack(v) for k, v in r.items()}
+    return r
+
+def _enc(r): return base64.b64encode(zlib.compress(pickle.dumps(_pack(r), protocol=4), 6)).decode()
+def _dec(b): return _unpack(pickle.loads(zlib.decompress(base64.b64decode(b))))
+
 class ShardPool:
     """the checks' pool in a shard (mode "shard": compute this shard's items) or in the merge (mode "replay": the shards' results)"""
-    def __init__(self, ex, mode, i=0, n=1, cache=None):
-        self.ex, self.mode, self.i, self.n = ex, mode, i, n; self.cache = {} if cache is None else cache
+    def __init__(self, ex, mode, i=0, n=1, cache=None, prior=None):
+        self.ex, self.mode, self.i, self.n = ex, mode, i, n; self.cache = {} if cache is None else cache; self.prior = prior or {}
         self.stats = {"computed": 0, "replayed": 0, "placeholders": 0, "uncacheable": 0}; self.owned = []
     def map(self, f, it):
         items = list(it); site = _site(f); keys = [_item_key(site, x) for x in items]
         if self.mode == "shard":
-            off = int(hashlib.sha1(site.encode()).hexdigest(), 16) % self.n
-            mine = [k for k, key in enumerate(keys) if key is not None and (k + off) % self.n == self.i]
+            off = int(hashlib.sha1((site or "").encode()).hexdigest(), 16) % self.n
+            have = [k for k, key in enumerate(keys) if key is not None and key in self.prior]   # (a later round: earlier rounds' results)
+            mine = [k for k, key in enumerate(keys) if key is not None and key not in self.prior and (k + off) % self.n == self.i]
             out = [_MISSING] * len(items)
+            for k in have: out[k] = _dec(self.prior[keys[k]])
+            self.stats["replayed"] += len(have)
             for k, r in zip(mine, self.ex.map(f, [items[k] for k in mine])):
                 out[k] = r; self.owned.append(keys[k])
-                try: self.cache[keys[k]] = base64.b64encode(zlib.compress(pickle.dumps(r, protocol=4), 6)).decode()
+                try: self.cache[keys[k]] = _enc(r)
                 except Exception: self.stats["uncacheable"] += 1
-            self.stats["computed"] += len(mine); self.stats["placeholders"] += len(items) - len(mine); return out
+            self.stats["computed"] += len(mine); self.stats["placeholders"] += len(items) - len(mine) - len(have); return out
         need = [k for k, key in enumerate(keys) if key is None or key not in self.cache]
         out = [None] * len(items)
         for k, r in zip(need, self.ex.map(f, [items[k] for k in need])): out[k] = r
         for k, key in enumerate(keys):
-            if k not in need: out[k] = pickle.loads(zlib.decompress(base64.b64decode(self.cache[key])))
+            if k not in need: out[k] = _dec(self.cache[key])
         self.stats["computed"] += len(need); self.stats["replayed"] += len(items) - len(need); return out
 
 def _sha_file(p):
@@ -4962,6 +5522,13 @@ def read_shards(paths):
         with op(p, "rt") as f: out.append(json.load(f))
     return out
 
+def check_shards_rounds(shards, meta):
+    """check_shards for each round present (a later round's shards are checked like the first's)"""
+    probs = []
+    for rd in sorted({s.get("round", 1) for s in shards}):
+        probs += [f"round {rd}: {p}" for p in check_shards([s for s in shards if s.get("round", 1) == rd], meta)]
+    return probs
+
 def check_shards(shards, meta):
     """problems with a set of shard files: missing shards of 1..N, duplicates, mixed N, or a different spec, suite, CLI or tier"""
     if not shards: return ["no shard files"]
@@ -4993,7 +5560,7 @@ def main():
         out = sys.argv[sys.argv.index("--write-onset-stimulus") + 1]; x, ons = onset_stimulus(False); sf.write(out, x.astype(np.float32), SR, subtype="FLOAT")
         json.dump([[n, int(o)] for n, o in ons], open(os.path.splitext(out)[0] + "_onsets.json", "w"), indent=0); print(f"wrote {out} ({len(x) / SR:.1f} s, {len(ons)} onsets)"); return
     if "--selftest" in sys.argv:
-        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + ci_tier_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + quarters_extra_selftest() + clip_clean_thd_selftest() + ci_mode_selftest() + speaker_dc_zero_selftest() + clip_halves_selftest() + clip_pdl_real_selftest() + cliffs_thd_selftest() + std_music_selftest() + alias_music_mute_selftest() + switch_in_real_selftest() + spice_os1_selftest() + shard_selftest() + clip_half_rule_selftest() + clip_desc_cont_selftest() + cliff_local_selftest() + shape_mask_selftest() + cliffs_hs_live_selftest() + gate_selftest()
+        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + ci_tier_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + quarters_extra_selftest() + clip_clean_thd_selftest() + ci_mode_selftest() + speaker_dc_zero_selftest() + clip_halves_selftest() + clip_pdl_real_selftest() + cliffs_thd_selftest() + std_music_selftest() + alias_music_mute_selftest() + switch_in_real_selftest() + spice_os1_selftest() + shard_selftest() + quarters_strict_selftest() + detector_rulings_selftest() + low_rate_block_selftest() + pluck_rise_selftest() + clip_half_rule_selftest() + clip_desc_cont_selftest() + cliff_local_selftest() + shape_mask_selftest() + cliffs_hs_live_selftest() + gate_selftest()
         try:
             import peaq
         except ImportError:
@@ -5012,6 +5579,7 @@ def main():
     ap.add_argument("--shard", help="i/N: run this shard of the tier's work items and write them to --shard-out (2026-12-01)")
     ap.add_argument("--shard-out", help="the shard's result file (.json or .json.gz; default shard_<i>_of_<N>.json.gz)")
     ap.add_argument("--merge", nargs="+", help="shard files to combine into the report and verdict (all of 1..N must be there)")
+    ap.add_argument("--shard-in", nargs="+", help="a later round: the earlier rounds' shard files (all of them); this shard replays them and computes its share of what they did not reach")
     a = ap.parse_args()
     TIER["name"] = a.tier or ("quick" if a.quick else "full"); quick = TIER["name"] in ("quick", "ci")
     if TIER["name"] == "ci": ci_tier_tables()
@@ -5025,12 +5593,17 @@ def main():
         i, n = (int(v) for v in a.shard.split("/"))
         if not 1 <= i <= n: sys.exit(f"--shard {a.shard}: i must be 1..N")
         out = a.shard_out or f"shard_{i}_of_{n}.json.gz"
+        prior = {}
+        if a.shard_in:
+            prev = read_shards(a.shard_in); probs = [p_ for p_ in check_shards_rounds(prev, shard_meta(a, a.spec, amp))]
+            if probs: sys.exit("--shard-in: " + "; ".join(probs))
+            for s_ in prev: prior.update(s_["items"])
         with ThreadPoolExecutor(a.jobs) as ex:
-            sp = ShardPool(ex, "shard", i - 1, n); run_checks(amp, _QuietReport(), sp, quick, di, a.only, a.skip, shard=True)
-        write_shard(out, shard_meta(a, a.spec, amp), i - 1, n, sp, time.time() - t0)
-        print(f"shard {i}/{n}: {sp.stats['computed']} items computed ({sp.stats['placeholders']} left to other shards), {time.time() - t0:.0f} s -> {out}"); return
+            sp = ShardPool(ex, "shard", i - 1, n, prior=prior); run_checks(amp, _QuietReport(), sp, quick, di, a.only, a.skip, shard=True)
+        write_shard(out, dict(shard_meta(a, a.spec, amp), round=1 + (max(s_.get("round", 1) for s_ in read_shards(a.shard_in)) if a.shard_in else 0)), i - 1, n, sp, time.time() - t0)
+        print(f"shard {i}/{n}" + (f" (round {1 + max(s_.get('round', 1) for s_ in read_shards(a.shard_in))})" if a.shard_in else "") + f": {sp.stats['computed']} items computed, {sp.stats['replayed']} from earlier rounds ({sp.stats['placeholders']} left to other shards), {time.time() - t0:.0f} s -> {out}"); return
     if a.merge:   # (2026-12-01) the shards' results into the normal report and verdict
-        shards = read_shards(a.merge); probs = check_shards(shards, shard_meta(a, a.spec, amp))
+        shards = read_shards(a.merge); probs = check_shards_rounds(shards, shard_meta(a, a.spec, amp))
         for p_ in probs: R.check("shards", "merge", False, p_)
         if probs:
             print(f"\n{spec['name']}: {R.fails} failed: the shards cannot be merged"); sys.exit(min(R.fails, 100))
@@ -5038,8 +5611,8 @@ def main():
         for s_ in shards: cache.update(s_["items"])
         with ThreadPoolExecutor(a.jobs) as ex:
             rp = ShardPool(ex, "replay", cache=cache); run_checks(amp, R, rp, quick, di, a.only, a.skip)
-        print(f"merge of {len(shards)} shards: {rp.stats['replayed']} items from the shards, {rp.stats['computed']} computed here; shard times "
-              + ", ".join(f"{s_['shard']}: {s_.get('seconds', 0):.0f} s" for s_ in sorted(shards, key=lambda s_: s_["shard"])))
+        print(f"merge of {len(shards)} shard files ({len({s_.get('round', 1) for s_ in shards})} round(s)): {rp.stats['replayed']} items from the shards, {rp.stats['computed']} computed here; shard times "
+              + ", ".join(f"r{s_.get('round', 1)}/{s_['shard']}: {s_.get('seconds', 0):.0f} s" for s_ in sorted(shards, key=lambda s_: (s_.get("round", 1), s_["shard"]))))
     else:
         with ThreadPoolExecutor(a.jobs) as pool:
             run_checks(amp, R, pool, quick, di, a.only, a.skip)
