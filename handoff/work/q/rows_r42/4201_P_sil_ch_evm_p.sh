@@ -1,0 +1,1 @@
+. $UH20_WORK/q/pt42.sh; pt P_sil_ch_evm_p $UH20_WORK/m050/proof/f42 lm3886q=max sag=0 rest_v=1 volume=10 master=10 vz=hi prot=cold corner=res-20,mains108,p1-low,cgx+10,mute-fast,lm-trim+,spk-evm toff=7.503417 tend=7.8

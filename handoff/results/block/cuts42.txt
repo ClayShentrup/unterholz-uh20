@@ -1,0 +1,7 @@
+STAMP tree=sagblock@fcdc66390 dirty net=eea2f9b1 const=60b3762b eng=4de2dc94 ver=d1a3e623 overrides=1: declared deck from no registered builder: its circuit is not identified by any hash   STUDY RESULT
+STAMP tree=sagblock@fcdc66390 dirty net=eea2f9b1 const=60b3762b eng=4de2dc94 ver=d1a3e623 overrides=none
+P_early_slow_vlo: the switch begins to open 49.2 ms after the trip and is open at 72.5 ms; step 0 repeats the row's own output: above 500 Hz, where the cut is read, within 0.13 mV; while the switch opens, at any frequency, within 1.07 mV (each at most 1); at any frequency from 12 ms on 4.2 mV
+  the output's slow part as the switch begins to open, mV, step by step: -170.3 -170.1 -170.9 -170.7 -170.7 -171.0 -171.3 -171.1 -170.8 -170.5 (the row's own -171.3)
+  only step 0 has a recorded row to repeat; the other 9 are not proven to 1 mV. If all of the 1.2 mV their slow parts differ by were error, and all of it went into the edge, the worst cut would be -61.6 dB (17 mV on 20.2 V): under the limit
+  cut above 500 Hz over the cycle, dB: -62.5 -62.6 -62.5 -62.5 -62.4 -62.3 -62.3 -62.3 -62.4 -62.5
+cut_cycle: P_early_slow_vlo: worst -62.3 dB (step 6 of 10), best -62.6, limit -55: VOID, step 0 does not repeat the row

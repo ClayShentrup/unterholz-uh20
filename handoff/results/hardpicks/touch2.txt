@@ -1,0 +1,7 @@
+today                  Drive  4.0  +12.9 points/6 dB, +4.06 LU/6 dB; distortion   4.2  13.5  28.2  42.4; at 0 dB 36.2/16.5/30.0/30.1;  -18.4 LUFS
+100k drain 4 V         Drive  4.0  +11.3 points/6 dB, +3.54 LU/6 dB; distortion  15.0  26.9  38.7  48.6; at 0 dB 44.5/33.1/39.9/37.3;  -18.2 LUFS
+100k drain 6 V         Drive  4.0  +13.0 points/6 dB, +3.58 LU/6 dB; distortion   8.6  20.5  35.1  47.0; at 0 dB 42.4/27.2/36.4/34.6;  -17.7 LUFS
+100k drain 8 V         Drive  4.0  +13.5 points/6 dB, +3.68 LU/6 dB; distortion   5.8  17.2  32.5  45.6; at 0 dB 40.5/22.9/33.7/32.8;  -17.4 LUFS
+100k drain 6 V share .47 Drive  4.0  +10.8 points/6 dB, +4.21 LU/6 dB; distortion   5.8  14.6  25.8  38.2; at 0 dB 31.3/18.1/27.2/26.6;  -20.1 LUFS
+68k drain 2.6 V        Drive  4.0   +7.6 points/6 dB, +4.12 LU/6 dB; distortion  24.0  31.4  38.8  46.9; at 0 dB 42.9/34.7/40.7/36.9;  -20.0 LUFS
+DONE

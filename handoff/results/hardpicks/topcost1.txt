@@ -1,0 +1,43 @@
+default tone: distortion % puzzle / shape / chorus / red, loudness against today's Drive 10 (LU), thirds within 20 dB of the loudest: largest rise and fall
+  today's Drive 10                    52.4 /  46.5 /  46.5 /  48.8  |  +0.0 /  +0.0 /  +0.0 /  +0.0  | +0.0 +0.0 dB
+  v0.4.1 at the same sound            67.4 /  70.6 /  63.9 /  65.4  |  +3.5 /  +4.4 /  +4.1 /  +4.6  | +5.1 -1.9 dB
+  v0.4.1 at the same digits           69.6 /  73.8 /  67.1 /  69.1  |  +3.9 /  +5.2 /  +4.9 /  +5.5  | +6.5 -2.0 dB
+  Drive 9                             51.7 /  39.7 /  43.4 /  45.2  |  -0.1 /  -0.5 /  -0.3 /  -0.5  | +0.2 -1.0 dB
+  Drive 8.5                           51.1 /  37.5 /  42.2 /  44.1  |  -0.1 /  -0.7 /  -0.4 /  -0.6  | +0.3 -1.3 dB
+  Drive 8                             50.6 /  36.0 /  41.3 /  43.2  |  -0.1 /  -0.8 /  -0.5 /  -0.7  | +0.3 -1.5 dB
+default tone, Clip 10: distortion % puzzle / shape / chorus / red, loudness against today's Drive 10 (LU), thirds within 20 dB of the loudest: largest rise and fall
+  today's Drive 10                    54.1 /  48.8 /  47.7 /  50.5  |  +0.0 /  +0.0 /  +0.0 /  +0.0  | +0.0 +0.0 dB
+  v0.4.1 at the same sound            73.6 /  77.5 /  72.2 /  72.4  |  +1.2 /  +2.2 /  +2.2 /  +3.2  | +6.6 -2.2 dB
+  v0.4.1 at the same digits           70.5 /  74.9 /  69.7 /  72.0  |  +3.4 /  +4.5 /  +4.9 /  +5.1  | +6.8 -2.1 dB
+  Drive 9                             53.9 /  42.7 /  45.4 /  47.4  |  +0.0 /  -0.4 /  -0.2 /  -0.4  | +0.2 -0.9 dB
+  Drive 8.5                           53.6 /  40.8 /  44.5 /  46.4  |  -0.0 /  -0.6 /  -0.3 /  -0.6  | +0.3 -1.2 dB
+  Drive 8                             53.3 /  39.5 /  43.8 /  45.7  |  -0.1 /  -0.7 /  -0.4 /  -0.7  | +0.3 -1.3 dB
+sample 26's tone: distortion % puzzle / shape / chorus / red, loudness against today's Drive 10 (LU), thirds within 20 dB of the loudest: largest rise and fall
+  today's Drive 10                    58.2 /  54.2 /  52.0 /  53.8  |  +0.0 /  +0.0 /  +0.0 /  +0.0  | +0.0 +0.0 dB
+  v0.4.1 at the same sound            69.7 /  73.8 /  66.8 /  68.6  |  +2.4 /  +3.0 /  +3.2 /  +3.6  | +5.8 -1.8 dB
+  v0.4.1 at the same digits           70.4 /  74.7 /  68.4 /  70.4  |  +3.7 /  +4.5 /  +4.8 /  +5.1  | +6.4 -2.0 dB
+  Drive 9                             58.0 /  50.1 /  50.2 /  51.2  |  -0.1 /  -0.4 /  -0.3 /  -0.4  | +0.2 -1.0 dB
+  Drive 8.5                           57.8 /  48.9 /  49.4 /  50.5  |  -0.2 /  -0.5 /  -0.4 /  -0.6  | +0.2 -1.3 dB
+  Drive 8                             57.5 /  48.0 /  48.9 /  49.9  |  -0.2 /  -0.6 /  -0.4 /  -0.7  | +0.3 -1.5 dB
+Volume 7.5: distortion % puzzle / shape / chorus / red, loudness against today's Drive 10 (LU), thirds within 20 dB of the loudest: largest rise and fall
+  today's Drive 10                    56.6 /  48.1 /  50.1 /  50.9  |  +0.0 /  +0.0 /  +0.0 /  +0.0  | +0.0 +0.0 dB
+  v0.4.1 at the same sound            69.7 /  74.9 /  67.5 /  69.4  |  +4.3 /  +5.6 /  +5.2 /  +5.1  | +6.1 -2.5 dB
+  v0.4.1 at the same digits           71.3 /  76.5 /  70.9 /  73.0  |  +4.7 /  +6.2 /  +6.5 /  +6.1  | +7.6 -2.5 dB
+  Drive 9                             54.5 /  38.8 /  45.7 /  46.7  |  -0.0 /  -0.7 /  -0.4 /  -0.4  | +0.3 -1.4 dB
+  Drive 8.5                           53.5 /  35.8 /  44.0 /  45.3  |  -0.0 /  -0.9 /  -0.5 /  -0.6  | +0.4 -1.8 dB
+  Drive 8                             52.8 /  33.4 /  42.9 /  44.3  |  -0.1 /  -1.2 /  -0.7 /  -0.8  | +0.5 -2.2 dB
+all level knobs 10: distortion % puzzle / shape / chorus / red, loudness against today's Drive 10 (LU), thirds within 20 dB of the loudest: largest rise and fall
+  today's Drive 10                    61.6 /  59.3 /  56.0 /  58.7  |  +0.0 /  +0.0 /  +0.0 /  +0.0  | +0.0 +0.0 dB
+  v0.4.1 at the same sound            71.4 /  76.6 /  71.0 /  73.4  |  +2.6 /  +3.2 /  +3.8 /  +3.7  | +6.0 -1.9 dB
+  v0.4.1 at the same digits           72.9 /  77.0 /  73.3 /  75.3  |  +2.7 /  +3.3 /  +4.1 /  +4.0  | +6.1 -1.9 dB
+  Drive 9                             61.4 /  54.4 /  53.7 /  56.1  |  -0.1 /  -0.5 /  -0.3 /  -0.4  | +0.3 -1.2 dB
+  Drive 8.5                           60.9 /  53.0 /  52.8 /  55.2  |  -0.2 /  -0.6 /  -0.5 /  -0.5  | +0.3 -1.6 dB
+  Drive 8                             60.5 /  51.4 /  51.9 /  54.5  |  -0.3 /  -0.8 /  -0.6 /  -0.6  | +0.5 -1.8 dB
+Treble 10, Bass 0, Middle 10, Volume and Master 10: distortion % puzzle / shape / chorus / red, loudness against today's Drive 10 (LU), thirds within 20 dB of the loudest: largest rise and fall
+  today's Drive 10                    64.0 /  65.1 /  60.4 /  64.3  |  +0.0 /  +0.0 /  +0.0 /  +0.0  | +0.0 +0.0 dB
+  v0.4.1 at the same sound            72.6 /  77.1 /  73.4 /  75.1  |  +2.6 /  +3.0 /  +3.9 /  +3.0  | +7.6 -3.0 dB
+  v0.4.1 at the same digits           73.8 /  77.2 /  74.1 /  76.1  |  +2.9 /  +3.0 /  +4.1 /  +3.1  | +7.5 -3.0 dB
+  Drive 9                             63.6 /  61.8 /  58.7 /  62.5  |  -0.0 /  -0.0 /  -0.0 /  -0.1  | +0.2 -0.9 dB
+  Drive 8.5                           63.5 /  60.9 /  58.1 /  62.0  |  -0.0 /  -0.0 /  -0.0 /  -0.2  | +0.3 -1.2 dB
+  Drive 8                             63.2 /  59.9 /  57.5 /  61.5  |  -0.0 /  -0.1 /  -0.1 /  -0.2  | +0.3 -1.4 dB
+DONE

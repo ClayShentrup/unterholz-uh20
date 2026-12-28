@@ -1,0 +1,29 @@
+### P_hh_open50
+STAMP tree=detached@fcdc66390 clean net=eea2f9b1 const=60b3762b eng=4de2dc94 ver=5a3a553f corner=dropout:2;leak:sheet70;leaves_out:CBR+CDEEP+CFBT+CMES+LCES+LSPK+RBR+RDEEP+RESP;lm3886q:max;restload:v1;supply:res-20,mains108,load-min,wind-hi,p1-low,cgx+10,veto-lo,mute-slow,lm-trim+ stim=mains:off:6.805;sig:0.5:1000:6.3:1e+09 overrides=none
+ngrun: OK P_hh_open50.cir: op none (uic); settle unchecked; tran end 7.2 of 7.2
+P_hh_open50 plays 1.599e-07 V rms at the speaker before the event; no level asked (level=V): the figures below are NOT a result
+P_hh_open50 detector: prdt min -0.287 V at 0.0268 s (vcc15 +15.00, vee15 -15.00); prdt < -1 V never; QF on (prfq > 1 V) never
+P_hh_open50 op-amp input clamps (50 op-amps): the largest vrb - input to V- 5.65e-08 mA (-0 uA while the path is live), bsk - input to V- 7.43e-09 mA (0 uA while the path is live), bufd - input to V- 2.95e-09 mA (0 uA while the path is live), ct + input to V- 2.32e-09 mA (-0 uA while the path is live), bsk + input to V- 1.98e-09 mA (0 uA while the path is live), buf3 + input to V- 1.75e-09 mA (0 uA while the path is live): PASS (at most 1 mA, and 1 uA while the path is live; R096)
+P_hh_open50 power-on: speaker band-passed 20 Hz-20 kHz 1.01 mV against the bar 8.67 mV (PASS, -18.6 dB) (playing: the music is in it), raw 2.827 mV
+P_hh_open50 power-on: speaker peak 0.002827 V at 6.805 s; DC at +100 ms +0.0577 mV, after the relay (3.05-3.15 s) +2.83 mV | LM3886 out peak 1.398 V at 0.007 s, DC +100 ms +107 mV, after +2.83 mV | AMP jack -110.0 dBFS, REC -137.0 dBFS | relay [(3.002, 'on')] (output peak in the 1 ms after opening 0 V) mute (lmm > 0.5) [(0.003, 'on')] ref switch closed [(1.04, 'off')]
+P_hh_open50 power-off: speaker band-passed 20 Hz-20 kHz 2.81 mV against the bar 8.67 mV (PASS, -9.8 dB) (playing: the music is in it), raw 5.624 mV
+P_hh_open50 power-off: speaker peak 0.005624 V at 6.918 s; DC at +100 ms +2.83 mV, after the relay (7.10-7.20 s) +0.00164 mV | LM3886 out peak 0.005628 V at 6.918 s, DC +100 ms +2.84 mV, after +2.83 mV | AMP jack -78.7 dBFS, REC -89.7 dBFS | relay [(6.987, 'off')] (output peak in the 1 ms after opening 0.002829 V) mute (lmm > 0.5) [] ref switch closed [(7.009, 'on')]
+P_hh_open50 at 6.80 s: rp 31.305 rn -31.393 dd 18.00 prt 19.452 LED 14.58 mA VGS 9.50 gate 19.45 rfa 9.3646 pin8 -2.562
+P_hh_open50 playing from 6.3 s: prt 19.452..19.468 V, the DC detector's node +0.006..+0.006 V, the fast start's Vgs (gate - max(drain 2 side, ref)) min 10.09 V, speaker peak 0.00 V, the switch's VGS 9.50..9.50 V, its state changes 0
+  PASS  P_hh_open50: a mute that lands in a running one, event at 6.8050 s: the gate at most 1.11 V under ground, the switch open 182 ms after the event and 70 ms after the gate's lowest; 2.81 mV at the speaker, 20 Hz to 20 kHz from the event on, limit 8.67
+before: 0 VOID, 0 FAIL of 1 rows with an event
+ 73M
+--- ev
+un-mute None; from the event: trip None, muted 0.0, VGS<4.5 158.7, open 182.06, rail 11 V None, ratio None
+gb3 max -0.01, VGS min 0.00, rails min 24.48/-24.87 (0-60 ms: 30.13/-30.36), prt min 4.35; spk pk before 0.00 V
+--- before
+  PASS  P_hh_open50: a mute that lands in a running one, event at 6.8050 s: the gate at most 1.11 V under ground, the switch open 182 ms after the event and 70 ms after the gate's lowest; 2.81 mV at the speaker, 20 Hz to 20 kHz from the event on, limit 8.67
+before: 0 VOID, 0 FAIL of 1 rows with an event
+--- judge
+STAMP tree=detached@fcdc66390 clean net=eea2f9b1 const=60b3762b eng=4de2dc94 ver=5a3a553f corner=dropout:2;leak:sheet70;leaves_out:CBR+CDEEP+CFBT+CMES+LCES+LSPK+RBR+RDEEP+RESP;lm3886q:max;restload:v1;supply:res-20,mains108,load-min,wind-hi,p1-low,cgx+10,veto-lo,mute-slow,lm-trim+ stim=mains:off:6.805;sig:0.5:1000:6.3:1e+09 overr
+un-mute None; from the event: trip None, muted 0.0, VGS<4.5 158.7, open 182.06, rail 11 V None, ratio None
+gb3 max -0.01, VGS min 0.00, rails min 24.48/-24.87 (0-60 ms: 30.13/-30.36), prt min 4.35; spk pk before 0.00 V
+STAMP tree=detached@3c88e22d5 clean net=472138a7 const=5cf281c7 eng=4de2dc94 ver=2834f6d0 overrides=none
+STAMP tree=detached@3c88e22d5 clean net=4da6a27f const=5cf281c7 eng=4de2dc94 ver=2834f6d0 overrides=none
+STAMP tree=detached@3c88e22d5 clean net=94b1805e const=5cf281c7 eng=4de2dc94 ver=2834f6d0 overrides=none
+mute_tail: leak-through while the note is still played: 0 mV peak at the output, -82.9 dB re the 0.01 V playing peak (R024: -40): PASS. Below, the switch is replayed without it; replayed with it, it gives the event's own trace within 0.00 mV above 500 Hz (limit 2.0, 2 mV or 5 % of the cut): PASS

@@ -1,0 +1,8 @@
+STAMP tree=detached@e499027c2 clean net=8db90fed const=60b3762b eng=4de2dc94 ver=8350375f overrides=2: env AMP_REFS=~/amp-coord/refs; declared deck from no registered builder: its circuit is not identified by any hash   STUDY RESULT
+  .. 20 cases, 0 FAIL, 0 without a result
+  .. 40 cases, 0 FAIL, 0 without a result
+  NO RESULT #178 hot, loud, 126.3 V, 74 ms at 0.00 s, 30 ms at 2.51 s: NO RESULT: the mains' wave and the circuit's mute do not settle
+  .. 60 cases, 0 FAIL, 1 without a result
+  .. 80 cases, 0 FAIL, 1 without a result
+random losses, old, cases 120 to 209: 0 FAIL of 90 cases, 1 without a result; plays again at most 7.01 s after the mains is back
+DONE

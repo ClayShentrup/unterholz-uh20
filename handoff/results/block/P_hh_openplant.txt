@@ -1,0 +1,27 @@
+### P_hh_openplant
+STAMP tree=detached@fcdc66390 clean net=eea2f9b1 const=60b3762b eng=4de2dc94 ver=5a3a553f corner=dropout:2;leak:sheet70;leaves_out:CBR+CDEEP+CFBT+CMES+LCES+LSPK+RBR+RDEEP+RESP;lm3886q:max;restload:v1;supply:res-20,mains108,load-min,wind-hi,p1-low,cgx+10,veto-lo,mute-slow,lm-trim+ stim=ledopen:1;mains:off:6.607;sig:0.5:1000:6.3:1e+09 overrides=none
+ngrun: OK P_hh_openplant.cir: op none (uic); settle unchecked; tran end 7 of 7
+P_hh_openplant plays 15.35 V rms at the speaker before the event; no level asked (level=V): the figures below are NOT a result
+P_hh_openplant detector: prdt min -0.288 V at 7.0000 s (vcc15 +15.00, vee15 -15.00); prdt < -1 V never; QF on (prfq > 1 V) never
+P_hh_openplant op-amp input clamps (50 op-amps): the largest vrb - input to V- 5.64e-08 mA (-0 uA while the path is live), bsk - input to V- 7.43e-09 mA (0 uA while the path is live), bufd - input to V- 2.37e-09 mA (0 uA while the path is live), ct + input to V- 2.3e-09 mA (-0 uA while the path is live), bsk + input to V- 1.98e-09 mA (0 uA while the path is live), buf3 + input to V- 1.75e-09 mA (0 uA while the path is live): PASS (at most 1 mA, and 1 uA while the path is live; R096)
+P_hh_openplant power-on: speaker band-passed 20 Hz-20 kHz 1.9e+04 mV against the bar 8.67 mV (FAIL, +66.8 dB) (playing: the music is in it), raw 1.714e+04 mV
+P_hh_openplant power-on: speaker peak 17.14 V at 6.300 s; DC at +100 ms +0.205 mV, after the relay (3.05-3.15 s) +2.83 mV | LM3886 out peak 17.15 V at 6.300 s, DC +100 ms +579 mV, after +2.83 mV | AMP jack -9.0 dBFS, REC -9.6 dBFS | relay [(3.003, 'on')] (output peak in the 1 ms after opening 0 V) mute (lmm > 0.5) [(0.003, 'on')] ref switch closed [(1.04, 'off')]
+P_hh_openplant power-off: speaker band-passed 20 Hz-20 kHz 1.83e+04 mV against the bar 8.67 mV (FAIL, +66.5 dB) (playing: the music is in it), raw 1.683e+04 mV
+P_hh_openplant power-off: speaker peak 16.83 V at 6.616 s; DC at +100 ms -0.00248 mV, after the relay (6.90-7.00 s) -0.0167 mV | LM3886 out peak 16.84 V at 6.616 s, DC +100 ms -58.9 mV, after -31.7 mV | AMP jack -9.1 dBFS, REC -10.1 dBFS | relay [(6.702, 'off')] (output peak in the 1 ms after opening 8.607 V) mute (lmm > 0.5) [] ref switch closed [(6.76, 'on')]
+P_hh_openplant at 6.61 s: rp 27.454 rn -27.571 dd 18.00 prt 19.281 LED 12.66 mA VGS 9.38 gate 19.28 rfa 9.1548 pin8 -2.558
+P_hh_openplant playing from 6.3 s: prt 19.281..19.468 V, the DC detector's node +0.002..+0.009 V, the fast start's Vgs (gate - max(drain 2 side, ref)) min 10.10 V, speaker peak 17.14 V, the switch's VGS 9.38..9.50 V, its state changes 0
+  PASS  P_hh_openplant: before the event at 6.6070 s the mute gate at most -12.64 V, the switch's VGS at least 9.38 V; un-muted 6.53 s before
+before: 0 VOID, 0 FAIL of 1 rows with an event
+112M
+--- ev
+un-mute 0.0734438044; from the event: trip 59.72, muted None, VGS<4.5 71.14, open 94.54, rail 11 V 138.9, ratio 2.274
+gb3 max -12.64, VGS min -0.00, rails min 8.09/-8.10 (0-60 ms: 14.21/-14.35), prt min 3.55; spk pk before 16.82 V
+--- before
+  PASS  P_hh_openplant: before the event at 6.6070 s the mute gate at most -12.64 V, the switch's VGS at least 9.38 V; un-muted 6.53 s before
+before: 0 VOID, 0 FAIL of 1 rows with an event
+--- judge
+STAMP tree=detached@fcdc66390 clean net=eea2f9b1 const=60b3762b eng=4de2dc94 ver=5a3a553f corner=dropout:2;leak:sheet70;leaves_out:CBR+CDEEP+CFBT+CMES+LCES+LSPK+RBR+RDEEP+RESP;lm3886q:max;restload:v1;supply:res-20,mains108,load-min,wind-hi,p1-low,cgx+10,veto-lo,mute-slow,lm-trim+ stim=ledopen:1;mains:off:6.607;sig:0.5:1000:6.3:1
+un-mute 0.0734438044; from the event: trip 59.72, muted None, VGS<4.5 71.14, open 94.54, rail 11 V 138.9, ratio 2.274
+gb3 max -12.64, VGS min -0.00, rails min 8.09/-8.10 (0-60 ms: 14.21/-14.35), prt min 3.55; spk pk before 16.82 V
+LED drive off 0.1 ms after the trip; at the opening (34.8 ms) rails 11.58 / -11.61 V, out 8.578 V
+IndexError: index -1 is out of bounds for axis 0 with size 0

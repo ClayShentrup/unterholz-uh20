@@ -1,0 +1,1 @@
+. $UH20_WORK/q/pt42.sh; pt P_hh $UH20_WORK/m050/proof/f42 lm3886q=max sag=0 rest_v=1 volume=10 master=10 vz=hi prot=hot corner=res-20,mains108,load-min,wind-hi,p1-low,cgx+10,veto-hi,mute-slow,lm-trim+ level=15.69 sig=0.5:1000:6.6 toff=7.503417 tend=7.8

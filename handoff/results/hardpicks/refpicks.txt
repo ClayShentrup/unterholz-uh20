@@ -1,0 +1,17 @@
+john             input +0 dB: worst +1.35 phon (puzzle lead 8.66 s, 20-100 ms, pick -6); over .7: 0 of 504, over .3: 0; level worst +1.32 dB
+john             input +6 dB: worst +0.61 phon (red rocks riff 15.99 s, 20-100 ms, pick -6); over .7: 0 of 504, over .3: 0; level worst +0.37 dB
+full20s          input +0 dB: worst +0.60 phon (puzzle lead 8.66 s, 20-100 ms, pick -6); over .7: 0 of 504, over .3: 0; level worst -0.03 dB
+full20s          input +6 dB: worst +0.24 phon (red rocks riff 11.34 s, 20-100 ms, pick -6); over .7: 0 of 504, over .3: 0; level worst -0.02 dB
+fresh_crunch     input +0 dB: worst +0.32 phon (red rocks riff 15.99 s, 20-100 ms, pick -21); over .7: 0 of 504, over .3: 0; level worst +0.19 dB
+fresh_crunch     input +6 dB: worst +0.21 phon (shape rhythm 21.41 s, 20-100 ms, pick -6); over .7: 0 of 504, over .3: 0; level worst +0.01 dB
+plexi_amp        input +0 dB: worst +0.36 phon (red rocks riff 15.99 s, 20-100 ms, pick -9); over .7: 0 of 504, over .3: 0; level worst +0.31 dB
+plexi_amp        input +6 dB: worst +0.18 phon (shape rhythm 21.41 s, 20-100 ms, pick -6); over .7: 0 of 504, over .3: 0; level worst -0.10 dB
+jcm800_ukcrunch  input +0 dB: worst +0.29 phon (red rocks riff 15.99 s, 20-100 ms, pick -18); over .7: 0 of 504, over .3: 0; level worst +0.20 dB
+jcm800_ukcrunch  input +6 dB: worst +0.24 phon (red rocks riff 15.99 s, 20-100 ms, pick -24); over .7: 0 of 504, over .3: 0; level worst +0.08 dB
+jtm45_dusty      input +0 dB: worst -0.71 phon (red rocks riff 11.34 s, first 20 ms, pick -24); over .7: 1 of 504, over .3: 6; level worst -0.55 dB
+jtm45_dusty      input +6 dB: worst -0.43 phon (shape chorus lead 0.17 s, 20-100 ms, pick -12); over .7: 0 of 504, over .3: 3; level worst -0.72 dB
+dumble_drive     input +0 dB: worst +0.65 phon (red rocks riff 15.99 s, 20-100 ms, pick -21); over .7: 0 of 504, over .3: 0; level worst +0.28 dB
+dumble_drive     input +6 dB: worst +0.29 phon (puzzle lead 7.00 s, held, pick -6); over .7: 0 of 504, over .3: 0; level worst +0.10 dB
+slo_punch54      input +0 dB: worst -0.02 phon (shape rhythm 21.41 s, 20-100 ms, pick -6); over .7: 0 of 504, over .3: 0; level worst -0.11 dB
+slo_punch54      input +6 dB: worst -0.07 phon (shape rhythm 21.41 s, 20-100 ms, pick -6); over .7: 0 of 504, over .3: 0; level worst -0.12 dB
+DONE

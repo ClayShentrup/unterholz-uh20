@@ -1,0 +1,27 @@
+### P_sil_ch_open15
+STAMP tree=detached@fcdc66390 clean net=eea2f9b1 const=60b3762b eng=4de2dc94 ver=5a3a553f corner=dropout:2;leaves_out:CBR+CDEEP+CFBT+RBR+RDEEP;lm3886q:max;restload:v1;supply:res-20,mains108,p1-low,cgx+10,mute-fast,lm-trim+,spk-evm stim=mains:off:5.8842 overrides=none
+ngrun: OK P_sil_ch_open15.cir: op none (uic); settle unchecked; tran end 6.3 of 6.3
+P_sil_ch_open15 detector: prdt min -0.346 V at 0.0183 s (vcc15 +15.00, vee15 -15.00); prdt < -1 V never; QF on (prfq > 1 V) never
+P_sil_ch_open15 op-amp input clamps (50 op-amps): the largest vrb - input to V- 8.98e-11 mA (-0 uA while the path is live), bsk - input to V- 3.57e-11 mA (0 uA while the path is live), ct + input to V- 1.96e-11 mA (-0 uA while the path is live), bsk + input to V- 1.42e-11 mA (0 uA while the path is live), bufd - input to V- 1.31e-11 mA (0 uA while the path is live), brf - input to V- 1.27e-11 mA (0 uA while the path is live): PASS (at most 1 mA, and 1 uA while the path is live; R096)
+P_sil_ch_open15 power-on: speaker band-passed 20 Hz-20 kHz 3.12 mV against the bar 8.67 mV (PASS, -8.9 dB), raw 32.94 mV
+P_sil_ch_open15 power-on: speaker peak 0.03294 V at 0.002 s; DC at +100 ms +0.00025 mV, after the relay (2.86-2.96 s) +2.51 mV | LM3886 out peak 1.461 V at 0.007 s, DC +100 ms +82.5 mV, after +2.51 mV | AMP jack -100.3 dBFS, REC -117.0 dBFS | relay [(2.813, 'on')] (output peak in the 1 ms after opening 0 V) mute (lmm > 0.5) [(0.003, 'on')] ref switch closed [(1.004, 'off')]
+P_sil_ch_open15 power-off: speaker band-passed 20 Hz-20 kHz 6.91 mV against the bar 8.67 mV (PASS, -2.0 dB), raw 7.654 mV
+P_sil_ch_open15 power-off: speaker peak 0.007654 V at 6.053 s; DC at +100 ms +2.51 mV, after the relay (6.20-6.30 s) -4.83e-05 mV | LM3886 out peak 0.002529 V at 5.987 s, DC +100 ms +2.51 mV, after +2.51 mV | AMP jack -85.0 dBFS, REC -93.6 dBFS | relay [(6.063, 'off')] (output peak in the 1 ms after opening 0.002508 V) mute (lmm > 0.5) [] ref switch closed [(6.087, 'on')]
+P_sil_ch_open15 at 5.88 s: rp 31.333 rn -31.420 dd 18.00 prt 20.319 LED 14.57 mA VGS 7.94 gate 20.32 rfa 9.4087 pin8 -2.684
+  VOID  P_sil_ch_open15: before the event at 5.8842 s the mute gate at most -0.03 V, the switch's VGS at least 7.94 V; un-muted NEVER
+before: 1 VOID of 1 rows with an event
+ 51M
+--- ev
+un-mute None; from the event: trip None, muted 0.0, VGS<4.5 154.94, open 179.2, rail 11 V None, ratio None
+gb3 max -0.01, VGS min 0.00, rails min 24.42/-24.81 (0-60 ms: 30.19/-30.43), prt min 4.13; spk pk before 0.00 V
+--- before
+  VOID  P_sil_ch_open15: before the event at 5.8842 s the mute gate at most -0.03 V, the switch's VGS at least 7.94 V; un-muted NEVER
+before: 1 VOID of 1 rows with an event
+--- judge
+STAMP tree=detached@fcdc66390 clean net=eea2f9b1 const=60b3762b eng=4de2dc94 ver=5a3a553f corner=dropout:2;leaves_out:CBR+CDEEP+CFBT+RBR+RDEEP;lm3886q:max;restload:v1;supply:res-20,mains108,p1-low,cgx+10,mute-fast,lm-trim+,spk-evm stim=mains:off:5.8842 overrides=none
+un-mute None; from the event: trip None, muted 0.0, VGS<4.5 154.94, open 179.2, rail 11 V None, ratio None
+gb3 max -0.01, VGS min 0.00, rails min 24.42/-24.81 (0-60 ms: 30.19/-30.43), prt min 4.13; spk pk before 0.00 V
+STAMP tree=detached@3c88e22d5 clean net=964bd6b6 const=5cf281c7 eng=4de2dc94 ver=2834f6d0 overrides=none
+STAMP tree=detached@3c88e22d5 clean net=3cfa16ff const=5cf281c7 eng=4de2dc94 ver=2834f6d0 overrides=none
+STAMP tree=detached@3c88e22d5 clean net=7a4557d3 const=5cf281c7 eng=4de2dc94 ver=2834f6d0 overrides=none
+mute_tail: leak-through while the note is still played: 0 mV peak at the output, -153.8 dB re the 0.00 V playing peak (R024: -40): PASS. Below, the switch is replayed without it; replayed with it, it gives the event's own trace within 0.21 mV above 500 Hz (limit 2.0, 2 mV or 5 % of the cut): PASS

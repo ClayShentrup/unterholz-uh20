@@ -1,0 +1,1 @@
+. $UH20_WORK/q/pt34.sh; pt P_quickwait_hh_q50L $UH20_WORK/m050/proof/f34 lm3886q=max sag=0 rest_v=1 volume=10 master=10 vz=hi prot=hot corner=res-20,mains108,p1-low,cgx+10,mute-fast,lm-trim+,spk-q50 drop=7.878417:0.17 toff=12 tend=11.2

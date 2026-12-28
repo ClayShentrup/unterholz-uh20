@@ -1,0 +1,185 @@
+cold, idle, high 84 parts
+cold, idle, high | healthy | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+STAMP tree=sagblock@fcdc66390 dirty net=eea2f9b1 const=60b3762b eng=4de2dc94 ver=4abfb6d3 overrides=4: env AMP_REFS=~/amp-coord/refs; dropouts.started replaced by a function from faultsS8.py; dropouts.level replaced by a function from faultsS8.py; declared deck from no registered builder: its circuit is not identified by any hash   STUDY RESULT
+cold, idle, high | RZR open | loss .3: mute 143, open 227 ms at 36 V [mutes at 143 ms, opens 1 x, STILL MUTED at the end] | loss 3: mute 143, open 227 ms at 36 V [mutes at 143 ms, opens 1 x, STILL MUTED at the end] | trip: mute 0, open 84 ms at 41 V [mutes at 0 ms, opens 1 x, STILL MUTED at the end] | DC 3 V: open 552 ms
+cold, idle, high | RZR short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RQ1B open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RQ1B short | loss .3: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | loss 3: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | trip: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | DC 3 V: open 0 ms
+cold, idle, high | QR1 open | loss .3: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | loss 3: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | trip: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | DC 3 V: open 0 ms
+cold, idle, high | QR1 C-E short | loss .3: mute 136, NEVER OPENS [A MUTE WITHOUT A SEQUENCE, 459 ms long: the switch never opens in it, the rail down to 34.] | loss 3: mute 136, open 2297 ms at 1 V [THE SWITCH OPENS LATE: 2161 ms after the mute's drive (limit 150), the rail down to 1.3 V] | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | QR1 B-E short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | QR2 open | loss .3: not playing before, open 169 ms at 37 V [NOT PLAYING before the event (the switch's VGS 5.1 V): NO RESULT] | loss 3: not playing before, open 169 ms at 37 V [NOT PLAYING before the event (the switch's VGS 5.1 V): NO RESULT] | trip: not playing before, open 26 ms at 41 V [NOT PLAYING before the event (the switch's VGS 5.1 V): NO RESULT] | DC 3 V: open 552 ms
+cold, idle, high | QR2 C-E short | loss .3: mute 118, NEVER OPENS [A MUTE WITHOUT A SEQUENCE, 483 ms long: the switch never opens in it, the rail down to 34.] | loss 3: mute 118, open 2343 ms at 1 V [THE SWITCH OPENS LATE: 2226 ms after the mute's drive (limit 150), the rail down to 0.7 V] | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | QR2 B-E short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RQ2B open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RQ2B short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RLDK open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RLDK short | loss .3: not playing before, open 0 ms at 41 V [NOT PLAYING before the event (the switch's VGS 0.0 V): NO RESULT] | loss 3: not playing before, open 0 ms at 41 V [NOT PLAYING before the event (the switch's VGS 0.0 V): NO RESULT] | trip: not playing before, open 0 ms at 41 V [NOT PLAYING before the event (the switch's VGS 0.0 V): NO RESULT] | DC 3 V: open 0 ms
+cold, idle, high | QMV open | loss .3: mute 120, NEVER OPENS [A MUTE WITHOUT A SEQUENCE, 454 ms long: the switch never opens in it, the rail down to 34.] | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | QMV C-E short | loss .3: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | loss 3: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | trip: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | DC 3 V: open 0 ms
+cold, idle, high | QMV B-E short | loss .3: mute 120, NEVER OPENS [A MUTE WITHOUT A SEQUENCE, 454 ms long: the switch never opens in it, the rail down to 34.] | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RHB open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RHB short | loss .3: not playing before, open 124 ms at 38 V [NOT PLAYING before the event (the switch's VGS 8.0 V): NO RESULT] | loss 3: not playing before, open 124 ms at 38 V [NOT PLAYING before the event (the switch's VGS 8.0 V): NO RESULT] | trip: not playing before, open 33 ms at 41 V [NOT PLAYING before the event (the switch's VGS 8.0 V): NO RESULT] | DC 3 V: open 552 ms
+cold, idle, high | RHC open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RHC short | loss .3: not playing before, open 121 ms at 38 V [NOT PLAYING before the event (the switch's VGS 8.1 V): NO RESULT] | loss 3: not playing before, open 122 ms at 38 V [NOT PLAYING before the event (the switch's VGS 8.1 V): NO RESULT] | trip: not playing before, open 33 ms at 41 V [NOT PLAYING before the event (the switch's VGS 8.1 V): NO RESULT] | DC 3 V: open 552 ms
+cold, idle, high | QVI open | loss .3: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | loss 3: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | trip: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | DC 3 V: open 0 ms
+cold, idle, high | QVI C-E short | loss .3: mute 120, NEVER OPENS [A MUTE WITHOUT A SEQUENCE, 450 ms long: the switch never opens in it, the rail down to 34.] | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | QVI B-E short | loss .3: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | loss 3: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | trip: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | DC 3 V: open 0 ms
+cold, idle, high | XSPK open | loss .3: NO RESULT '3l/4d7q3xmd4zn2_cy4p1tvxr_40000gn/T/dropouts_nwt3r8am/o.txt not found.' | loss 3: NO RESULT '3l/4d7q3xmd4zn2_cy4p1tvxr_40000gn/T/dropouts__6vhox0_/o.txt not found.' | trip: NO RESULT '3l/4d7q3xmd4zn2_cy4p1tvxr_40000gn/T/dropouts_olh8uy1g/o.txt not found.' | DC 3 V: open NO RESULT d4zn2_cy4p1tvxr_40000gn/T/dropouts_ynduorda/o.txt not found.
+cold, idle, high | DZR open | loss .3: mute 143, open 227 ms at 36 V [mutes at 143 ms, opens 1 x, STILL MUTED at the end] | loss 3: mute 143, open 227 ms at 36 V [mutes at 143 ms, opens 1 x, STILL MUTED at the end] | trip: mute 0, open 84 ms at 41 V [mutes at 0 ms, opens 1 x, STILL MUTED at the end] | DC 3 V: open 552 ms
+cold, idle, high | DZR short | loss .3: not playing before, open 120 ms at 38 V [NOT PLAYING before the event (the switch's VGS 8.1 V): NO RESULT] | loss 3: not playing before, open 120 ms at 38 V [NOT PLAYING before the event (the switch's VGS 8.1 V): NO RESULT] | trip: not playing before, open 33 ms at 41 V [NOT PLAYING before the event (the switch's VGS 8.1 V): NO RESULT] | DC 3 V: open 552 ms
+cold, idle, high | QVD open | loss .3: mute 120, NEVER OPENS [A MUTE WITHOUT A SEQUENCE, 454 ms long: the switch never opens in it, the rail down to 34.] | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | QVD C-E short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | QVD B-E short | loss .3: mute 120, NEVER OPENS [A MUTE WITHOUT A SEQUENCE, 454 ms long: the switch never opens in it, the rail down to 34.] | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RMV2 open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RMV2 short | loss .3: mute 120, NEVER OPENS [A MUTE WITHOUT A SEQUENCE, 454 ms long: the switch never opens in it, the rail down to 34.] | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | QH open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | QH C-E short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | QH B-E short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | DH open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | DH short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RHE open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RHE short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RHH1 open | loss .3: mute 120, open 204 ms at 37 V [mutes at 120 ms, opens 1 x, plays 1.29 s after the mains is back, UN-MUTED WITH THE SWITCH] | loss 3: mute 120, open 204 ms at 37 V [mutes at 120 ms, opens 1 x, plays 1.85 s after the mains is back, UN-MUTED WITH THE SWITCH] | trip: mute 0, open 84 ms at 41 V [mutes at 0 ms, opens 1 x, plays 1.44 s after the mains is back, UN-MUTED WITH THE SWITCH M] | DC 3 V: open 552 ms
+cold, idle, high | RHH1 short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | DHH open | loss .3: mute 120, open 204 ms at 37 V [mutes at 120 ms, opens 1 x, plays 1.29 s after the mains is back, UN-MUTED WITH THE SWITCH] | loss 3: mute 120, open 204 ms at 37 V [mutes at 120 ms, opens 1 x, plays 1.85 s after the mains is back, UN-MUTED WITH THE SWITCH] | trip: mute 0, open 84 ms at 41 V [mutes at 0 ms, opens 1 x, plays 1.44 s after the mains is back, UN-MUTED WITH THE SWITCH M] | DC 3 V: open 552 ms
+cold, idle, high | DHH short | loss .3: mute 120, open 204 ms at 37 V [mutes at 120 ms, opens 1 x, plays 1.31 s after the mains is back, UN-MUTED WITH THE SWITCH] | loss 3: mute 120, open 204 ms at 37 V [mutes at 120 ms, opens 1 x, plays 1.87 s after the mains is back, UN-MUTED WITH THE SWITCH] | trip: mute 0, open 84 ms at 41 V [mutes at 0 ms, opens 1 x, plays 1.46 s after the mains is back, UN-MUTED WITH THE SWITCH M] | DC 3 V: open 552 ms
+cold, idle, high | CHH open | loss .3: mute 120, open 204 ms at 37 V [mutes at 120 ms, opens 1 x, plays 1.29 s after the mains is back, UN-MUTED WITH THE SWITCH] | loss 3: mute 120, open 204 ms at 37 V [mutes at 120 ms, opens 1 x, plays 1.85 s after the mains is back, UN-MUTED WITH THE SWITCH] | trip: mute 0, open 84 ms at 41 V [mutes at 0 ms, opens 1 x, plays 1.44 s after the mains is back, UN-MUTED WITH THE SWITCH M] | DC 3 V: open 552 ms
+cold, idle, high | CHH short | loss .3: mute 120, open 204 ms at 37 V [mutes at 120 ms, opens 1 x, plays 1.28 s after the mains is back, UN-MUTED WITH THE SWITCH] | loss 3: mute 120, open 204 ms at 37 V [mutes at 120 ms, opens 1 x, plays 1.84 s after the mains is back, UN-MUTED WITH THE SWITCH] | trip: mute 0, open 84 ms at 41 V [mutes at 0 ms, opens 1 x, plays 1.43 s after the mains is back, UN-MUTED WITH THE SWITCH M] | DC 3 V: open 552 ms
+cold, idle, high | RHH2 open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RHH2 short | loss .3: mute 120, open 204 ms at 37 V [mutes at 120 ms, opens 1 x, plays 1.28 s after the mains is back, UN-MUTED WITH THE SWITCH] | loss 3: mute 120, open 204 ms at 37 V [mutes at 120 ms, opens 1 x, plays 1.84 s after the mains is back, UN-MUTED WITH THE SWITCH] | trip: mute 0, open 84 ms at 41 V [mutes at 0 ms, opens 1 x, plays 1.43 s after the mains is back, UN-MUTED WITH THE SWITCH M] | DC 3 V: open 552 ms
+cold, idle, high | RB3B open | loss .3: mute 120, open 204 ms at 37 V [mutes at 120 ms, opens 1 x, plays 1.29 s after the mains is back, UN-MUTED WITH THE SWITCH] | loss 3: mute 120, open 204 ms at 37 V [mutes at 120 ms, opens 1 x, plays 1.85 s after the mains is back, UN-MUTED WITH THE SWITCH] | trip: mute 0, open 84 ms at 41 V [mutes at 0 ms, opens 1 x, plays 1.44 s after the mains is back, UN-MUTED WITH THE SWITCH M] | DC 3 V: open 552 ms
+cold, idle, high | RB3B short | loss .3: not playing before, open 153 ms at 38 V [NOT PLAYING before the event (the switch's VGS 8.1 V): NO RESULT] | loss 3: not playing before, open 153 ms at 38 V [NOT PLAYING before the event (the switch's VGS 8.1 V): NO RESULT] | trip: not playing before, open 33 ms at 41 V [NOT PLAYING before the event (the switch's VGS 8.1 V): NO RESULT] | DC 3 V: open 552 ms
+cold, idle, high | RB3E open | loss .3: not playing before, open 153 ms at 38 V [NOT PLAYING before the event (the switch's VGS 8.1 V): NO RESULT] | loss 3: not playing before, open 153 ms at 38 V [NOT PLAYING before the event (the switch's VGS 8.1 V): NO RESULT] | trip: not playing before, open 33 ms at 41 V [NOT PLAYING before the event (the switch's VGS 8.1 V): NO RESULT] | DC 3 V: open 552 ms
+cold, idle, high | RB3E short | loss .3: mute 120, open 204 ms at 37 V [mutes at 120 ms, opens 1 x, plays 0.23 s after the mains is back, UN-MUTED WITH THE SWITCH] | loss 3: mute 120, open 204 ms at 37 V [mutes at 120 ms, opens 1 x, plays 0.73 s after the mains is back, UN-MUTED WITH THE SWITCH] | trip: mute 0, open 84 ms at 41 V [mutes at 0 ms, opens 1 x, plays 0.38 s after the mains is back, UN-MUTED WITH THE SWITCH M] | DC 3 V: open 552 ms
+cold, idle, high | RB3H open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RB3H short | loss .3: not playing before, open 0 ms at 41 V [NOT PLAYING before the event (the switch's VGS 0.0 V): NO RESULT] | loss 3: not playing before, open 0 ms at 41 V [NOT PLAYING before the event (the switch's VGS 0.0 V): NO RESULT] | trip: not playing before, open 0 ms at 41 V [NOT PLAYING before the event (the switch's VGS 0.0 V): NO RESULT] | DC 3 V: open 0 ms
+cold, idle, high | QB3 open | loss .3: mute 120, open 204 ms at 37 V [mutes at 120 ms, opens 1 x, plays 0.23 s after the mains is back, UN-MUTED WITH THE SWITCH] | loss 3: mute 120, open 204 ms at 37 V [mutes at 120 ms, opens 1 x, plays 0.73 s after the mains is back, UN-MUTED WITH THE SWITCH] | trip: mute 0, open 84 ms at 41 V [mutes at 0 ms, opens 1 x, plays 0.38 s after the mains is back, UN-MUTED WITH THE SWITCH M] | DC 3 V: open 552 ms
+cold, idle, high | QB3 C-E short | loss .3: not playing before, open 153 ms at 38 V [NOT PLAYING before the event (the switch's VGS 8.1 V): NO RESULT] | loss 3: not playing before, open 153 ms at 38 V [NOT PLAYING before the event (the switch's VGS 8.1 V): NO RESULT] | trip: not playing before, open 33 ms at 41 V [NOT PLAYING before the event (the switch's VGS 8.1 V): NO RESULT] | DC 3 V: open 552 ms
+cold, idle, high | QB3 B-E short | loss .3: mute 120, open 204 ms at 37 V [mutes at 120 ms, opens 1 x, plays 0.23 s after the mains is back, UN-MUTED WITH THE SWITCH] | loss 3: mute 120, open 204 ms at 37 V [mutes at 120 ms, opens 1 x, plays 0.73 s after the mains is back, UN-MUTED WITH THE SWITCH] | trip: mute 0, open 84 ms at 41 V [mutes at 0 ms, opens 1 x, plays 0.38 s after the mains is back, UN-MUTED WITH THE SWITCH M] | DC 3 V: open 552 ms
+cold, idle, high | RB3Q open | loss .3: ok | loss 3: never mutes, open 348 ms at 34 V [rides through] | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RB3Q short | loss .3: mute 120, NEVER OPENS [A MUTE WITHOUT A SEQUENCE, 180 ms long: the switch never opens in it, the rail down to 34.] | loss 3: mute 120, open 2295 ms at 1 V [A MUTE WITHOUT A SEQUENCE, 2170 ms long: the switch never opens in it, the rail down to 1.] | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | QB3D open | loss .3: ok | loss 3: never mutes, open 348 ms at 34 V [rides through] | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | QB3D C-E short | loss .3: not playing before, open 153 ms at 38 V [NOT PLAYING before the event (the switch's VGS 8.1 V): NO RESULT] | loss 3: not playing before, open 153 ms at 38 V [NOT PLAYING before the event (the switch's VGS 8.1 V): NO RESULT] | trip: not playing before, open 33 ms at 41 V [NOT PLAYING before the event (the switch's VGS 8.1 V): NO RESULT] | DC 3 V: open 552 ms
+cold, idle, high | QB3D B-E short | loss .3: ok | loss 3: never mutes, open 348 ms at 34 V [rides through] | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | DB3 open | loss .3: not playing before, open 161 ms at 38 V [NOT PLAYING before the event (the switch's VGS 8.1 V): NO RESULT] | loss 3: not playing before, open 161 ms at 38 V [NOT PLAYING before the event (the switch's VGS 8.1 V): NO RESULT] | trip: not playing before, open 41 ms at 41 V [NOT PLAYING before the event (the switch's VGS 8.1 V): NO RESULT] | DC 3 V: open 552 ms
+cold, idle, high | DB3 short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RB3L open | loss .3: not playing before, open 161 ms at 38 V [NOT PLAYING before the event (the switch's VGS 8.1 V): NO RESULT] | loss 3: not playing before, open 161 ms at 38 V [NOT PLAYING before the event (the switch's VGS 8.1 V): NO RESULT] | trip: not playing before, open 41 ms at 41 V [NOT PLAYING before the event (the switch's VGS 8.1 V): NO RESULT] | DC 3 V: open 552 ms
+cold, idle, high | RB3L short | loss .3: ok | loss 3: never mutes, open 348 ms at 34 V [rides through] | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RVIB open | loss .3: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | loss 3: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | trip: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | DC 3 V: open 0 ms
+cold, idle, high | RVIB short | loss .3: not playing before, open 0 ms at 41 V [NOT PLAYING before the event (the switch's VGS 0.0 V): NO RESULT] | loss 3: not playing before, open 0 ms at 41 V [NOT PLAYING before the event (the switch's VGS 0.0 V): NO RESULT] | trip: not playing before, open 0 ms at 41 V [NOT PLAYING before the event (the switch's VGS 0.0 V): NO RESULT] | DC 3 V: open 0 ms
+cold, idle, high | RVIE open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RVIE short | loss .3: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | loss 3: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | trip: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | DC 3 V: open 0 ms
+cold, idle, high | RFL open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 636 ms
+cold, idle, high | RFL short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RQBF open | loss .3: NO RESULT "'RQBF'" | loss 3: NO RESULT "'RQBF'" | trip: NO RESULT "'RQBF'" | DC 3 V: open NO RESULT 'RQBF'
+cold, idle, high | RQBF short | loss .3: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | loss 3: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | trip: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | DC 3 V: open 0 ms
+cold, idle, high | QB open | loss .3: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | loss 3: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | trip: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | DC 3 V: open 0 ms
+cold, idle, high | QB C-E short | loss .3: ok | loss 3: never mutes, open 2294 ms at 1 V [rides through] | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | QB B-E short | loss .3: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | loss 3: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | trip: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | DC 3 V: open 0 ms
+cold, idle, high | RQA open | loss .3: ok | loss 3: never mutes, open 2294 ms at 1 V [rides through] | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RQA short | loss .3: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | loss 3: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | trip: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | DC 3 V: open 0 ms
+cold, idle, high | QA open | loss .3: ok | loss 3: never mutes, open 2294 ms at 1 V [rides through] | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | QA C-E short | loss .3: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | loss 3: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | trip: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | DC 3 V: open 0 ms
+cold, idle, high | QA B-E short | loss .3: ok | loss 3: never mutes, open 2294 ms at 1 V [rides through] | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RQAC open | loss .3: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | loss 3: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | trip: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | DC 3 V: open 0 ms
+cold, idle, high | RQAC short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RDMP open | loss .3: mute 99, open 162 ms at 38 V [mutes at 99 ms, opens 1 x, STILL MUTED at the end] | loss 3: mute 99, open 162 ms at 38 V [mutes at 99 ms, opens 1 x, STILL MUTED at the end] | trip: mute 0, open 62 ms at 41 V [mutes at 0 ms, opens 1 x, STILL MUTED at the end] | DC 3 V: open 552 ms
+cold, idle, high | RDMP short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | DP2 open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | DP2 short | loss .3: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | loss 3: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | trip: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | DC 3 V: open 0 ms
+cold, idle, high | QL open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | QL C-E short | loss .3: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | loss 3: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | trip: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | DC 3 V: open 0 ms
+cold, idle, high | QL B-E short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RLC open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RLC short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RLS open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RLS short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | QLS open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | QLS C-E short | loss .3: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | loss 3: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | trip: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | DC 3 V: open 0 ms
+cold, idle, high | QLS B-E short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RTD open | loss .3: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | loss 3: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | trip: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | DC 3 V: open 0 ms
+cold, idle, high | RTD short | loss .3: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | loss 3: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | trip: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | DC 3 V: open 0 ms
+cold, idle, high | CTD open | loss .3: NO RESULT 'dropouts: CTD or RVD is not in this deck: NO RESULT' | loss 3: NO RESULT 'dropouts: CTD or RVD is not in this deck: NO RESULT' | trip: NO RESULT 'dropouts: CTD or RVD is not in this deck: NO RESULT' | DC 3 V: open NO RESULT dropouts: CTD or RVD is not in this deck: NO RESULT
+cold, idle, high | CTD short | loss .3: NO RESULT 'dropouts: CTD or RVD is not in this deck: NO RESULT' | loss 3: NO RESULT 'dropouts: CTD or RVD is not in this deck: NO RESULT' | trip: NO RESULT 'dropouts: CTD or RVD is not in this deck: NO RESULT' | DC 3 V: open NO RESULT dropouts: CTD or RVD is not in this deck: NO RESULT
+cold, idle, high | RLED open | loss .3: NO RESULT "'NoneType' object is not subscriptable" | loss 3: NO RESULT "'NoneType' object is not subscriptable" | trip: NO RESULT "'NoneType' object is not subscriptable" | DC 3 V: open 0 ms
+cold, idle, high | RLED short | loss .3: NO RESULT "'NoneType' object is not subscriptable" | loss 3: NO RESULT "'NoneType' object is not subscriptable" | trip: NO RESULT "'NoneType' object is not subscriptable" | DC 3 V: open 552 ms
+cold, idle, high | RVD open | loss .3: NO RESULT 'dropouts: CTD or RVD is not in this deck: NO RESULT' | loss 3: NO RESULT 'dropouts: CTD or RVD is not in this deck: NO RESULT' | trip: NO RESULT 'dropouts: CTD or RVD is not in this deck: NO RESULT' | DC 3 V: open NO RESULT dropouts: CTD or RVD is not in this deck: NO RESULT
+cold, idle, high | RVD short | loss .3: NO RESULT 'dropouts: CTD or RVD is not in this deck: NO RESULT' | loss 3: NO RESULT 'dropouts: CTD or RVD is not in this deck: NO RESULT' | trip: NO RESULT 'dropouts: CTD or RVD is not in this deck: NO RESULT' | DC 3 V: open NO RESULT dropouts: CTD or RVD is not in this deck: NO RESULT
+cold, idle, high | CVD open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | CVD short | loss .3: mute 120, NEVER OPENS [A MUTE WITHOUT A SEQUENCE, 450 ms long: the switch never opens in it, the rail down to 34.] | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RVA open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RVA short | loss .3: mute 120, NEVER OPENS [A MUTE WITHOUT A SEQUENCE, 454 ms long: the switch never opens in it, the rail down to 34.] | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RVB open | loss .3: mute 120, NEVER OPENS [A MUTE WITHOUT A SEQUENCE, 454 ms long: the switch never opens in it, the rail down to 34.] | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RVB short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | DVD open | loss .3: mute 120, NEVER OPENS [A MUTE WITHOUT A SEQUENCE, 454 ms long: the switch never opens in it, the rail down to 34.] | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | DVD short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RVE open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RVE short | loss .3: mute 120, NEVER OPENS [A MUTE WITHOUT A SEQUENCE, 454 ms long: the switch never opens in it, the rail down to 34.] | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | CDK open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | CDK short | loss .3: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | loss 3: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | trip: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | DC 3 V: open 0 ms
+cold, idle, high | RDK open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RDK short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | DDK open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | DDK short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+STAMP tree=sagblock@fcdc66390 dirty net=eea2f9b1 const=60b3762b eng=4de2dc94 ver=0738404b overrides=4: env AMP_REFS=~/amp-coord/refs; dropouts.started replaced by a function from faultsS8.py; dropouts.level replaced by a function from faultsS8.py; declared deck from no registered builder: its circuit is not identified by any hash   STUDY RESULT
+cold, idle, high | RB3P open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+STAMP tree=sagblock@fcdc66390 dirty net=eea2f9b1 const=60b3762b eng=4de2dc94 ver=d1a3e623 overrides=4: env AMP_REFS=~/amp-coord/refs; dropouts.started replaced by a function from faultsS8.py; dropouts.level replaced by a function from faultsS8.py; declared deck from no registered builder: its circuit is not identified by any hash   STUDY RESULT
+cold, idle, high | RB3P short | loss .3: ok | loss 3: never mutes, open 348 ms at 34 V [rides through] | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | QDT1 open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | QDT1 C-E short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | QDT1 B-E short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | QF open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 636 ms
+cold, idle, high | QF C-E short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the
+cold, idle, high | QF B-E short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 636 ms
+cold, idle, high | QP1 open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | QP1 C-E short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | QP1 B-E short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RQB1 open | loss .3: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | loss 3: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | trip: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | DC 3 V: open 0 ms
+cold, idle, high | RQB1 short | loss .3: NO RESULT "'RQB1'" | loss 3: NO RESULT "'RQB1'" | trip: NO RESULT "'RQB1'" | DC 3 V: open NO RESULT 'RQB1'
+cold, idle, high | RQB2 open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RQB2 short | loss .3: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | loss 3: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | trip: (NOT SETTLED) THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the STAMP | DC 3 V: open 0 ms
+cold, idle, high | RDQ1 open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RDQ1 short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 557 ms
+cold, idle, high | RDQ2 open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 636 ms
+cold, idle, high | RDQ2 short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | QDT2 open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 636 ms
+cold, idle, high | QDT2 C-E short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 0 ms
+cold, idle, high | QDT2 B-E short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 636 ms
+cold, idle, high | RFC1 open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RFC1 short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 636 ms
+cold, idle, high | RFC2 open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 636 ms
+cold, idle, high | RFC2 short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RPQ open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RPQ short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | XDWA open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open inf ms
+cold, idle, high | XDWB open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RDTL open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RDTL short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open inf ms
+cold, idle, high | CDTL open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | CDTL short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open inf ms
+cold, idle, high | RDC1 open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open inf ms
+cold, idle, high | RDC1 short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 0 ms
+cold, idle, high | RDC2 open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 378 ms
+cold, idle, high | RDC2 short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open inf ms
+cold, idle, high | CDDC open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 0 ms
+cold, idle, high | CDDC short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open inf ms
+cold, idle, high | RDP1 open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the
+cold, idle, high | RDP1 short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open inf ms
+cold, idle, high | RDP2 open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open inf ms
+cold, idle, high | RDP2 short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the
+cold, idle, high | RDN1 open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 0 ms
+cold, idle, high | RDN1 short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RDN2 open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | RDN2 short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 0 ms
+cold, idle, high | CDTP open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | CDTP short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the
+cold, idle, high | CDTN open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | CDTN short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 0 ms
+cold, idle, high | RDRP open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open THE SOLVER STOPPED: NO RESULT ( result is none of those) [STUDY RESULT: overrides, see the
+cold, idle, high | RDRP short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open inf ms
+cold, idle, high | XDRP open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open inf ms
+cold, idle, high | RDRN open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 0 ms
+cold, idle, high | RDRN short | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+cold, idle, high | XDRN open | loss .3: ok | loss 3: ok | trip: ok | DC 3 V: open 552 ms
+DONE

@@ -1,0 +1,3 @@
+. $UH20_WORK/q/pt34.sh; o=$UH20_WORK/m050/proof/f34; l=P_pick_hot; mkdir -p $o/$l
+PT=$UH20_WORK/m050/r34/hardware/verify/power_thump.py TMPDIR=$o/$l "$PY" $UH20_WORK/q/pk_edit.py $UH20_WORK/exp/duck/picks.f32 7.2 $l saveonly=1 clamps=1 "probe=$o/$l/pr.txt:$PR" lm3886q=max sag=0 rest_v=1 volume=10 treble=10 middle=10 bass=10 presence=10 jubilee=10 drive=10 master=10 vz=hi prot=hot corner=res-20,mains108,load-min,wind-hi,p1-high,cgx-10,mute-slow,lm-trim+ level=15.69 sig=0.5:82:7.2 toff=9.7 tend=9.74 > $o/$l.log 2>&1; r=$?
+FZ=$o/ "$PY" -c "import sys;sys.path.insert(0,'$UH20_WORK/exp');import fz;fz.load('$l')" 2>> $o/$l.log; exit $r

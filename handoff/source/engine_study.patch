@@ -1,0 +1,313 @@
+diff --git a/source/dsp/JfetKit.h b/source/dsp/JfetKit.h
+index 4e98b7b..c0f8c5d 100644
+--- a/source/dsp/JfetKit.h
++++ b/source/dsp/JfetKit.h
+@@ -29,7 +29,7 @@ struct Network {
+     // s' = A s + B vs and out = C s + D vs, so a sample costs K^2 + 2K multiplies (K reactive parts) instead of a full nodal solve.
+     // The state survives a rebuild (a pot moving), matched part by part, so turning a knob does not discharge the capacitors.
+     struct El { int a, b, type; double val, g = 0, s = 0; };   // type 0 R, 1 C, 2 L; s: history current
+-    static constexpr int KMAX = 7;
++    static constexpr int KMAX = 8;
+     std::vector<El> el, old;
+     double rs = 1;
+     int out = N - 1, K = 0, ri[KMAX] = {};
+@@ -222,7 +222,7 @@ struct Network {
+     inline double dot(double v, const double* c) const {
+         if (K > 0) v += c[0] * st[0]; if (K > 1) v += c[1] * st[1]; if (K > 2) v += c[2] * st[2];
+         if (K > 3) v += c[3] * st[3]; if (K > 4) v += c[4] * st[4]; if (K > 5) v += c[5] * st[5];
+-        if (K > 6) v += c[6] * st[6]; static_assert(KMAX == 7, "dot() and run() name every state");
++        for (int k = 6; k < K; ++k) v += c[k] * st[k];
+         return v;
+     }
+     // one sample. (2026-12-24, speed) K is fixed at compile time in each branch and the matrix runs down its columns, so the state's update
+@@ -244,7 +244,8 @@ struct Network {
+             case 4: return step<4, INJ>(vs, i);
+             case 5: return step<5, INJ>(vs, i);
+             case 6: return step<6, INJ>(vs, i);
+-            default: return step<7, INJ>(vs, i);
++            case 7: return step<7, INJ>(vs, i);
++            default: return step<8, INJ>(vs, i);
+         }
+     }
+     inline double process(double vs, double i) { return run<true>(vs, i); }
+diff --git a/source/dsp/UH20Engine.h b/source/dsp/UH20Engine.h
+index 6ed913f..ba7d76c 100644
+--- a/source/dsp/UH20Engine.h
++++ b/source/dsp/UH20Engine.h
+@@ -380,7 +380,7 @@ public:
+         vout = 0; ofade = 0; vposR = railRestP(); vnegR = railRestN(); ichP = ichN = 0; ph = 0; psin = 0; pcos = 1; isense = 0; dsag = 0; dsagF = 0; ltp.iinj = 0;
+         // DC operating point of every stage, then each network charged to it
+         settleStages(); limReset();
+-        c3m = q3.vd0; c3vC2 = 0; c3i2 = 0; rN0.initDC(0); rN1.initDC(q1.vd0); bref = q3.vd0; rN2.initDC(q2.vd0); rN3.initDC(q3.vd0); rN4.initDC(0); dN.initDC(LM_REST + limDC()); dL.initDC(qd.vd0);
++        c3m = q3.vd0; c3vC2 = 0; c3i2 = 0; rN0.initDC(0); rN1.initDC(q1.vd0); rN10.initDC(q1.vd0); rN1m.initDC(0); dN0.initDC(LM_REST + limDC()); dNm.initDC(0); ownN = 0; ownRow = 0; bref = q3.vd0; rN2.initDC(q2.vd0); rN3.initDC(q3.vd0); rN4.initDC(0); dN.initDC(LM_REST + limDC()); dL.initDC(qd.vd0);
+         rf1 = q1.vd0; rfd = qd.vd0;
+         cpl.initDC(ltp.d20); fb.initDC(0); spk.initDC(0); vtap = 0; sks1 = sks2 = 0; lmx = lmx1 = lmx2 = 0; lmc = lmn = lmi = 0;
+ #if UH20_REFCM
+@@ -1024,8 +1024,9 @@ public:
+     static constexpr double C3_GI = C3_RINF / C3_RINV;
+     double c3Beta = 0, c3m = 0, c3kInv = 0, c3vC2 = 0, c3i2 = 0, c3g2 = 1;   // beta; the inverter's coupling (its input's DC); its rate; the summer's R2 / C2 state
+     jk::LongTailPair ltp;
+-    jk::Network<13> rN1;  // Q1 drain's follower -> 6.8k -> 470 -> A -> Mark III stack -> LAUT (bright) -> its mute -> the bass trim -> Q2's gate (100k)
+-    jk::Network<3> rN2;
++    jk::Network<14> rN10, rN1m; mutable double btx = 1; bool ownFresh = true;   // the linear signal's network, and the gate current's with the coupling capacitors as batteries
++    jk::Network<14> rN1;  // Q1 drain's follower -> 6.8k -> 470 -> A -> Mark III stack -> LAUT (bright) -> its mute -> the bass trim -> Q2's gate (100k)
++    jk::Network<4> rN2;
+     // (round 8, 2026-11-29) the MCU sets a digital pot from LAUT and ANTRIEB (the Volume pot's and the Drive pot's second gangs, read by
+     // its ADC): the Q2 -> Q3 pad's bottom leg, 1k plus a 100k digital pot, resting at 5.8k (6.8k: the pad as before, so the clean
+     // defaults and the puzzle are untouched at ANTRIEB <= 5). ANTRIEB's term eases in over the first half unit past 5 (quadratic: C1),
+@@ -1249,7 +1250,8 @@ public:
+     // (2026-12-16) Vb 0.7 V stays, on the lead grid's P2 reading, the saturation point and the voice (DESIGN, "The Drive stage's bias stays").
+     // Round 10's premise (a rectified-step duck through the stack's coupling) no longer holds on this circuit: each coupling or memory
+     // element is worth 0.15 dB or less; the onset row's dip is the static stage on the DI's plateau.
+-    struct DriveParts { double Cc = 5.6e-9 + 0.68e-9, Rsh = 140e3 + 2.0e3, Cblk = 1e-6, Rtop = 0, Rbot = 82e3, Rstop = UH20_DRSTOP, Rgf = UH20_DRGF, Rgv = UH20_DRGV, Rd = 68e3, Cd = 1e-9, Rs = 6200, Cs = 0, Vb = 0.7;
++    static double ev(const char* n, double d) { const char* e = std::getenv(n); return e ? std::atof(e) : d; }
++    struct DriveParts { double Cc = ev("CCU", 5.6e-9 + 0.68e-9), Rsh = ev("RSHU", 142e3), Cblk = ev("CBLKU", 1e-6), Rtop = 0, Rbot = ev("RBOTU", 82e3), Rstop = ev("RSTOPU", UH20_DRSTOP), Rgf = UH20_DRGF, Rgv = UH20_DRGV, Rd = 68e3, Cd = 1e-9, Rs = 6200, Cs = 0, Vb = 0.7;
+ #if UH20_TUNE
+         DriveParts() { auto e = [](const char* k, double& v) { if (auto x = std::getenv(k)) v = std::atof(x); }; e("DCC", Cc); e("DSH", Rsh); e("DRSTOP", Rstop); e("DVB", Vb); e("DRD", Rd); e("DRT", Rtop); e("DRB", Rbot); e("DRS", Rs); e("DCS", Cs); e("DCBLK", Cblk); }
+ #endif
+@@ -1426,9 +1428,10 @@ public:
+         // (v0.5 final, amp-sanity's walks) the threshold reaches the control amp through 10k / 1u (10 ms), as Clip's bias reaches its
+         // references: a fast Drive move (10 -> 8.26) swung the threshold within milliseconds and the VCR's gain with it, +9 dB of HF share
+         { const double kth = lT / 10e-3; lVthS = (lVthS + kth * lVth) / (1 + kth); }
+-        lVc = clampd(lp.K * (lsm - lVthS) - lp.Voff, lp.VcMin, lp.VcMax);
++        if (!(OWN & 2) && !(OWN & (4096|128|1024) && ownRow) && !(OWN & 4096)) lVc = clampd(lp.K * (lsm - lVthS) - lp.Voff, lp.VcMin, lp.VcMax);
+         return m;
+     }
++    jk::Network<6> dN0, dNm; double blkx = 1;
+     jk::Network<6> dN;    // Drive: Q1 follower -> 1k -> 47n -> 39k -> 100k log pot (3.3k below it) -> 47k gate stopper -> Drive stage gate
+     jk::Network<1> dL;    // Drive stage drain: 1 nF across its 68k drain resistor
+     double dw = 1;        // the Drive blend gang: 0 = Q1's follower, 1 = the Drive stage
+@@ -2303,7 +2306,7 @@ public:
+ #else
+         const double dp = ltp.tickZdfCap(g1raw, g1rout, gcL, cpl.portG(), cpl.portJ(), fbD, fbS, fb.Zi, 0.0, 0.0, cD, 0.0, cS, 1 / GLM, -(vnegR - DROP), vposR - DROP, LMK, vnew);
+ #endif
+-        igL += ltp.igate1;
++        igL += ltp.igate1 - (OWN & (4096|65) ? ltp.igj1 : 0);
+ #if UH20_PROBE
+         pr[4] = ltp.vt;
+ #endif
+@@ -2351,8 +2354,9 @@ public:
+         } else {   // the same with the divisions as precomputed reciprocals
+             const double il = spkI(vout), ip = (il > 0 ? il : 0) + IQP, in = (il < 0 ? -il : 0) + IQN;
+             chargePair(vsec, vposR, vnegR, ichP, ichN);
++            if (OWN & (4096|132)) { vposR = railRestP(); vnegR = railRestN(); } else {
+             vposR += (ichP - ip) * kres;
+-            vnegR += (ichN - in) * kres;
++            vnegR += (ichN - in) * kres; }
+             dpp += kdd * (DD_R * (2 * ltp.Vp - ltp.d1 - ltp.d2) / ltp.Rd - dpp); dpn += kdd * (DD_R * (ltp.vt - ltp.Vn) / ltp.Rt - dpn); ltp.Vp = LTP_V - dpp; ltp.Vn = -LTP_V + dpn;
+             if (son) {
+                 isense += (std::abs(il) - isense) * ksense;
+@@ -2408,10 +2412,19 @@ public:
+         const double vbi = softRail(rN0.injV(vin), -13.5, 13.5, 0.5);
+         F.vin = vin; F.in = {vbi, IN_STOP, 0, 0};   // drain drives an op-amp follower only
+     }
++    static inline const int OWN = std::getenv("OWN") ? std::atoi(std::getenv("OWN")) : 0;   // 1 gate charge, 2 limiter's control, 4 rails
++    // OWN=128: the own chain without memory: Drive's and Q2's coupling capacitors as batteries at each pick's own settled average, the limiter's control likewise. BATOUT=file logs the three (float triples, every 64th inner sample); BATIN=file: doubles, rows (first inner sample, Drive's battery, Q2's, the control)
++    double ownS3 = 0, bS2 = 0, bS3 = 0, vs20 = -1, vs30 = -1, lpxs = 0, ownD = 0, ownQ = 0; long ownN = 0; size_t ownRow = 0; double bD = 0, bQ = 0, bL = 0;
++    struct Rows { std::vector<double> v; Rows() { if (const char* f = std::getenv("BATIN")) { FILE* h = std::fopen(f, "rb"); double x[6]; while (std::fread(x, 8, 6, h) == 6) v.insert(v.end(), x, x + 6); std::fclose(h); } } };
++    static const Rows& rows() { static const Rows q; return q; }
++    static FILE* bat() { static FILE* h = std::getenv("BATOUT") ? std::fopen(std::getenv("BATOUT"), "wb") : nullptr; return h; }
++    void ownStep() { const auto& v = rows().v; while (ownRow * 6 < v.size() && ownN >= (long)v[ownRow * 6]) { const double* w = &v[ownRow * 6]; bD = w[1]; bQ = w[2]; bL = w[3]; bS2 = w[4]; bS3 = w[5]; ++ownRow; } if (OWN & (4096|128|2048)) q2.fbC = bS2; ++ownN; if (OWN & (4096|128|1024) && ownRow) lVc = bL; else if (OWN & 4096) lVc = lp.VcMin; }
++    double tp[16] = {}; static inline const int TAP = std::getenv("TAP") ? std::atoi(std::getenv("TAP")) : -1;
+     inline void ampF2(Front& F) {
++        tp[1] = F.vin;
+         const double d1 = q1.vd;
+         rN0.process(F.vin, 0.0);
+-        double b1 = buf(d1);
++        double b1 = buf(d1); tp[2] = b1;
+ #if UH20_PROBE
+         pr[7] = b1;
+ #endif
+@@ -2469,21 +2482,21 @@ public:
+ #else
+             const double bi = buf(LREF - limiter(b1));   // (round 9) the limiter, then the unity inverting buffer, about the mid-rail reference
+ #endif
+-            F.b1 = bi; F.bcl0 = bcl0; F.in = {dN.injV(bi) + dp.Vb, dN.Zi, dL.portG(), dL.portJ()};
++            tp[3] = b1; tp[4] = bi; F.b1 = bi; F.bcl0 = bcl0; ownD = dN.injV(bi) - dN0.injV(bi) - dNm.injV(0); F.in = {(OWN & (4096|128|256) ? dN0.injV(bi) + dNm.injV(0) + bD : dN.injV(bi)) + dp.Vb, OWN & (4096|128|256) ? dNm.Zi : dN.Zi, dL.portG(), dL.portJ()};
+         }
+     }
+     inline double ampF3(Front& F) {
+         double b1;
+         {
+             dp1 += kdd * (DD_R * iDd1() - dp1); q1.Vdd = qd.Vdd = VPRE - dp1;
+-            const double bi = F.b1, bcl0 = F.bcl0, bs = buf(qd.vd);
++            const double bi = F.b1, bcl0 = F.bcl0, bs = buf(qd.vd); tp[5] = bs;
+ #if UH20_PROBE
+             pr[8] = bs; pr[9] = bi;
+ #if UH20_PROBE_GATE
+             pr[1] = dN.injV(bi) + dp.Vb - qd.igate * dN.Zi;   // (probe) the Drive J201's gate (its Thevenin less the gate current's drop)
+ #endif
+ #endif
+-            dN.process(bi, -qd.igate);
++            dN0.process(bi, 0.0); dNm.process(0.0, -qd.igate); dN.process(bi, -(qd.igate - (OWN & 9 ? qd.igj : 0)));
+             dL.process(qd.vd);
+             // (v0.5 round 4) a digital pot the MCU sets from the Drive pot blends: over the first DBLEND of its travel it pans from Q1's follower to the
+             // Drive stage (fed through the inverting buffer above, so it is at the clean path's polarity), so just past the switch the amp
+@@ -2502,7 +2515,7 @@ public:
+                 b1 = rf1 + ac;
+             }
+         }
+-        UH20_LAP(3);
++        UH20_LAP(3); tp[6] = b1;
+         return b1;
+     }
+     inline void ampB1(Back& B, double b1) {
+@@ -2511,34 +2524,34 @@ public:
+         // sits about 1 V low at Volume 10 / Master 10). Before, Q2's, Q3's and the pair's clamps held the gate without the current
+         // reaching the capacitors. Q2's drain load sees Q3's gate current from the sample before (it reaches Q2's drain only through 22 nF)
+         // (2026-12-15, topology B) one network from the drain follower to Q2's gate: the gate current goes back into the stack, the trim and LAUT
+-        const double r2 = rN1.Zi, w = ((upShare() > 0 && upAt() == 1) ? rN1.injV(b1) * upA : rN1.injV(b1)) + r2 * vt2 / Q2_RG;   // (probe) the upstream hold at Q2's gate
++        const double w0 = (upShare() > 0 && upAt() == 1) ? rN1.injV(b1) * upA : OWN & (4096|128|512) ? rN10.injV(b1) + rN1m.injV(0) + bQ : rN1.injV(b1), r2 = OWN & (4096|128|512) ? rN1m.Zi : rN1.Zi; ownQ = rN1.injV(b1) - rN10.injV(b1) - rN1m.injV(0); if (bat() && ownN % 64 == 0) { if (vs20 < 0 && ownN > 0) { vs20 = q2.vs; vs30 = ownS3; } const float f[5] = {(float)ownD, (float)ownQ, (float)lVc, (float)(q2.vs - vs20), (float)(ownS3 - vs30)}; std::fwrite(f, 4, 5, bat()); } ownStep();   // (probe) the upstream hold at Q2's gate
+         UH20_LAP(5);
+-        B.b1 = b1; B.in = {w, r2, rN2.portG(), rN2.portJi(vt3 * gPad - ig3)};
++        const double w = w0 + r2 * vt2 / Q2_RG; tp[7] = w; B.b1 = b1; B.in = {w, r2, rN2.portG(), rN2.portJi(vt3 * gPad - ig3)};
+     }
+     inline void ampB2(Back& B) {
+-        const double d2 = q2.vd; dp2 += kdd * (DD_R * (q2.Vdd - d2) / q2.Rd - dp2); q2.Vdd = VPRE - dp2;
+-        const double i2 = vt2 / Q2_RG - q2.igate, vg2 = rN1.injV(B.b1) + rN1.Zi * i2; rN1.process(B.b1, i2); vt2 += kt2 * ((vg2 - vt2) / Q2_RG - vt2 / TQ_R);
++        const double d2 = q2.vd; dp2 += kdd * (DD_R * (q2.Vdd - d2) / q2.Rd - dp2); q2.Vdd = VPRE - dp2; const double it2 = vt2 / Q2_RG, vg2 = rN1.injV(B.b1) + rN1.Zi * (it2 - q2.igate);
++        rN10.process(B.b1, 0.0); rN1m.process(0.0, it2 - q2.igate); rN1.process(B.b1, it2 - (q2.igate - (OWN & 17 ? q2.igj : 0))); vt2 += kt2 * ((vg2 - vt2) / Q2_RG - vt2 / TQ_R);
+         UH20_LAP(6);
+-        double r3 = rN2.Zi, g3 = rN2.injV(d2) + r3 * vt3 * gPad;
++        double r3 = rN2.Zi, g3 = rN2.injV(d2) + r3 * vt3 * gPad; tp[8] = d2; tp[9] = g3;
+ #if UH20_PROBE
+         pr[0] = d2; pr[1] = g3;
+ #endif
+         UH20_LAP(4);
+         // (round 7) Q3 and its follower: the stage solved with its junction capacitances (v0.5 round 5's memoryless table of the stage, run
+         // through ADAA, cannot carry their charge); its drain drives the op-amp follower only
+-        q3.fbK = -c3Beta; q3.fbC = c3Beta * c3m;   // v_cm = -beta (v_d - m)
++        q3.fbK = -c3Beta; q3.fbC = c3Beta * c3m + (OWN & (4096|128|2048) ? bS3 : 0);   // v_cm = -beta (v_d - m)
+         B.in = {g3, r3, 0, 0};
+     }
+     inline double ampB3([[maybe_unused]] Back& B) {
+-        const double vd3 = q3.vd, d2 = q2.vd; ig3 = q3.igate; dp3 += kdd * (DD_R * (q3.Vdd - vd3) / q3.Rd - dp3); q3.Vdd = VPRE - dp3;
++        const double vd3 = q3.vd, d2 = q2.vd; ig3 = q3.igate - (OWN & 33 ? q3.igj : 0); dp3 += kdd * (DD_R * (q3.Vdd - vd3) / q3.Rd - dp3); q3.Vdd = VPRE - dp3;
+         double b3;
+         {   // (C3) the inverter, the summer (its rails: an OPA2197 half on +18 / -15 V, about 0 V)
+-            const double w = -C3_GI * (vd3 - c3m), vcm = q3.fbC + q3.fbK * vd3;
++            const double w = -C3_GI * (vd3 - c3m), vcm = c3Beta * c3m + q3.fbK * vd3; ownS3 = q3.vs - vcm;
+             const double i2 = (vcm - c3vC2 - c3i2 / c3g2) / (C3_R2 + 1 / c3g2);
+             c3vC2 += (i2 + c3i2) / c3g2; c3i2 = i2; c3m += c3kInv * (vd3 - c3m);
+             b3 = q3.vd0 + softRail(-C3_RF * (w / C3_R1 + i2), -14.98, 17.98, 0.25);
+         }
+-        { const double i3 = vt3 * gPad - ig3, vg3 = rN2.injV(d2) + rN2.Zi * i3; rN2.process(d2, i3); vt3 += kt3 * ((vg3 - vt3) * gPad - vt3 / TQ_R); }
++        { const double i3 = vt3 * gPad - ig3, vg3 = rN2.injV(d2) + rN2.Zi * i3; rN2.process(d2, i3); vt3 += kt3 * ((vg3 - vt3) * gPad - vt3 / TQ_R); } tp[10] = b3;
+ #if UH20_PROBE
+         pr[2] = B.in.vth; pr[3] = q3.vd;
+ #endif
+@@ -2556,8 +2569,9 @@ public:
+         // the makeup stage (unity at Clip 0): (v0.5, the joint calibration) a follower, a 1/2 divider (10k / 10k, driven by the follower)
+         // and a non-inverting stage at 1 + R / 324 ohm (R: an AD5293-20 rheostat), so the controller sets -4.5..+30 dB (some settings want
+         // the level after the LEDs taken down); each op-amp within its swing
+-        const double vmk = opRail(MK_K * rN3.process(b3), -14.98, 17.98, RAILK, OPA_CSR, OPA_A, 1 / MK_K, OPA_G);   // (2026-12-17, R108) MK: C3's make-up, a non-inverting x2 (RMKF = RMKG), OPA2197 on +18 / -15 V: the netlist's macro at its rails (opRail, beta 1/2)
+-        const double g1raw = rN4.injV(vmk), g1rout = rN4.Zi;
++        double vmk = opRail(MK_K * rN3.process(b3), -14.98, 17.98, RAILK, OPA_CSR, OPA_A, 1 / MK_K, OPA_G);   // (2026-12-17, R108) MK: C3's make-up, a non-inverting x2 (RMKF = RMKG), OPA2197 on +18 / -15 V: the netlist's macro at its rails (opRail, beta 1/2)
++        static const double mkx = std::getenv("MKX") ? std::atof(std::getenv("MKX")) : 1, lpx = std::getenv("LPX") ? std::atof(std::getenv("LPX")) : 0; { const double k = lpx > 0 ? 1 - std::exp(-2 * 3.14159265 * lpx / 384000.0) : 1; lpxs += k * (vmk * mkx - lpxs); vmk = lpxs; }
++        const double g1raw = rN4.injV(vmk), g1rout = rN4.Zi; tp[11] = b3; tp[12] = vmk; tp[13] = g1raw;
+ #if UH20_PROBE
+         pr[7] = vmk;   // (probe) the makeup stage's output
+ #endif
+@@ -2577,7 +2591,7 @@ public:
+ #endif
+         rN4.process(vmk, -igL / PR);   // the pair's first gate current (its mean over the power section's samples) charges the coupling network
+         // outputs: REC = the speaker voltage through the 1/20 divider into the cab simulator; AMP = the same, uncabbed
+-        const double y = vo * KREC;
++        const double y = vo * KREC; tp[14] = vo; if (TAP >= 0) return tp[TAP] * 0.01;   // (the guard resets the engine above a few volts)
+         // the cab simulator runs whichever jack is read, so switching to REC starts it settled, not from stale states
+         double c = chp.process(y * csc);
+         c = c + a1 * cp1.process(c) + a2 * cp2.process(c);
+@@ -2637,7 +2651,7 @@ public:
+             const double vTop = g.vTop, vBot = g.vBot;   // (round 9c) LAUT on the same gentler top as SUMME; (2026-12-14) its module
+             // every pot <= 100k: the network is the original scaled by 1/10 (R) and 10 (C), driven by the drain's follower through
+             // 6.8k (Q1's 68k drain resistance / 10), so its transfer is unchanged
+-            n.clear(); n.rs = 6800; n.inj = 11;   // out and inj: Q2's gate (11), whose current goes back into the network
++            n.clear(); n.rs = 6800; n.inj = 13; static const double rst2 = std::getenv("RSTOP2") ? std::atof(std::getenv("RSTOP2")) : 0.1; n.R(11, 13, rst2); static const double cst = std::getenv("CSTOP") ? std::atof(std::getenv("CSTOP")) : 0; if (cst > 0) n.C(11, 13, cst);   // out and inj: Q2's gate (11), whose current goes back into the network
+             n.R(0, 1, 470);                           // 1 = A (stack input)
+             n.C(1, 2, 2.5e-9);                        // 2 = treble top
+             // (2026-12-13, the pots as built) HÖHEN, MITTEN and TIEFEN are plain pot modules made to their laws (Pots): HÖHEN's track from
+@@ -2656,8 +2670,8 @@ public:
+             // coupling is 15n alone in parallel with 205n through LAUT's trim module and 68n through ANTRIEB's, into Q2's 100k gate
+             // leak: a shelf that takes about 4 dB off the low E against the high E; r at its 2 ohm end below Volume 5 (the clean keeps its 220n).
+             // (2026-12-15, topology B) unscaled and unbuffered again, as round 9 built it: no follower, no replica
+-            n.C(8, 11, BT_CA); n.C(8, 10, BT_CB); n.R(10, 11, bassTrimV(p.volume)); n.C(8, 12, BT_CD); n.R(12, 11, bassTrimD(p.drive)); n.R(11, -1, 100e3);     // 11 = Q2 gate
+-            n.out = 11;
++            n.C(8, 11, BT_CA); n.C(8, 10, BT_CB * btx); n.R(10, 11, bassTrimV(p.volume)); n.C(8, 12, BT_CD * btx); n.R(12, 11, bassTrimD(p.drive)); n.R(11, -1, 100e3);     // 11 = Q2 gate
++            n.out = 13;
+     }
+     // (probe) a TUNE build's env override of a part value; the release build uses the value as written
+     static double tuneV(const char* k, double v) {
+@@ -2667,9 +2681,10 @@ public:
+         (void)k;
+ #endif
+         return v; }
+-    template <class Net> static void netQ23Src(Net& s) { s.clear(); s.R(0, -1, 2200); s.C(0, -1, tuneV("Q23CS", 22e-6)); }
++    static double csu(const char* k) { const char* e = std::getenv(k); return e ? std::atof(e) : 22e-6; }
++    template <class Net> static void netQ23Src(Net& s) { s.clear(); s.R(0, -1, 2200); if (OWN & (4096|128|2048)) { s.clear(); s.C(0, 1, 22.0); s.R(1, -1, 2200); return; } s.C(0, -1, csu("CSQ2")); }
+     // (C3) Q3's source network: node 0 CS3's bottom (the follower, v_cm), node 1 the source (2.2k to ground, CS3 to node 0)
+-    template <class Net> static void netQ3SrcC3(Net& s) { s.clear(); s.C(0, 1, tuneV("Q23CS", 22e-6)); s.R(1, -1, 2200); }
++    template <class Net> static void netQ3SrcC3(Net& s) { s.clear(); s.C(0, 1, OWN & (4096|128|2048) ? 22.0 : csu("CSQ3")); s.R(1, -1, 2200); }
+     // (C3) beta for a setting: today's hold as the netlist delivered it at Q3 (conv-clip 743f0f3's holdLaw: the law's hold made 0.14 dB
+     // deeper at Clip 10 by Q2's drain (47k || the J201's rd) feeding the old pad, which the makeup was solved with; on CLIP-H's 10k
+     // module, RE at each end), as a feedback factor F = 1 / k, on C3's module law (pots.c3_share). rhythm.c3_F is the netlist's side
+@@ -2680,7 +2695,7 @@ public:
+         const double pw = clampd(((F - 1) / C3_G0 / C3_GI * (2 * C3_RE + C3_RMOD) - C3_RE) / C3_RMOD, 0, 1);
+         return C3_GI * (C3_RE + C3_RMOD * pw) / (2 * C3_RE + C3_RMOD);
+     }
+-    template <class Net> static void netPad(Net& n, double padRes) { n.clear(); n.rs = 1; n.inj = 2; n.C(0, 1, 22e-9); n.R(1, 2, 100e3); n.R(2, -1, padRes); n.out = 2; }
++    template <class Net> static void netPad(Net& n, double padRes) { n.clear(); n.rs = 1; n.inj = 2; n.C(0, 1, 22e-9); n.R(1, 2, 100e3); n.R(2, -1, padRes); static const double rst3 = std::getenv("RSTOP3") ? std::atof(std::getenv("RSTOP3")) : 0.1; n.R(2, 3, rst3); static const double cst = std::getenv("CSTOP") ? std::atof(std::getenv("CSTOP")) : 0; if (cst > 0) n.C(2, 3, cst); n.inj = 3; n.out = 3; }
+     template <class Net> static void netPairIn(Net& n) { n.clear(); n.rs = 1; n.R(0, 1, G1_STP); n.R(1, -1, G1_RL); n.inj = 1; n.out = 1; }
+     template <class Net> void netDriveSrc(Net& s) const { s.clear(); s.R(0, -1, dp.Rs); if (dp.Cs > 0) s.C(0, -1, dp.Cs); }
+     template <class Net> void netDriveLoad(Net& n) const { n.clear(); n.rs = 1; n.C(0, -1, dp.Cd); n.out = 0; }
+@@ -2727,7 +2742,7 @@ public:
+     }
+     template <class Net> void netDrive(Net& n, double s) const {   // s: DRV-P's share below its wiper
+         const double R = AntPots::RP * antR(0), top = Pots::RE + R * (1 - s), bot = Pots::RE + R * s + dp.Rbot;
+-        n.clear(); n.rs = 1000; n.inj = 4; n.C(0, 5, dp.Cblk); n.C(5, 1, dp.Cc); n.R(5, 1, dp.Rsh); if (dp.Rtop > 0) n.R(1, 2, dp.Rtop); else n.R(2, -1, 1e15); n.R(dp.Rtop > 0 ? 2 : 1, 3, top); n.R(3, -1, bot);
++        n.clear(); n.rs = 1000; n.inj = 4; n.C(0, 5, dp.Cblk * blkx); n.C(5, 1, dp.Cc); n.R(5, 1, dp.Rsh); if (dp.Rtop > 0) n.R(1, 2, dp.Rtop); else n.R(2, -1, 1e15); n.R(dp.Rtop > 0 ? 2 : 1, 3, top); n.R(3, -1, bot);
+         n.R(3, 4, dp.Rstop + dp.Rgf + dp.Rgv * s); n.out = 4;
+     }
+     template <class Net> void netLim(Net& n) const { n.clear(); n.rs = 1; n.inj = 2; n.C(0, 3, lp.Cblk); n.C(3, 1, lp.Cin); n.R(3, 1, lp.Rsh); n.R(1, 2, lp.Ra); n.R(2, -1, lp.Rb); n.out = 2; }
+@@ -2760,7 +2775,12 @@ public:
+     static double driveBlendLaw(double d) { const double u = clampd(d / 10 / DBLEND, 0, 1.2); return capC1(DW_K > 1 ? (std::pow(DW_K, u) - 1) / (DW_K - 1) : u, 0.05); }
+     // DRV-B: the share of the way from the clean branch to the Drive branch at BN3
+     static double driveBlend(const Params& p) {
+-        const double t = driveBlendLaw(antD(p.drive, 1)), R = AntPots::RB * antR(1);
++#if UH20_TUNE
++        static const double WMX = std::getenv("WMX") ? std::atof(std::getenv("WMX")) : 1.0;   // (study) a fixed resistor at the pan's Drive end: the most it gives of the Drive stage
++#else
++        constexpr double WMX = 1.0;
++#endif
++        const double t = WMX * driveBlendLaw(antD(p.drive, 1)), R = AntPots::RB * antR(1);
+         if (t >= 1) return 1.0;   // the land
+ #if UH20_TUNE
+         if (std::getenv("ANT_B_IDEAL")) return clampd(t, 0, 1);   // (probe) the pan without its end resistance (0 at the knob's 0)
+@@ -2944,8 +2964,8 @@ public:
+         // and every toggle left an HF burst 50-60 dB under the note (+56 dB of HF share at 8 kHz, walk 23)
+         if (bfQ1.moved(fresh, {shiftPos})) { netQ1Src(q1.src, shiftPos); q1.build(fs); }
+         // Q1 drain -> 4.7k -> A; Mark III stack from A (250p, 250k treble, 100k slope, 0.1u, 0.047u, 250k bass, 25k mid); w -> Volume
+-        if (bfStack.moved(fresh, {p.volume, p.drive, p.treble, p.middle, p.bass, brightPos})) { rebuild(rN1, fs, fresh, [&](auto& n) { netStack(n, p, brightPos); }); gc2.vOff = go2.at(rN1.rOut); }
+-        if (fresh) { q2.Vdd = VPRE - dp2; q2.Rd = 47e3; netQ23Src(q2.src); q2.build(fs); }
++        if (bfStack.moved(fresh, {p.volume, p.drive, p.treble, p.middle, p.bass, brightPos})) { rebuild(rN1, fs, fresh, [&](auto& n) { netStack(n, p, brightPos); }); rebuild(rN10, fs, fresh, [&](auto& n) { netStack(n, p, brightPos); }); btx = 1e6; rebuild(rN1m, fs, fresh, [&](auto& n) { netStack(n, p, brightPos); }); btx = 1; gc2.vOff = go2.at(rN1.rOut); }
++        if (fresh) { q2.Vdd = VPRE - dp2; q2.Rd = 47e3; netQ23Src(q2.src); if (OWN & (4096|128|2048)) { q2.srcRs = C3_RS; q2.srcNode = 1; } q2.build(fs); }
+         if (bfPad.moved(fresh, {p.volume, p.drive})) { const double r = padR(p, 0); rebuild(rN2, fs, fresh, [&](auto& n) { netPad(n, r); }); gPad = 1 / r; gc3.vOff = go3.at(rN2.rOut); }   // (C3) the pad holds nothing: Clip's hold is Q3's feedback
+         if (fresh) { q3.Vdd = VPRE - dp3; q3.Rd = 47e3; netQ3SrcC3(q3.src); q3.srcRs = C3_RS; q3.srcNode = 1; q3.build(fs); }
+         // Clip's settings: the knob, SUMME (the bias) and the test hooks (a NaN cap, the shipped one, reads as 1e9)
+@@ -3030,7 +3050,7 @@ public:
+         }
+         if (fresh) { netDriveLoad(dL); dL.build(fs); }   // Vdd is AC ground: the cap sits across Rd
+         if (driveMoved) {   // DRV-P and DRV-T follow the knob
+-            const double s = drivePot(p); rebuild(dN, fs, fresh, [&](auto& n) { netDrive(n, s); }); gcD.vOff = goD.at(dN.Zi);
++            const double s = drivePot(p); rebuild(dN, fs, fresh, [&](auto& n) { netDrive(n, s); }); rebuild(dN0, fs, fresh, [&](auto& n) { netDrive(n, s); }); blkx = 1e6; rebuild(dNm, fs, fresh, [&](auto& n) { netDrive(n, s); }); blkx = 1; gcD.vOff = goD.at(dN.Zi);
+             lVth = limThreshold(p);
+         }
+         if (fresh) { netLim(lN); lN.build(fs); lgs.prepare(jk::J201::Cgs0, fs); lgd.prepare(jk::J201::Cgd0, fs); lT = 1 / fs; }
+@@ -3095,7 +3115,7 @@ public:
+         cp1.bp2(276.845, 1.4134, fs); a1 = std::pow(10.0, 10.5098 / 20) - 1;
+         cp2.bp2(2791.552, 2.7093, fs); a2 = std::pow(10.0, 9.8481 / 20) - 1;
+         clp1.lp2(4855.70, 1.1474, fs); clp2.lp2(4855.70, 1.1474, fs);
+-        kdd = 1 / (DD_R * 220e-6 * fs); kt2 = 1 / (TQ2_C * fs); kt3 = 1 / (TQ3_C * fs); kgain = 1 - std::exp(-1 / (GLIDE_TAU * srate)); gc1.vOff = jk::gateOff(IN_STOP); gcL.vOff = jk::gateOff(rN4.rOut);
++        kdd = 1 / (DD_R * 220e-6 * fs); kt2 = 1 / (TQ2_C * fs); kt3 = 1 / (TQ3_C * fs); if (OWN & (4096|16384)) { kt2 = kt3 = 0; } if (OWN & (4096|32768)) kdd = 0; kgain = 1 - std::exp(-1 / (GLIDE_TAU * srate)); gc1.vOff = jk::gateOff(IN_STOP); gcL.vOff = jk::gateOff(rN4.rOut);
+         }
+         if (bfTrim.moved(fresh, {p.trimDb})) gout = std::pow(10.0, p.trimDb / 20) / VFS;   // REC and AMP read with the same calibration (v0.4.0: 0.5 V and 2 V)
+         if (first) { ivs = ivs1 = p.inputVolts; gcur = gcur1 = gout; }

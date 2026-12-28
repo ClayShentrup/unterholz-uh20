@@ -1,0 +1,5 @@
+STAMP tree=sagblock@3426f74d2 clean net=eea2f9b1 const=60b3762b eng=4de2dc94 ver=b06529a0 overrides=1: declared deck from no registered builder: its circuit is not identified by any hash   STUDY RESULT
+  PASS  control, the note 20 us late: VOID; above 500 Hz, where the cut is read, within 4.69 mV; while the switch opens, at any frequency, within 5.43 mV (each at most 1); at any frequency from 12 ms on 15.2 mV
+  PASS  control, the shunts' gates 2 ms late: VOID; above 500 Hz, where the cut is read, within 0.62 mV; while the switch opens, at any frequency, within 19.41 mV (each at most 1); at any frequency from 12 ms on 988.4 mV
+cut_cycle: P_early_slow_vlo: 0 of 2 planted faults not caught
+DONE
