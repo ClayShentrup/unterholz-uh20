@@ -284,8 +284,8 @@ def hold_models(bf=None):
     return (power._bf(m, bf) if bf else m) + "\n.model D1N4148 D(IS=4.352n N=1.906 BV=110 IBV=0.0001 RS=0.6458 CJO=0.7048p VJ=0.869 M=0.03 FC=0.5 TT=3.48n)\n"
 
 
-# the hold as UH-20 builds it (supply.protection()): CHH, RHH1, RHH2 and the four base dividers, in their order on the falling node
-HOLD = dict(chh=6.8e-6, rhh1=2.2e3, rhh2=1e6, rled=2.0e3, rb3h=1e6, divs=(("B3", 64.9e3), ("VI", 220e3)))   # combo05: no fast start, no QFS;
+# the hold as UH-20 builds it (supply.protection()): CHH, RHH1, RHH2, QB3's divider on it and QVI's, which hangs on the dump's collector (at prt while no dump runs)
+HOLD = dict(chh=4.7e-6, rhh1=2.2e3, rhh2=1e6, rled=2.0e3, rb3h=1e6, divs=(("B3", 64.9e3, "h"), ("VI", 220e3, "prt")))   # combo05: no fast start, no QFS;
 # combo-ss (the loop-closed mute): B3 is the mute, so QMG / JMH are gone, and the veto QMV reads the VO617A-3 LED's anode (prb3a)
 
 
@@ -297,8 +297,8 @@ def check7():
     least VGS(off), and is complete under -3 V, its greatest), QVI on the veto's base (QMV: through its delay, RVD / CVD / QVD, from the VO617A-3 LED's anode, against half of the 18 V supply, 100k to
     ground, so the veto can act only while B3 is engaged). Pass: the switch's slowest closing (LED on -> VGS 4.5 V, any corner) at most
     half the shortest hold (LED on -> the un-mute begins; CHH -10 %, the reservoir at -10 % mains, the transistors' least gain); in every hold
-    corner the un-mute begins and completes, and the veto's base stays under 0.5 V from the switch's closing to the end (B3 has let
-    go before QVI does, so nothing can open the switch once the amp plays)"""
+    corner the un-mute begins and completes, and the veto's base stays under 0.5 V from the switch's closing to the end (QVI
+    holds it down for as long as no dump runs, 2026-12-27)"""
     say("\n## 7. (softsw) The mirror half: the mute never begins to release unless the switch has closed")
     rest = A["rail"] / 1.1                                   # the reservoir at rest, nominal mains (A['rail'] is +10 %, no load)
     def bench(name, rp, chh, bf, corner, vth, tend=7.0, hot=False):
@@ -306,7 +306,7 @@ def check7():
         body = (f"VRP rp 0 {rp:.3f}\nVDD dd 0 18\nVEE vee 0 -15\nRLEDX rp la {rled:g}\nVLK lk 0 PWL(0 {rp:.3f} 0.5 {rp:.3f} 0.50001 0.8)\n"
                 f"XSW la lk a b SPKSW\nRZ a 0 {A['zamp']}\n" + speaker("b") +
                 f"RHH1 la ha {h['rhh1']:g}\nDHH ha h D1N4148\nCHH h 0 {chh:g}\nRHH2 h 0 {h['rhh2']:g}\n" + (f"RLK h 0 {leak.ins_r('PET-MKS2', HOLD['chh'], 'sheet70'):g}\n" if hot else ""))
-        for nm, r2 in h["divs"]: body += f"R{nm}1 h b{nm} 1Meg\nR{nm}2 b{nm} 0 {r2:g}\nQ{nm} c{nm} b{nm} 0 BC846B\n"
+        for nm, r2, src in h["divs"]: body += f"R{nm}1 {src} b{nm} 1Meg\nR{nm}2 b{nm} 0 {r2:g}\nQ{nm} c{nm} b{nm} 0 BC846B\n"
         body += f"RB3H la bB3 {h['rb3h']:g}\n"      # (2026-12-25) a dark LED mutes by itself
         body += (("VPRT prt 0 19.3\nRRG prt jg 10Meg\nRFSC jg cFS 4.7Meg\n" if any(d[0] == "FS" for d in h["divs"]) else "VPRT prt 0 19.3\nRRG prt jg 10Meg\n") +
                  "RB3P dd p3 100k\nRB3Q p3 cB3 220k\nQB3D l3 p3 dd BC856B\nVB3L l3 l3b 0\nDB3 l3b k3 TCETLED\nRB3L k3 0 2.2k\n"

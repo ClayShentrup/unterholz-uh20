@@ -50,7 +50,7 @@ REST_LOAD = {   # mA, per regulated rail: (what, mA)
     "LM3886 (from both)": [("quiescent", 50.0)],
     "-30 V direct": [("LM3886 mute pin (22k to -V, 1.226 mA at -29.58 V)", 1.226)],
     # (power05) the speaker protection and the power-up sequence (protection() below), from +, at rest: the speaker switch's VOM1271 LED
-    # with its resistor from the + reservoir, Q_A's 470k pull-up held low by Q_B, and the timing node's 100k
+    # with its resistor from the + reservoir, Q_A's 470k pull-up held low by Q_B, and the timing node's 100k (from the hold-up since 2026-12-26, which the + winding feeds too)
     "protection (from +)": [("VOM1271 LED through its 2.0k (16.47 mA at the AN-2225's 35.19 V rest)", 16.47), ("Q_A's 470k pull-up (through Q_B)", 0.0625),
                             ("the timing node's 100k (29.437 - 20.038 V)", 0.0940)],
 }
@@ -605,14 +605,14 @@ SWITCH_MODELS = PROTECT_MODELS   # the reference's fast start needs J177 and BZX
 
 def protection():
     """(power05) the speaker protection and the power-up sequence, plain parts (DESIGN.md "Power-up, mains loss and speaker DC"):
-    - AC sense: two 1N4007 from the secondary's ends (sta / stb) into 4.7 uF || 10k (47 ms): Q_B (BC846B, base 1M / 100k, and 4.7M
-      from prt: the hysteresis) conducts while
+    - AC sense: two 1N4007 from the secondary's ends (sta / stb) into 4.7 uF || 10k (47 ms): Q_B (BC846B, base 562k / 56.2k, and 2.7M
+      from Q_A's collector: the hysteresis) conducts while
       the mains is there and holds Q_A's base (470k from the + reservoir: 62 uA, so Q_B stays saturated at the AC sense's ripple
       trough, 23 uA of base current, 70x what the BC846B's minimum gain (200) needs) low
-    - the timing node prt: 100k from the + reservoir into 22 uF (2.2 s); Q_A (BC846B, through RDMP, 6.98k) empties it when the mains goes,
+    - the timing node prt: 100k from the hold-up rph into 22 uF (2.2 s); Q_A (BC846B, through RDMP, 6.98k) empties it when the mains goes,
       the DC detector (QDT1, through Q_B) when the output carries DC
     - three thresholds on it, in order: the reference's fast start lets go (the J177 at the LM3886's reference, rhythm.power(): its gate
-      through 10M from prt), B3, the mute, lets go (combo-ss, the loop-closed mute: under the BZX79C12's threshold QMZ / QB3M light the
+      through 10M from prt), B3, the mute, may let go (combo-ss, the loop-closed mute: Q_A's dump and, until prt is back over about 15 V, the empty node light, through DP2, the
       VO617A-3 that pulls the PN4393s' gates, rhythm.py's JB3A / JB3B, to ground; the LM3886's own pin-8 mute is RMUTE 18k alone, released
       at |V-| 11.6 V at the latest, SNAS091C), and the speaker switch closes (BZX79C18 into a BC846B Darlington, 10k / 68k base network, 47k on
       the output stage's base, sinking the VOM1271's LED, 2.0k from the + reservoir; the switch itself is spk_switch.py's, in speaker())
@@ -622,9 +622,9 @@ def protection():
       under the mute's (DESIGN.md "The soft switch and the order by construction")
     - (softsw, the mirror half) the mute never begins to release unless the switch has closed: the hold CHH, charged from the VOM1271
       LED's anode while the switch is commanded open, holds B3 (QB3 -> the VO617A-3 -> rhythm.py's JB3A /
-      JB3B) on and the veto off (QVI) until it has run down, about 2.4 s after
-      the switch is commanded closed (P1's trip takes QVI's base, so a falling supply opens the switch at once, inside the hold too); the switch closes at the BZX79C18's threshold with the amp muted (DESIGN.md "The mirror half")
-    - (softsw, dropout recovery A) the dump latch QL / QLS / QLE: once the amp has muted, Q_A's dump completes, down to 6 to 9 V (lower while the mains stays away), so
+      JB3B) on until it has run down, about 2.9 s after
+      the switch is commanded closed; the switch closes at the BZX79C18's threshold with the amp muted (DESIGN.md "The mirror half")
+    - (softsw, dropout recovery A) the dump latch QL / QLS: every mute is a dump of prt and every dump mutes, and once begun it completes, down to 6 to 9 V (lower while the mains stays away), so
       every interruption long enough to mute ends in the power-on sequence, once (DESIGN.md "Dropout recovery")
     - (combo-ss) the referenced DC detector: the LM3886's output through 150k into 75k || 10 uF film (k 1/3, 0.5 s), a window of two
       LM393B halves against +/-0.668 V from two LM4040-2.5 references (trip at +/-2.004 V at the output); its wired output through
@@ -635,17 +635,18 @@ def protection():
       the + reservoir
     The models: blocks.MODELS (the 1N4148 vendor card), PROTECT_MODELS (J177, the BZX79s, the BC846B / BC856B, the 2N5551 of the optocouplers, the VO617A-3's
     LED, and the sheet-fitted LM4040X25 / LM393BX), spk_switch.models()."""
-    t = """* (power05) AC sense: Q_B holds Q_A off while the mains is there; RQBF (2.7M from prt, 6.9 uA, under RQB2's 10.7 uA, so it can never
-*   hold Q_B on alone) is the hysteresis: once prt starts to fall Q_B loses it, and a trip completes instead of chattering
+    t = """* (power05) AC sense: Q_B holds Q_A off while the mains is there. RQBF (2.7M, 6.9 uA, under RQB2's 10.7 uA, so it can never hold Q_B on alone) is the
+*   hysteresis: it comes from Q_A's own collector (2026-12-27; from prt until then), so the first microamps Q_A draws take Q_B's base down at once and a trip
+*   snaps, however slowly the mains fades
 * (2026-12-25) RQB1, RQB2 and RQBF at 0.56 of the 1M / 100k / 4.7M until then: at 108 V and full load the base is fed 28 uA through those, and each of the three
-*   transistors that take it (QLS, QDT1, QP1) may leak 0.34 uA at 70 C, 1.2 %; now 0.7 %. The levels are the same
+*   transistors that take it (QLS, QDT1, QP1) may leak 0.34 uA at 70 C, 1.2 %; now 0.7 %
 DAC1 sta pracn D1N4007
 DAC2 stb pracn D1N4007
 CAC pracn 0 4.7u
 RAC pracn 0 10k
 RQB1 pracn prqbb 562k
 RQB2 prqbb 0 56.2k
-RQBF prt prqbb 2.7Meg
+RQBF prdm prqbb 2.7Meg
 QB prqab prqbb 0 BC846B
 RQA rp prqab 470k
 QA prdm prqab 0 BC846B
@@ -653,25 +654,24 @@ RQAC prt prqac 470
 RDMP prqac prdm 6.98k
 * RDMP (2026-12-25) sets how fast prt falls: 165 ms with CTD, from 18 V to the latch's 7 V in 135 to 140 ms, hot or cold. Without it, with QL's junction across RQAC,
 *   Q_A's own current gain did (5 mA cold, 20 mA hot): 14 ms at the hot corner, before the veto (DESIGN.md "The veto opens the switch in every corner")
-* (softsw, recovery) the dump completes once the amp has muted: QL (BC856B) reads Q_A's current on RQAC and, through RLC, turns on
+* (softsw, recovery; 2026-12-27) THE MUTE AND THE DUMP ARE ONE THING. DP2 lights the mute from Q_A's collector, so every dump mutes the amp in the same
+*   microsecond, whatever started it: the mains, the rail detector (QP1), the DC detector (QDT1). CDK starts a dump from the mute's own drive, so every mute, the
+*   one of a dark LED too, is a dump. And the veto may open the switch only while a dump runs (RVIB). So each of them ends in one whole sequence: mute, opening,
+*   closing, hold, un-mute. Until then the mute had three more ways in (the rail detector's QP2, the timing node's own level at 14.5 V through DZM / QMZ / QB3M, the hold)
+*   and the veto was held off by the hold: a second loss at the hold's end met it half on, and the amp could stay muted for good (dropouts.py random=)
+* the latch: QL (BC856B) reads Q_A's current on RQAC and, through RLC, turns on
 *   QLS (BC846B), which takes Q_B's base current as the DC detector does, so Q_A keeps dumping whatever the mains or the detector
 *   do: regenerative, it holds while Q_A carries more than about 0.9 mA (0.4 V on 470 ohm) and lets go once prt is down to 6 V (hot)
-*   to 9 V (cold). RQAC must stay small: RTD alone feeds prt up to 0.4 mA, and a sense that this current could hold would never let go (7.5k here: muted for good). QLE (BC846B, base 220k from the 18 V supply) holds QLS's base down while the amp
-*   plays; (combo-ss, the loop-closed mute) QLI (BC846B, base 1M from the VO617A-3 LED's drive prb3a) takes QLE's base whenever
-*   B3, the mute, is engaged, and the latch can fire. A dump that mutes the amp is still running when the mute lands (the mute is
-*   what the falling prt does), so it completes; a dip the amp rides through (no mute) cannot fire it. After any interruption long
-*   enough to mute, prt starts again from there: the power-on sequence, once
+*   to 9 V (cold). RQAC must stay small: RTD alone feeds prt up to 0.4 mA, and a sense that this current could hold would never let go (7.5k here: muted for good).
+*   Nothing locks it out while the amp plays (QLE / QLI did until 2026-12-27): a dip the amp rides through starts no dump, and there is no dump without the mute
+DP2 prb3c prdm D1N4148
 QL prlc prqac prt BC856B
 RLC prlc prlsb 100k
 RLS prlsb 0 100k
 QLS prqbb prlsb 0 BC846B
-QLE prlsb prleb 0 BC846B
-RLE dd prleb 220k
-QLI prleb prlib 0 BC846B
-RLI prb3a prlib 1Meg
-RLIE prlib 0 100k
-* the timing node (2.2 s)
-RTD rp prt 100k
+* the timing node (2.2 s). (2026-12-26) It charges from the hold-up rph, not from the + reservoir: hard playing on a low mains pulls that one down
+*   and took the node with it to the level where it mutes by itself, and as the mute took the load off, the node came up again and let the mute go after 0.2 s
+RTD rph prt 100k
 CTD prt 0 """ + f"{22 * CTD_K:g}u" + """
 * the speaker switch's drive (power05 follow-up: the switch is spk_switch.py's MOSFET pair, speaker() below): BZX79C18 into a
 *   Darlington (two BC846B, 65 V) that sinks the VOM1271's LED, 2.0k from the + reservoir (2026-12-16, on the AN-2225: 16.5 mA at the
@@ -723,34 +723,30 @@ DH prhb prhd D1N4148
 RHB prhd prc 1Meg
 RHE prt prhb 270k
 RHC prhc prq1b 330k
-* (softsw, the mirror half) the mute never begins to release unless the switch has closed. The hold CHH (6.8 uF film) charges
+* (softsw, the mirror half) the mute never begins to release unless the switch has closed. The hold CHH (4.7 uF film; 6.8 uF with two readers until 2026-12-27) charges
 *   through RHH1 and DHH from the VOM1271 LED's anode prla, which sits at the + reservoir while the switch is commanded open and at
 *   about 2 V while the LED carries its 17 mA (so nothing is drawn through the LED itself: the VOM1271's turn-off circuit needs it
-*   at zero), and runs down through RHH2 and two base dividers (tau 1.87 s) once the switch is commanded closed. Two BC846Bs
-*   read the one falling node, each letting go at its divider's threshold, in this order:
+*   at zero), and runs down through RHH2 and QB3's divider (tau 2.4 s) once the switch is commanded closed:
 *   QB3 (1M / 64.9k, about 9.9 V) keeps the pair's input held at ground (B3): through QB3D (BC856B) it lights a VO617A-3 (2.2k from
 *     the 18 V supply, 7.6 mA), whose phototransistor pulls the two PN4393s' gates (rhythm.py: JB3A at d3b, JB3B at mw) to ground;
 *     let go, the gates fall to -15 V through 1M with 220 nF (0.22 s): that is the un-mute (combo-ss: B3 is the mute)
-*   QVI (1M / 220k, about 3.1 V) holds the veto QMV off, so the switch can close with the amp muted; while it does, the latch QH's
-*     threshold (prt 7 V, under the mute's 14 V on the same node) still keeps every opening behind the mute
 *   (combo05: the common-mode reference has no fast start, so softsw's QFS stage is gone.) The closed LED's 2 V leaves the node
-*   under both. The hold runs down for at least 3.5 times the switch's slowest closing
-*   (spk_switch_check.py check 7); every opening brings it back (tau 29 ms
-*   through RLED and RHH1, long before prt has come back up). (2026-12-25) RHH1 was 100k, tau 0.68 s: an LED that lost its light for 10 to 30 ms while its
+*   under it. The hold runs down for at least twice the switch's slowest closing
+*   (spk_switch_check.py check 7); every opening brings it back (tau 20 ms
+*   through RLED and RHH1, long before prt has come back up). (2026-12-25) RHH1 was 100k: an LED that lost its light for 10 to 30 ms while its
 *   driver stayed on (a bad joint) had a mute only as long as the dark, and the switch closed unmuted. Now the hold fills while the light fades, and the mute outlasts the switch
 RHH1 prla prha 2.2k
 DHH prha prh D1N4148
-CHH prh 0 6.8u
+CHH prh 0 4.7u
 RHH2 prh 0 1Meg
 RB3B prh prb3b 1Meg
 RB3E prb3b 0 64.9k
 * (2026-12-25) a dark LED is a muted amp, whatever darkened it: RB3H turns QB3 on from the VOM1271 LED's anode as soon as that leaves the lit LED's 1.3 V (from 11 V on the + reservoir up).
-*   Without it a trip of the rail detector that ended just after the veto had let the switch go, with prt between DZM's 14.5 V and the latch's 19.4 V, let the mute go while the switch opened
-*   (dropouts.py plants it as a fault). RB3E was 82k: with RB3H beside RB3B the same QB3 would hold down to a lower prh.
-* and a dark LED always becomes a whole opening: its edge, through CDK and RDK, starts the dump of prt through QLS, and the dump latch QL carries it on. An LED dark for 5 ms or more thus ends in one normal un-mute
-*   seconds later, and not in a mute as short as the LED was dark, which would let go with the switch still on its way back (the switch itself moves from 9.6 ms on). DDK keeps the falling edge, as the LED lights, off QLS's base (VEBO)
+* and a dark LED always becomes a whole opening: the mute it brings starts, through CDK and RDK, the dump of prt through QLS, and the dump latch QL carries it on. CDK listens
+*   to the mute's drive prb3a, which rises in microseconds whatever lit it (2026-12-27; to the LED's anode until then: a light that faded over 100 ms or more gave it no edge, and the amp came
+*   back after 3 to 4 s of mute without a sequence). The switch itself moves from 9.6 ms on. DDK keeps the falling edge, as the mute lets go, off QLS's base (VEBO)
 RB3H prla prb3b 1Meg
-CDK prla prdk 10n
+CDK prb3a prdk 10n
 RDK prdk prlsb 47k
 DDK 0 prdk D1N4148
 QB3 prb3c prb3b 0 BC846B
@@ -775,23 +771,19 @@ RB3PE pb3 gb3e 10Meg
 *   note play on until the gates are at 0 V (with J113s 12 ms after the trip at 10k, 32 ms at 30.1k), and the rails were under 11 V before the
 *   switch had opened. The 4393 has 60 % of the J113's gate-drain capacitance and 5 mA of IDSS at least, so both ends hold at 6.81k
 *   Both sit with CB3G at the shunts (rhythm.py)
-RVIB prh prvib 1Meg
+* (2026-12-27) QVI holds the veto QMV off whenever no dump runs: its base hangs on Q_A's collector (1M / 220k), at prt while the amp plays, waits or holds, at ground while the
+*   dump runs. So the veto acts only inside a dump, and the switch closes on a timing node that has come back up with the amp still muted. The dump lasts at least 0.1 s, the
+*   veto opens the switch 52 to 56 ms after the trip. (From the hold prh until then, with QP3 to end it at a rail trip)
+RVIB prdm prvib 1Meg
 RVIE prvib 0 220k
 QVI prmvb prvib 0 BC846B
 * (combo-ss, the loop-closed mute) the mute is B3, at the pair's input, and the LM3886 is never muted for sequencing: B3 engages
-*   whenever prt is under the BZX79C12's threshold (about 14.5 V on prt): QMZ (BC846B, base 150k from the zener's anode, 47k to ground) holds
-*   QB3M (BC846B, base 220k from the 18 V supply, collector beside QB3's on QB3D's base) off above it; under it QB3M lights the
-*   VO617A-3 as the hold's QB3 does. The loop stays closed through the mute and the LM3886 stays live: its output holds its own
+*   with every dump (DP2, on QB3D's base beside QB3), stays while prt comes back up to about 15 V (DP2 again), while the LED is dark (RB3H) and while the hold lasts (QB3).
+*   The loop stays closed through the mute and the LM3886 stays live: its output holds its own
 *   offset only (corners lm-os+ / lm-os-).
 *   RMUTE 18k (33k, then 22k until 2026-12-23) from pin 8 to the - reservoir: SNAS091C (Application Information, eq. 1: RM <= (|VEE| - 2.6 V) / I8, I8 >= 0.5 mA)
 *   puts the LM3886's own mute release at |V-| = 11.6 V at the latest, under the 13.3 V at which the rail-level mute has landed: the LM3886 keeps one job, muted at supply rise and collapse
 *   while the pair's +/-15 V regulators (2 V dropout) cannot hold, with the switch open across both; about 1.8 mA out of pin 8 at rest
-DZM prmg prt BZX79C12
-RMZ prmg prmzb 150k
-RMZE prmzb 0 47k
-QMZ prb3m prmzb 0 BC846B
-RB3M dd prb3m 220k
-QB3M prb3c prb3m 0 BC846B
 RMUTE m8p rn 18k
 * (combo-ss) the referenced DC detector on the LM3886's output (before the switch), DESIGN.md "The referenced DC detector": RDC1 150k
 *   into RDC2 75k || CDDC 10 uF film (k = 1/3, 50k, 0.5 s); a window of two LM393B halves (one package, open collectors wired on prdt,
@@ -829,5 +821,5 @@ RFL prfq prfl 2.7k
 """
     if HOLDUP and P1:   # (2026-12-16) P1, the rail-level mute (p1_block.py), into Q_B's base as the DC detector's QDT1, and pin 8's line
         c = p1_block.corner(P1_CORNER) if P1_CORNER else (p1_block.VREF, 0.0, 0.0)
-        t += p1_block.MODELS + p1_block.netlist(P1_PARAMS, hold="prvib", vref=c[0], vos=c[1], rt=c[2])
+        t += p1_block.MODELS + p1_block.netlist(P1_PARAMS, mute=None, vref=c[0], vos=c[1], rt=c[2])
     return t

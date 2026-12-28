@@ -22,6 +22,7 @@ is muted from the same trip as a second line. Plain parts:
     the un-mute); a mains loss in that time left the switch closed until the timing node had fallen to the latch's own level, 140 ms
     after TRIP at full power, with the rails already under the power amp's range. From TRIP the veto acts at once; an ordinary un-mute,
     or a mains loss that leaves the rails up, keeps the hold;
+  UH-20 has neither QP2 nor QP3 since 2026-12-27: there the mute hangs on the dump itself (supply.py, DP2);
   - (m8=, not built: default None) a VO617A-3 (LED from ground through RP8 to TRIP; its transistor from ground to the LM3886's pin-8
     node m8p): a pin-8 mute from TRIP. Left out (2026-12-16): it mutes the LM3886 through power-up (the rails are under P1's levels)
     and lets go at once when the last sense rises, and the loop-closed mute's LM3886 is never muted for sequencing: power_thump.py
@@ -196,15 +197,16 @@ RP8E p18b {m8} 10Meg
     return t
 
 
-def parts(p, hold=True):
-    """BOM rows (qty, maker, part, description, use); hold: QP3 and its RPQ3 fitted (netlist(hold=))"""
+def parts(p, hold=False, mute=False):
+    """BOM rows (qty, maker, part, description, use); hold: QP3 and its RPQ3 fitted (netlist(hold=)); mute: QP2, DP2 and RPQ2 (netlist(mute=)).
+    UH-20 has neither since 2026-12-27: QP1 starts the dump, and the dump mutes and opens (supply.protection())"""
     q3 = "; QP3: into the hold's QVI" if hold else ""
     rows = [(1, "Texas Instruments", "LM4050AIM3-2.5/NOPB", "2.5 V shunt reference, grade A, +/-11 mV over -40..85 C (LM4050-N, SNOS455 5.8), SOT-23", "P1's reference (XPRF), fed 4.7k from +15 V"),
             (2, "Texas Instruments", "LM393BIDR", "dual comparator, open collector, 2-36 V, VIO +/-4 mV over -40..85 C, SOIC-8 (SLCS005AH, April 2025)", "P1's four senses on +/-15 V, outputs wired on TRIP"),
-            (3 if hold else 2, "onsemi", "BC846BLT1G", "NPN, VCEO 65 V, VCBO 80 V, hFE 200-450 at 2 mA, ICBO 15 nA max at 25 C, SOT-23 (BC846ALT1/D rev. 21)", "QP1: the trip into the amp's mains-sense node; QP2: into the mute's drive" + q3),
-            (1, "Vishay", "1N4148-TAP", "75 V, 300 mA, DO-35", "DP2: QP2's collector diode (the mute's drive kept above ground)"),
+            (1 + bool(mute) + bool(hold), "onsemi", "BC846BLT1G", "NPN, VCEO 65 V, VCBO 80 V, hFE 200-450 at 2 mA, ICBO 15 nA max at 25 C, SOT-23 (BC846ALT1/D rev. 21)", "QP1: the trip into the amp's mains-sense node" + ("; QP2: into the mute's drive" if mute else "") + q3),
+            *([(1, "Vishay", "1N4148-TAP", "75 V, 300 mA, DO-35", "DP2: QP2's collector diode (the mute's drive kept above ground)")] if mute else []),
             (1, "Yageo", "MFR-25FBF52-4K7", "1 %, 1/4 W", "the reference's feed (RPRF)"),
-            (4 if hold else 3, "Yageo", "MFR-25FBF52-22K", "1 %, 1/4 W", "TRIP's pull-down (RPL), QP1's and QP2's emitters (RPQ, RPQ2)" + (", QP3's (RPQ3)" if hold else ""))]
+            (2 + bool(mute) + bool(hold), "Yageo", "MFR-25FBF52-22K", "1 %, 1/4 W", "TRIP's pull-down (RPL), QP1's emitter (RPQ)" + (", QP2's (RPQ2)" if mute else "") + (", QP3's (RPQ3)" if hold else ""))]
     ref = {("HP", "r1"): "RP1H1", ("HP", "r2"): "RP1H2", ("HP", "rh"): "RP1HH", ("MP", "r1"): "RP1M1", ("MP", "r2"): "RP1M2", ("MP", "rh"): "RP1MH",
            ("HM", "r1"): "RP1N1", ("HM", "r2"): "RP1N2", ("HM", "rz1"): "RP1Z1", ("HM", "rz2"): "RP1Z2",
            ("MM", "r1"): "RP1K1", ("MM", "r2"): "RP1K2", ("MM", "rz1"): "RP1Y1", ("MM", "rz2"): "RP1Y2"}

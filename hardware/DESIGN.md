@@ -91,7 +91,7 @@ The deliverable is a schematic of ordinary parts. The plugin (`source/dsp/UH20En
 ## Decisions the design rests on
 
 - **Switch-on to sound:** about 5.6 s with typical parts, up to 6.7 s at the slow corner (`protection_timing.py`). The longest element is the hold that keeps
-  the amp muted after the speaker switch has closed (CHH 6.8 uF through RHH2 1M), about 3.1 s of it (R032).
+  the amp muted after the speaker switch has closed (CHH 4.7 uF through RHH2 1M, R186), about 2.9 s of it (R032).
 - **JFET feeds:** no JFET drain load or tail is fed straight from a regulator. VP and VN each run through 100 ohm + 220 uF, and Q1 to Q3 each have an RC of their
   own from the 18 V (R053), so a regulator's noise and ripple reach no gate or drain unfiltered.
 - **The LM3886 sits outside the pair's loop,** at a gain of 3.21 with its own lead-lag, and the speaker switch is a pair of CSD19536KCS (R054, R094): the form with
@@ -105,7 +105,7 @@ The deliverable is a schematic of ordinary parts. The plugin (`source/dsp/UH20En
 
 Faults of today's design, recorded until each is cured; every one has a row in hardware/RULINGS.md.
 
-None open. Cured: the mute's release during the power-up hold at 70 C (R119, by R146's transistors and RMZ 150k / RMZE 47k: `offstate_uh20.py`); the
+None open. Cured: the mute's release during the power-up hold at 70 C (R119, by R146's transistors; QMZ, whose leakage it was, is gone since R186: `offstate_uh20.py`); the
 mains-sense diodes' reverse voltage (R119: DAC1 / DAC2 see 80.6 V at 132 V mains; 1N4007 instead of the 75 V 1N4148 since 2026-12-23, whose 26 uA at 70 C moves
 the sense node by 0.26 V of its 35 to 40 V).
 
@@ -114,7 +114,11 @@ the hold-ups at 76 % (38.1 V of 50 V).
 
 **Known single faults** (one part failed, the rest healthy), each harmless by what reaches the speaker: the make-up op-amp MK stuck at a rail (one thump of 15 to 16 V, below
 normal full swing, no lasting DC: "Gate 1 is DC-coupled"); the mute's optocoupler LED open (the mute never comes, so when the mains goes during a full-power note the note
-breaks off distorted as the switch opens 97 ms later, the chip's rails at 8 V; the speaker never sees more than the note itself, and 25 mV after it: no thump).
+breaks off distorted as the switch opens 97 ms later, the chip's rails at 8 V; the speaker never sees more than the note itself, and 25 mV after it: no thump); QA, the transistor that empties the timing node, open, or what
+drives it dead (QB shorted, RQA open): when the mains goes the amp neither mutes nor opens the switch (R186). A silent amp then ends in one thump of 2.5 V some 2.8 s later, over 0.1 V for 0.23 s; a loud
+note clips on the sinking rails and is gone after 0.7 s, never over its own level. The DC detector keeps its own way to the switch: 3 V of DC still opens it in 0.55 s. With the mains back after 2.2 s: one peak of 3.1 V, no DC.
+Ten parts of the DC detector itself (CDDC, CDTL, RDTL, RDC2, RDP1, RDRP shorted; RDC1, RDP2, XDRP, XDWA open) can fail so that it no longer sees +3 V at the output. Nothing is
+heard, and harm needs a second fault.
 
 ## ANTRIEB on plain pots (v0.5, 2026-12-16)
 
@@ -776,14 +780,11 @@ of its on-current and its base moves by at most 0.2 V, and no base is open.
 |---|---|---|---|
 | all 14 NPN, 4 PNP (with P1's three) | MMBT5551 / MMBT5401 | BC846B / BC856B | 65 V against the 39 V the + reservoir reaches; ICBO 15 nA max at 25 C, 0.12 uA at 70 C by the sheets' two points |
 | RHE (QH's base to emitter) | none | 270k | an open base before; not 47k: that takes 14 uA of the 16 uA RHB carries, and the latch would let go at 16 V on prt instead of 7 |
-| RLC, RLS, RLIE | 1M | 100k | QL's leakage into QLS, QB3D's into QLI |
-| RLE, RB3M | 1M | 220k | QLI's and QMZ's own leakage under 1 % of what they sink |
+| RLC, RLS | 1M | 100k | QL's leakage into QLS |
 | RQ1B | 100k | 68k | DZR's and QH's leakage into the Darlington |
-| RMZ / RMZE | 1M / 1M | 150k / 47k | DZM's 2.3 uA into QMZ. Not 47k / 47k: that loads prt by 157 uA, more than RTD brings at -10 % mains, and the switch might never close |
 
 The check is `verify/offstate_uh20.py` (offstate.py, the family's checker) on the netlist's own DC states, and the sequences' order and
-margins over cold / hot, both ends of the zeners and both ends of the mains are `verify/protection_timing.py`. The mute on prt now lands at
-about 14 V instead of 13 V (DZM + QMZ's base through 150k / 47k); the latch lets go at 7 V instead of 6.3. The model cards are fitted to the onsemi sheets (`supply.PROTECT_MODELS`).
+margins over cold / hot, both ends of the zeners and both ends of the mains are `verify/protection_timing.py`. The latch lets go at 7 V on prt instead of 6.3. The model cards are fitted to the onsemi sheets (`supply.PROTECT_MODELS`).
 
 ## Gate 1 is DC-coupled (2026-12-23, R042)
 
@@ -856,6 +857,82 @@ leaks through the mute at -48 dB until the switch opens: that is judged by the d
 taken out by replaying the output without it through the switch's own parts, a run the tool checks against the whole-amp trace. The switch's cut, above
 500 Hz from 6 ms after the drive stops, stays under the larger of the idle-click bar (8.67 mV) and 55 dB under the playing peak (R151).
 
+## The mute and the dump are one thing (2026-12-27, R186)
+
+**What was wrong.** The mute could come on by four ways and the timing node's dump by three, and they were tied together by parts that each cured one meeting of two times: a lock-out that kept the dump's
+latch waiting until the amp was muted, a second path that muted when the node had sunk (a zener and two transistors), and two transistors on the rail detector that muted at once and gave the veto back. The
+veto itself was held off by the hold, a capacitor that runs down slowly. A second loss of the mains just as it ran out found the veto half on: the switch opened, the latch stayed as it was, and the amp
+remained silent, with the mains back, until it was switched off. The driver's LED going dark by itself for 1 to 4 ms had a like effect.
+
+**The cure** is four wires moved and 15 parts fewer, none new:
+
+- the mute's drive hangs on the collector of Q_A, the transistor that dumps the timing node (DP2 from prb3c to prdm): every dump mutes at once, whatever started it;
+- the mute's drive starts the dump (CDK from prb3a): every mute empties the node, whatever started it;
+- the veto is held off whenever no dump runs (RVIB from prdm), and acts whenever one does. The hold only orders the un-mute;
+- the mains sense's hysteresis comes from the same collector (RQBF from prdm), so it snaps however slowly the mains fades.
+
+QP2, QP3, QMZ, QB3M, QLE, QLI, DZM, RPQ2, RPQ3, RMZ, RMZE, RB3M, RLE, RLI and RLIE are gone. CHH is 4.7 uF (was 6.8): the hold no longer has to outlast the veto, and at 4.7 uF it is still 11 times the
+slowest closing (`spk_switch_check.py` check 7). Every mute is now one whole sequence: the mute, the switch open 52 to 56 ms after it, closed again after 2.1 to 2.9 s, and the un-mute last, about 5.4 s after
+the mains is back in a cold amp. The older sections that name the removed parts are the record of how the block was found.
+
+**What it costs.** A loss of the mains in a silent amp mutes after 120 ms instead of 180 (cold; hot 126 instead of 192). A loss within some 20 ms of the un-mute opens the switch as early as 15 ms after the mute's
+drive, the veto's own capacitor not yet empty.
+
+**What works in the block**, each with its time:
+
+| | what | its time | what it decides |
+|---|---|---|---|
+| 1 | timing node (CTD) | 2.2 s up, .16 s down | the order of closing and un-mute |
+| 2 | hold (CHH) | 2.4 s | the un-mute comes only after the switch has closed |
+| 3 | veto's wait (CVD) | 46 ms | the switch opens only when the mute is down |
+| 4 | mains sense (CAC) | 47 ms | rides through short losses |
+| 5 | dump latch (QL, QLS) | one bit | a sequence that has started is finished |
+| 6 | closing latch (QH) | one bit | holds the switch until the veto opens it |
+| 7 | CDK | .5 ms | starts the dump from the mute's drive |
+| 8 | the shunts' gates (CB3G, CB3X) | 1.5 ms down, .2 s up | the mute without a click |
+| 9 | the switch's gate (CGX) | 15 ms | the soft opening |
+| 10 | the rail detector's hysteresis | four bits | trips and lets go at different levels |
+| 11 | reservoirs, hold-ups, the 18 and 15 V supplies | | what all of it runs on |
+| 12 | the DC detector (CDDC) | .5 s | opens the switch at DC, past everything else |
+| 13 | the LM3886's own mute and its recovery | about 65 ms | |
+
+**How it is judged.** `dropouts.py` takes no mute without a whole sequence, and no second opening in a mute without a loss of its own that lasted long enough for the mains sense or the rail detector to see it. The sense's
+level is read from the deck itself in each corner (it lies between 1.5 and 3.1 V over temperature and gain). Second events are put at every moment of a sequence, single ones at every length, DC and a dark LED at every
+stage, and one scan knows nothing of the block: two or three losses of random length at random moments, any mains from 108 to 132 V, any corner. The block as it was until this day is one of its planted faults.
+
+## The timing node hangs on the hold-up (2026-12-26, R185)
+
+**What was wrong.** The timing node prt charged from the + reservoir. That one sinks when a loud amp meets a low mains, and prt sank after it, to the
+level where DZM engages the mute (15.2 V in a cold amp, 14.4 V in a hot one). The mute takes the load off, the reservoir rises, and the node was back over
+the level at once: a mute of 0.18 to 0.25 s that let go without having opened the speaker switch or emptied the node. dropouts.py found it at the cold,
+loud, low corner, in sags of 1 s to 0.9 and 0.82. (With the amp's own supply behind the block the rail detector trips first and the case does not arise;
+the scan's rails are the stricter ones.)
+
+**The cure.** RTD goes to the hold-up reservoir rph, which only the regulators load. Playing does not move it, so the node stays where it is until the
+detector trips, and then the whole sequence runs: mute, dump, opening, and one normal un-mute. No part added. Two other cures were tried beside it: 10 nF from the mute's
+drive to CDK's node starts the dump with any mute and passes the same cases, but leaves the cause and adds a part.
+
+**What it costs.** The hold-up charges a little later than the reservoir, so the un-mute after switching on comes 20 to 80 ms later (block on the amp's own supply):
+
+| | 108 V | 120 V | 132 V |
+|---|---|---|---|
+| cold | 5.90 s (5.83) | 5.48 s (5.45) | 5.33 s (5.31) |
+| hot | 6.90 s (6.82) | 6.37 s (6.33) | 6.17 s (6.15) |
+
+After a full loss of the mains the node now holds until the rails are gone; the mute lets go some 1.5 s later with the switch open and nothing on the rails, and
+the mains' return starts a normal sequence (2 s off and on, hot and cold).
+
+**A lasting brown-out.** The mains lowered slowly under full playing (Volume and Master 10), every part at its unkind end, until the amp first mutes:
+
+| speaker | cold | hot |
+|---|---|---|
+| 8 ohm | 98.8 V | 98.5 V |
+| 4 ohm, 400 Hz | 103.1 V | 102.8 V |
+| 4 ohm, 85 Hz | 103.0 V | 102.8 V |
+
+All under 108 V, the lowest mains the amp is made for, and the same as with RTD on the + reservoir. Under that voltage the detector mutes the amp as a protection.
+At 99 V into 4 ohm a cold amp then tries again every 6.8 s, each round one opening and one un-mute, the tenth like the first; a hot one stays silent until the mains is
+back. With the mains rising slowly, both un-mute by 101 V, 7 V under the 108 V at which the amp always has to come back by itself.
 ## The followers' negative return, the limiter's reference, the rest load (2026-12-23, R143-R145)
 
 - **VRN (R102, built).** The drain followers BUF1, BUF3 and BUFD ran from the headroom rail to ground. Q3's drain comes down to 0.68 V on
@@ -2318,7 +2395,7 @@ trip opens the speaker switch and latches it until power is cycled: no damage, b
 (two TL431BC references, an LM393B window and a 10 uF film capacitor, 2.3 x or more at the same corners) is designed and in
 verification; until it lands, a board built to this schematic carries that risk (no mitigation here is verified).
 
-**The timing node.** prt: 100k from the + reservoir into 22 uF (2.2 s); it settles at 20.04 V, held there by the switch driver's
+**The timing node.** prt: 100k from the hold-up reservoir into 22 uF (2.2 s; from the + reservoir until 2026-12-26, "The timing node hangs on the hold-up"); it settles at 20.04 V, held there by the switch driver's
 BZX79C18 (softsw: 19.34 V, the switch's latch drawing 55 uA from it). Three thresholds on it act in order as it rises, and one
 transistor (Q_A) dumps it. (softsw) The switch no longer opens on prt: it opens only through the mute ("The soft switch and the order
 by construction", below).
@@ -3291,7 +3368,7 @@ from the mute onward (no step added to the fade), and after the switch is open (
 can close muted; a mains loss inside that time could not open it either, until the timing node had fallen to the latch's own level:
 182.8 ms after the loss, against 11 V on a rail at 75.2 ms. And with the hold over, CGX 0.68 uF opened it at 87.4 ms against 91.4.
 
-**The cure.** QP3 (BC846B, 22k from TRIP, p1_block.py `hold=`) takes QVI's base when P1 trips: a real loss overrides the hold, an
+**The cure** (QP3 gone again since 2026-12-27: "The mute and the dump are one thing")**.** QP3 (BC846B, 22k from TRIP, p1_block.py `hold=`) takes QVI's base when P1 trips: a real loss overrides the hold, an
 ordinary un-mute, or a mains loss that leaves the rails up, keeps it. CGX is 0.47 uF (RGX 30k, 14.1 ms). The switch check at 0.47 uF
 on the 39.04 V rail passes on every line (least SOA margin 3.49 against 2, opening step at most 1.63 x the standing DC against 2). P1's
 and CGX's tolerance ends are corners by name (p1-low, p1-high, cgx-10, cgx+10).
@@ -3359,7 +3436,7 @@ to ground by 22k; any sense under its level pulls TRIP to -15 V. Hysteresis: fro
 a divider (RZx1 / RZx2) onto the - senses' + inputs. TRIP drives:
 - QP1 (BC846B, common base, 22k emitter), which sinks the protection's mains-sense node (prqbb): the same path as a mains loss
   (Q_A dumps prt; the dump latch; recovery through the power-on sequence);
-- QP2 (the same, its collector through a 1N4148 on QB3D's base prb3c, where QB3 / QB3M pull): B3, the mute, engages at once, the
+- QP2 (until 2026-12-27; since then QP1's dump mutes by itself, "The mute and the dump are one thing"; the same, its collector through a 1N4148 on QB3D's base prb3c, where QB3 / QB3M pull): B3, the mute, engages at once, the
   veto QMV reads it and takes the Darlington's base, and the controlled opening starts with the mute: the order by construction kept.
   Through QP1 alone the LED went out 38.2 ms after TRIP (prt's dump down to the latch's threshold), longer than the opening itself;
   with QP2 it goes out 1 us after TRIP (power_thump.py on a brown-out 120 -> 84 V, 7 s after power-on: TRIP at the + hold-up's

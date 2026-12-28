@@ -86,15 +86,12 @@ def leaves_out(kn, n, out):
 BF_LIM = {"min": (200.0, 220.0), "max": (450.0, 475.0)}   # hFE at 2 mA, NPN / PNP (BC846ALT1/D rev. 21, BC856ALT1/D rev. 18)
 # (2026-12-23) the DC states of the leakage check (verify/offstate.py, verify/offstate_uh20.py): what must stay off in each, and the current each
 # transistor carries when it is on (its working current, or what it must sink; (2026-12-25) QLS, QDT1 and QP1 what feeds the
-# base they take, at 108 V and full load, the least; QDT2, QP2 and QP3, 14.3 V over their 22k, what they are driven to sink); the optocouplers' transistors by
-# their dark current. QP3's 0.34 uA at 70 C out of QVI's divider, where 2.6 uA flows at the end of the hold, is over 1 % of it and stays: it only ends the hold
-# of about 1.9 s 0.24 s sooner, the order of events is the same, and it is in every hot row
+# base they take, at 108 V and full load, the least; QDT2, 14.3 V over its 22k, what it is driven to sink; QVI the veto's 35 uA, which it holds while no dump runs); the optocouplers' transistors by
+# their dark current
 BJT_DECL = """* bjt QB offstate states=mainsloss ion=77u
 * bjt QA offstate states=play,hold ion=0.85m
 * bjt QL offstate states=play,hold ion=170u
 * bjt QLS offstate states=play,hold ion=48u
-* bjt QLE offstate states=mainsloss ion=170u
-* bjt QLI offstate states=play ion=80u
 * bjt QR1 offstate states=hold,mainsloss ion=0.23m
 * bjt QR2 offstate states=hold,mainsloss ion=17m
 * bjt QMV offstate states=play ion=1.6m
@@ -102,15 +99,11 @@ BJT_DECL = """* bjt QB offstate states=mainsloss ion=77u
 * bjt QH offstate states=hold,mainsloss ion=50u
 * bjt QB3 offstate states=play ion=75u
 * bjt QB3D offstate states=play ion=7.6m
-* bjt QB3M offstate states=play ion=75u
-* bjt QMZ offstate states=hold,mainsloss ion=80u
-* bjt QVI offstate states=play ion=72u
+* bjt QVI offstate states=mainsloss ion=35u
 * bjt QDT1 offstate states=play,hold ion=48u
 * bjt QDT2 offstate states=play,hold ion=0.65m
 * bjt QF offstate states=play,hold ion=10m
 * bjt QP1 offstate states=play ion=48u
-* bjt QP2 offstate states=play ion=0.65m
-* bjt QP3 offstate states=play ion=0.65m
 * bjt QB3P photo states=play ion=3.8m dark=VO617A-3
 * bjt QFP photo states=play,hold,mainsloss ion=10m dark=VO617A-3
 """
@@ -351,15 +344,13 @@ def deck(kn, out, rail15=True, dropout=2.0, rest_v=10.0, mains=1.0, xf=None, tof
         #   more out of pin 8 than RMUTE's, so the LM3886 stays un-muted), and the loss shows what the rails do with the load still on
         w_ = f"min(max((time-{float(muteoff):g})/1m,0),1)"
         n = _sub(r"\nRMUTE m8p rn (\S+)\n", lambda m: f"\nRMUTE m8p rn {m.group(1)}\nBMOFA 0 prqbb I=30u*{w_}\nBMOFB m8p 0 I=1m*{w_}\n", n)
-        # P1 (the rail-level mute): its two outputs' emitter currents supplied from outside, so QP1 / QP2 stay off whatever TRIP does
+        # P1 (the rail-level mute): its output's emitter current supplied from outside, so QP1 stays off whatever TRIP does
         n = _sub(r"\nRPQ p1t p1qe (\S+)\n", lambda m: f"\nRPQ p1t p1qe {m.group(1)}\nBMOFC 0 p1qe I=max(-V(p1t),0)/{m.group(1)}*{w_}\n", n)
-        n = _sub(r"\nRPQ2 p1t p1qf (\S+)\n", lambda m: f"\nRPQ2 p1t p1qf {m.group(1)}\nBMOFD 0 p1qf I=max(-V(p1t),0)/{m.group(1)}*{w_}\n", n)
-        if "\nRPQ3 " in n: n = _sub(r"\nRPQ3 p1t p1qg (\S+)\n", lambda m: f"\nRPQ3 p1t p1qg {m.group(1)}\nBMOFE 0 p1qg I=max(-V(p1t),0)/{m.group(1)}*{w_}\n", n)
         head.append(f"* stimulus muteoff={float(muteoff):g}")
     if refmute is not None:   # (R040's refM) from T on the amp's own mute is engaged as P1 engages it (0.6 mA out of QB3D's base network) with the mains
-        #   on and the speaker switch held closed (1k across QMV's base, so the veto cannot act)
+        #   on and the speaker switch held closed (1k across QMV's base, so the veto cannot act; and QLS's base held, so the mute starts no dump, 2026-12-27)
         w_ = f"min(max((time-{float(refmute):g})/10u,0),1)"
-        n = _sub(r"\nQMV prq1b prmvb 0 BC846B\n", f"\nQMV prq1b prmvb 0 BC846B\nBRFMA prb3c 0 I=0.6m*{w_}*tanh(max(V(prb3c),0)/0.1)\nBRFMB prmvb 0 I=1m*{w_}*V(prmvb)\n", n)
+        n = _sub(r"\nQMV prq1b prmvb 0 BC846B\n", f"\nQMV prq1b prmvb 0 BC846B\nBRFMA prb3c 0 I=0.6m*{w_}*tanh(max(V(prb3c),0)/0.1)\nBRFMB prmvb 0 I=1m*{w_}*V(prmvb)\nBRFMC prlsb 0 I=10m*{w_}*V(prlsb)\n", n)
         head.append(f"* stimulus refmute={float(refmute):g}")
     if ledopen:   # a single fault: the open circuit is ahead of the LED, so nothing pulls the mute JFETs' gates and QB3D's network sees no load
         n = _sub(r"\nVB3L prb3a prb3l DC 0\n", "\nVB3L prb3a prb3x DC 0\nRLEDO prb3x prb3l 1e12\n", n)
