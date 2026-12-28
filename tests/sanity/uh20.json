@@ -9,6 +9,14 @@
  "cab_off": {
   "output": 1
  },
+ "cab_switch": {
+  "param": "output",
+  "positions": {
+   "REC (analog cab)": 0,
+   "AMP (no cab)": 1
+  }
+ },
+ "_cab_switch_note": "2026-12-09: output is the speaker-out switch (the REC jack through the analog cab simulator / the AMP jack, uncabbed), the cab_on / cab_off key",
  "knobs": [
   "volume",
   "treble",
@@ -22,11 +30,11 @@
  ],
  "base": {
   "volume": 5,
-  "treble": 4,
-  "middle": 7,
-  "bass": 5,
-  "presence": 6,
-  "master": 6.5,
+  "treble": 4.4,
+  "middle": 8.2,
+  "bass": 5.1,
+  "presence": 5,
+  "master": 7.8,
   "drive": 0,
   "clip": 0
  },
@@ -51,5 +59,2378 @@
    "volume": 8
   }
  },
- "fx_knobs": []
+ "fx_knobs": [],
+ "range_knobs": {
+  "sag": {
+   "measure": "supply",
+   "contexts": [
+    {
+     "master": 10,
+     "volume": 6
+    },
+    {
+     "master": 10,
+     "volume": 7
+    },
+    {
+     "master": 7.8
+    },
+    {
+     "drive": 8.876
+    }
+   ],
+   "max_level_drop_db": 6.5,
+   "note": "accepted a brown-out of about 6 dB (2026-11-28) together with the level-matched effect rule (quarters, at these contexts)"
+  }
+ },
+ "pump_grid": {
+  "volume": [
+   7.5,
+   10
+  ],
+  "master": [
+   3,
+   8.75,
+   10
+  ],
+  "drive": [
+   0,
+   9.272,
+   10
+  ],
+  "sag": [
+   0,
+   5,
+   10
+  ],
+  "bass": [
+   7.5,
+   10
+  ]
+ },
+ "automation": true,
+ "presets_cli": true,
+ "contexts": [
+  {
+   "name": "clean, master 3",
+   "knobs": {
+    "master": 3
+   }
+  },
+  {
+   "name": "clean",
+   "knobs": {},
+   "role": "clean"
+  },
+  {
+   "name": "clean, master 9.5",
+   "knobs": {
+    "master": 9.5
+   }
+  },
+  {
+   "name": "crunch",
+   "knobs": {
+    "volume": 7,
+    "master": 7.5
+   },
+   "role": "crunch"
+  },
+  {
+   "name": "lead",
+   "knobs": {
+    "drive": 8.876
+   },
+   "role": "lead"
+  },
+  {
+   "name": "lead, master 9.5",
+   "knobs": {
+    "drive": 8.876,
+    "master": 9.5
+   }
+  },
+  {
+   "name": "hot",
+   "role": "hot",
+   "knobs": {
+    "drive": 9.47,
+    "master": 9.5
+   }
+  }
+ ],
+ "switches": [
+  {
+   "knob": "bright",
+   "from": 0,
+   "to": 1
+  },
+  {
+   "knob": "bright",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "knob": "shift",
+   "from": 0,
+   "to": 1
+  },
+  {
+   "knob": "shift",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "knob": "output",
+   "from": 0,
+   "to": 1
+  },
+  {
+   "knob": "output",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "knob": "drive",
+   "from": 0,
+   "to": 0.1
+  },
+  {
+   "knob": "drive",
+   "from": 0.1,
+   "to": 0
+  },
+  {
+   "knob": "clip",
+   "from": 0,
+   "to": 0.1
+  },
+  {
+   "knob": "clip",
+   "from": 0.1,
+   "to": 0
+  },
+  {
+   "knob": "sag",
+   "from": 0,
+   "to": 0.1
+  },
+  {
+   "knob": "presence",
+   "from": 4.9,
+   "to": 5.1
+  }
+ ],
+ "switch_knobs": {
+  "bright": [
+   0,
+   1
+  ],
+  "shift": [
+   0,
+   1
+  ]
+ },
+ "switch_in": {
+  "drive": {
+   "at": 0.1,
+   "min_level_db": -0.5,
+   "min_thd_db": -1.0
+  },
+  "clip": {
+   "at": 0.1,
+   "min_level_db": -0.5,
+   "max_level_db": 0.5,
+   "max_shape_db": 0.5
+  },
+  "sag": {
+   "at": 0.1,
+   "min_level_db": -0.5,
+   "max_level_db": 0.5,
+   "max_shape_db": 0.5
+  }
+ },
+ "small_signal": {
+  "bass": {
+   "freq": 63,
+   "min_range_db": 8.5,
+   "min_each_quarter_db": 1.0,
+   "cab": false,
+   "note": "floor from the reference stack (the design rule, 2026-11-28): the stock Mark III-style TMB in ngspice (hardware/spice/stack_bass.py, basslaw2.py) spans 9.4 dB at 63 Hz from Bass 0 to 10 (6.4 dB at 100 Hz, complete there by 29% of the pot), so 8.5 with a margin; each quarter at least 1 dB"
+  },
+  "treble": {
+   "freq": 4000,
+   "min_range_db": 10,
+   "cab": false
+  },
+  "middle": {
+   "freq": 500,
+   "min_range_db": 10,
+   "min_each_quarter_db": 1.5,
+   "cab": false
+  },
+  "presence": {
+   "freq": 3000,
+   "ref": 500,
+   "each_way_db": 4,
+   "from_mid": 5,
+   "cab": true
+  },
+  "clip": {
+   "freq": 3000,
+   "ref": 500,
+   "max_side_db": 3,
+   "cab": false
+  }
+ },
+ "default_knobs": {
+  "volume": 5,
+  "treble": 4.4,
+  "middle": 8.2,
+  "bass": 5.1,
+  "presence": 5,
+  "master": 7.8,
+  "drive": 0,
+  "clip": 0,
+  "sag": 0
+ },
+ "default_shape": {
+  "presence": 2.0
+ },
+ "dynamics_contexts": [
+  {
+   "name": "clean",
+   "knobs": {}
+  },
+  {
+   "name": "volume 6, master 5",
+   "knobs": {
+    "volume": 6,
+    "master": 5
+   }
+  },
+  {
+   "name": "drive 4.417, master 5",
+   "knobs": {
+    "drive": 4.417,
+    "master": 5
+   }
+  }
+ ],
+ "level_switches": {
+  "bright": 3.0
+ },
+ "alias_corners": [
+  {
+   "name": "volume 10, master 10",
+   "knobs": {
+    "volume": 10,
+    "master": 10
+   }
+  },
+  {
+   "name": "volume 10, master 10, treble 10, presence 10, bright",
+   "knobs": {
+    "volume": 10,
+    "master": 10,
+    "treble": 10,
+    "presence": 10,
+    "bright": 1
+   }
+  },
+  {
+   "name": "volume 10, master 10, clip 10",
+   "knobs": {
+    "volume": 10,
+    "master": 10,
+    "clip": 10
+   }
+  }
+ ],
+ "output": {
+  "hot": [
+   {
+    "drive": 10,
+    "volume": 10,
+    "master": 10
+   },
+   {
+    "drive": 10,
+    "volume": 10,
+    "master": 10,
+    "treble": 10,
+    "presence": 10,
+    "bright": 1
+   }
+  ],
+  "hot_max_dbfs": -0.3,
+  "default_peak_dbfs": -4.2,
+  "default_tol_db": 1.5,
+  "note": "default_peak_dbfs: v0.4.1's defaults measure -4.2 dBFS on this suite's synthetic DI (the -7.5 of the review was the puzzle-remains DI); 7.8 is v0.4.1's Master 6.5 on v0.5's smooth law"
+ },
+ "stereo_input": {
+  "arg": "inputs=2"
+ },
+ "claims": [
+  {
+   "name": "TIEF adds at least 3 dB at 80 Hz (clean)",
+   "knobs": {
+    "shift": 1
+   },
+   "ref_knobs": {
+    "shift": 0
+   },
+   "measure": "gain_at",
+   "freq": 80,
+   "min": 3.0
+  },
+  {
+   "name": "TIEF adds at least 3 dB at 80 Hz (lead, Drive 8.876)",
+   "knobs": {
+    "shift": 1,
+    "drive": 8.876
+   },
+   "ref_knobs": {
+    "shift": 0,
+    "drive": 8.876
+   },
+   "measure": "gain_at",
+   "freq": 80,
+   "min": 3.0
+  },
+  {
+   "name": "TIEF adds at least 3 dB at 120 Hz (clean)",
+   "knobs": {
+    "shift": 1
+   },
+   "ref_knobs": {
+    "shift": 0
+   },
+   "measure": "gain_at",
+   "freq": 120,
+   "min": 3.0
+  },
+  {
+   "name": "TIEF adds at least 3 dB at 120 Hz (lead, Drive 8.876)",
+   "knobs": {
+    "shift": 1,
+    "drive": 8.876
+   },
+   "ref_knobs": {
+    "shift": 0,
+    "drive": 8.876
+   },
+   "measure": "gain_at",
+   "freq": 120,
+   "min": 3.0
+  }
+ ],
+ "cliff_lu_exempt": [
+  "volume",
+  "drive",
+  "master"
+ ],
+ "clip_character": {
+  "knob": "clip",
+  "gain_knob": "volume",
+  "contexts": [
+   {
+    "name": "low gain (Volume 6.5, the edge of breakup)",
+    "knobs": {
+     "volume": 6.5
+    }
+   },
+   {
+    "name": "mid gain (Volume 8)",
+    "knobs": {
+     "volume": 8
+    }
+   },
+   {
+    "name": "crunch (Volume 7, Master 7.5)",
+    "knobs": {
+     "volume": 7,
+     "master": 7.5
+    }
+   },
+   {
+    "name": "high gain (Drive 8.876)",
+    "knobs": {
+     "drive": 8.876
+    },
+    "gain_knob": "drive"
+   },
+   {
+    "name": "low Master (Volume 8, Master 3)",
+    "knobs": {
+     "volume": 8,
+     "master": 3
+    }
+   },
+   {
+    "name": "high Master (Volume 6, Master 9.5)",
+    "knobs": {
+     "volume": 6,
+     "master": 9.5
+    }
+   },
+   {
+    "name": "clean (the defaults)",
+    "knobs": {}
+   },
+   {
+    "name": "lead (Drive 10)",
+    "knobs": {
+     "drive": 10
+    },
+    "gain_knob": "drive"
+   },
+   {
+    "name": "lead hot (Drive 10, Master 9.5)",
+    "knobs": {
+     "drive": 10,
+     "master": 9.5
+    },
+    "gain_knob": "drive"
+   },
+   {
+    "name": "all hot (Volume 10, Master 10)",
+    "knobs": {
+     "volume": 10,
+     "master": 10
+    }
+   }
+  ],
+  "preamp_knobs": {
+   "master": 1
+  },
+  "_preamp_knobs_note": "2026-11-29: Clip 0's pdl for the clean weight is read with these laid over each context, to keep the power section linear (Master 1); another amp confirms that the setting keeps its power section linear, or names a better one",
+  "loudness_dis": {
+   "dis": [
+    "tests/reference/signals/the-puzzle-remains-lead.flac",
+    "tests/reference/signals/red-rocks-riff.flac",
+    "tests/reference/signals/shape-of-the-almost-rhythm.flac",
+    "tests/reference/signals/shape-of-the-almost-chorus-lead.flac"
+   ],
+   "seconds": 20,
+   "mean_tol_lu": 0.3,
+   "each_tol_lu": 1.0
+  },
+  "loudness": {
+   "real_dis": [
+    "tests/reference/signals/the-puzzle-remains-lead.flac",
+    "tests/reference/signals/red-rocks-riff.flac",
+    "tests/reference/signals/shape-of-the-almost-rhythm.flac",
+    "tests/reference/signals/shape-of-the-almost-chorus-lead.flac"
+   ],
+   "seconds": 20,
+   "mean_max_lu": 0.3,
+   "each_max_lu": 1.0,
+   "synthetic": "warn",
+   "reason": "2026-11-29 (the ruling for every amp, mirrored from the Hanwell): Clip's loudness hold is judged on the four real DIs (the mean Clip step - Clip 0 change within 0.3 LU at every step, each DI within 1 LU); the synthetic DI measures plucks, not playing, so for Clip's loudness rule only it is a WARN"
+  },
+  "clip_calib": {
+   "metric": "clip_character's apparent distortion pdl (perceptual.pdl_of: Rnonlin of the output against its linear-level copy), cab on (REC)",
+   "anchor": {
+    "source": "the blind A/B on the Hanwell, 2026-11-29: Clip 10 with 4 dB less hold matched Clip 0's distortion (loudness-matched, the puzzle lead DI)",
+    "delta_db": {
+     "puzzle": -0.17
+    }
+   },
+   "hold": "(round 10c) at Clip 10 the LEDs' drive and the return are lowered together by X = min(0, -5.23 - 5.04 ln(onset) + 0.393 (SUMME - 7.84)) dB, times Clip / 10: solved per context for pdl(Clip 10) - pdl(Clip 0) = -0.17 dB on the puzzle phrase (X -2.9 .. -6.8 dB; the law's rms residual 0.49 dB)",
+   "makeup": "(round 10c) the Clip controller's third gang in the REC / AMP jacks' dividers, after the power section: P = max(0, 4.057 + 6.712 ln(onset) - 0.687 (SUMME - 7.84) - 0.752 ANTRIEB / 10) dB x (Clip / 10)^(1.312 - 0.323 ln(onset)), fitted so the mean four-DI loudness change is within 0.25 LU at Clip 2.5 / 5 / 7.5 / 10 in every context (each DI within 0.62 LU)"
+  },
+  "audibility_steps": 2,
+  "pdl_window": "real",
+  "half_rule": "R",
+  "_hot_contexts_note": "2026-11-30: knob audibility applies everywhere, so Clip's halves are also judged at the hottest settings, where the bias fades with the LED drive (touch)",
+  "_half_rule_note": "2026-11-30 (ruled): the suite's default R (R by halves, descriptors over 0-10), the rule every amp is held to. The UH-20 also passes the stricter R+desc at 9 of 10 contexts; the exception is Volume 10 / Master 10, whose 0-5 half (R 0.936, the clearest change of all 10) moves no single descriptor past its JND (5-10: spread -1.7 dB), the descriptor blindness Hanwell's evidence showed",
+  "wide_gain_knobs": {
+   "crunch": "volume",
+   "lead": "drive"
+  },
+  "wide_low_knob": "master",
+  "heard_outputs": [
+   {
+    "cab": false
+   }
+  ],
+  "_wide_note": "2026-12-03 (the ruling on the review of 5c96f5c): clip_wide judges crunch and lead with each tone knob at its ends, SUMME 3 and ANTRIEB 5; the speaker jack (AMP, cab off) is a heard output ({\"cab\": false}: the suite's 2026-12-03 fix; {\"output\": 1} was overwritten by cab_on before it) (Clip's makeup sits ahead of the power amp since v0.5 final)",
+  "symmetric_arg": {
+   "clip_sym": 1
+  },
+  "_symmetric_note": "2026-12-03 (ruled): clip_wide's counterfactual for the even-order step is a point-symmetric clipper, uh20_cli clip_sym=1 (one LED each way, the LEDs' bias at 0 V; test only). 2026-12-11: kept at one LED each way through c0 for clip_wide's continuity (the suite's request); the shipped string is LED + 2 x 1N4148 up, 2 LEDs down",
+  "clean_hd_max_db": -21.0,
+  "clean_hd_full_db": -16.5,
+  "clean_hd_max_db_ci": -12.2,
+  "clean_hd_full_db_ci": -9.2,
+  "jubilee": {
+   "input_v_per_fs": 1.6,
+   "_input_v_per_fs_note": "Params::inputVolts in source/dsp/UH20Engine.h: 1.6 V at the input jack is 0 dBFS",
+   "strings_v": [
+    2.73,
+    3.03
+   ],
+   "_strings_v_note": "the Clip strings at 1 mA (c0, the decision 2026-12-11: the balanced strings): on the positive swing a Vishay TLHR5400 (fit N 2, IS 2.5e-16, RS 12) and two 1N4148 (NXP model: IS 4.352n, N 1.906, RS 0.6458), 2.73 V; on the negative two TLHR5400 in series, 3.03 V; 3.20 / 3.48 V at 10 mA. Until c0 a single LED on the positive swing (1.51 V)"
+  },
+  "accepted_envelope": {
+   "label": "regression guard at the envelope accepted 2026-12-11 (option c0)",
+   "provenance": {
+    "engine_commit": "ef99958",
+    "measured_on": "the (c0) TUNE renders, which the release build reproduces within -186..-198 dB",
+    "contexts": "the 105 below (the 10 clip_character contexts, crunch and lead with each tone knob at its ends, fitrand 00-22, fresh 00-31), laid over the spec's base",
+    "date": "2026-12-11",
+    "decision": "option (c0) was chosen on 2026-12-11: balanced LED strings (TLHR5400 + 2 x 1N4148 / 2 x TLHR5400), the Clip pot only, one fixed Clip 10 setting, with these misses described to him",
+    "scripts": "work/s10/s2/bpe.py (renders and rows; measurement helpers work/s9/clip/calib2.py), work/s10/hdw.py (clean weights, hdw1.json), work/s10/c0impl/dist.py (the distribution), a work tree, not in the repo"
+   },
+   "compare": "Clip 10 against Clip 0 at the same context",
+   "stimuli": "clip_character.loudness_dis (the four DIs, first 8 s each); the first DI 12 dB down for the soft pick",
+   "pdl_mean_db": [
+    -3.6,
+    4.5
+   ],
+   "_pdl_mean_db_note": "the four DIs' mean pdl change (perceptual.pdl_of at the cab, REC), dB, the same band at every setting; measured -3.50 .. +4.44",
+   "each_lu_max": 3.0,
+   "_each_lu_max_note": "each DI's loudness change at the cab (REC) and with the cab off (AMP), |LU|; measured 2.93",
+   "mean_lu_max": 1.9,
+   "_mean_lu_max_note": "the four DIs' mean loudness change, at the cab and with the cab off, |LU|; measured 1.76",
+   "soft_lu_max": 1.5,
+   "_soft_lu_max_note": "the soft pick's loudness change at both positions, |LU|; measured 1.43",
+   "audibility": {
+    "r_max": 0.99,
+    "inaudible_allowed": [
+     "crunch bass 10",
+     "fitrand 09",
+     "fresh 15",
+     "fresh 31",
+     "high Master (Volume 6, Master 9.5)"
+    ],
+    "_note": "difference_R of the first DI (the puzzle lead), Clip 10 against Clip 0. Inaudible means R over the line 1 - 0.015 w, w the clean weight (clip_hd_weight) measured at every context. R stays at or under r_max (measured at most 0.9883) everywhere, and only these five may be inaudible (each measured 0.986-0.988 against its line). Any other inaudible context fails. 2026-12-11: fresh 25 dropped from the allow-list: the first count (6) took w = 1 at the fresh contexts, where it had not been measured; measured, fresh 25's line puts it audible"
+   },
+   "rounding": "limit = the measured extreme +/- 0.05, rounded outward to 0.1 (dB, LU); R: the measured extreme rounded up to 0.01 (0.9883 -> 0.990)",
+   "distribution": {
+    "quantiles_pct": [
+     0,
+     5,
+     25,
+     50,
+     75,
+     95,
+     100
+    ],
+    "pdl_mean_db": [
+     -3.5,
+     -0.01,
+     0.35,
+     0.66,
+     1.09,
+     1.85,
+     4.44
+    ],
+    "each_lu": [
+     0.19,
+     0.24,
+     0.33,
+     0.43,
+     0.53,
+     1.64,
+     2.93
+    ],
+    "mean_lu": [
+     0.01,
+     0.1,
+     0.16,
+     0.24,
+     0.36,
+     0.97,
+     1.76
+    ],
+    "soft_lu": [
+     0.06,
+     0.33,
+     0.44,
+     0.52,
+     0.55,
+     0.7,
+     1.43
+    ],
+    "R": [
+     0.8238,
+     0.9,
+     0.9557,
+     0.9731,
+     0.9792,
+     0.9855,
+     0.9883
+    ]
+   },
+   "contexts": {
+    "all hot (Volume 10, Master 10)": {
+     "volume": 10,
+     "master": 10
+    },
+    "crunch (Volume 7, Master 7.5)": {
+     "volume": 7,
+     "master": 7.5
+    },
+    "crunch bass 0": {
+     "volume": 7,
+     "master": 7.5,
+     "bass": 0
+    },
+    "crunch bass 10": {
+     "volume": 7,
+     "master": 7.5,
+     "bass": 10
+    },
+    "crunch middle 10": {
+     "volume": 7,
+     "master": 7.5,
+     "middle": 10
+    },
+    "crunch presence 10": {
+     "volume": 7,
+     "master": 7.5,
+     "presence": 10
+    },
+    "crunch treble 0": {
+     "volume": 7,
+     "master": 7.5,
+     "treble": 0
+    },
+    "crunch treble 10": {
+     "volume": 7,
+     "master": 7.5,
+     "treble": 10
+    },
+    "fitrand 00": {
+     "volume": 7.0,
+     "master": 9.18,
+     "treble": 7.76,
+     "middle": 2.25,
+     "bass": 3.0,
+     "presence": 8.74,
+     "sag": 0.05,
+     "drive": 8.07,
+     "bright": 0,
+     "shift": 0
+    },
+    "fitrand 01": {
+     "volume": 4.23,
+     "master": 4.04,
+     "treble": 4.45,
+     "middle": 5.05,
+     "bass": 5.53,
+     "presence": 9.96,
+     "sag": 7.93,
+     "drive": 9.9,
+     "bright": 1,
+     "shift": 1
+    },
+    "fitrand 02": {
+     "volume": 6.9,
+     "master": 2.35,
+     "treble": 0.36,
+     "middle": 5.15,
+     "bass": 4.66,
+     "presence": 9.17,
+     "sag": 6.29,
+     "drive": 5.22,
+     "bright": 1,
+     "shift": 1
+    },
+    "fitrand 04": {
+     "volume": 8.78,
+     "master": 7.12,
+     "treble": 7.42,
+     "middle": 0.91,
+     "bass": 5.41,
+     "presence": 5.08,
+     "sag": 8.71,
+     "drive": 0.0,
+     "bright": 0,
+     "shift": 1
+    },
+    "fitrand 05": {
+     "volume": 5.1,
+     "master": 4.58,
+     "treble": 1.5,
+     "middle": 8.16,
+     "bass": 3.79,
+     "presence": 9.79,
+     "sag": 5.9,
+     "drive": 6.56,
+     "bright": 0,
+     "shift": 1
+    },
+    "fitrand 07": {
+     "volume": 3.05,
+     "master": 8.76,
+     "treble": 9.45,
+     "middle": 9.04,
+     "bass": 5.7,
+     "presence": 1.45,
+     "sag": 1.92,
+     "drive": 5.75,
+     "bright": 1,
+     "shift": 0
+    },
+    "fitrand 08": {
+     "volume": 7.13,
+     "master": 6.56,
+     "treble": 3.76,
+     "middle": 4.11,
+     "bass": 2.39,
+     "presence": 0.38,
+     "sag": 8.76,
+     "drive": 5.7,
+     "bright": 0,
+     "shift": 0
+    },
+    "fitrand 09": {
+     "volume": 2.2,
+     "master": 4.98,
+     "treble": 0.3,
+     "middle": 1.23,
+     "bass": 9.67,
+     "presence": 6.58,
+     "sag": 4.28,
+     "drive": 8.79,
+     "bright": 0,
+     "shift": 0
+    },
+    "fitrand 11": {
+     "volume": 3.09,
+     "master": 5.35,
+     "treble": 8.15,
+     "middle": 0.14,
+     "bass": 6.28,
+     "presence": 7.93,
+     "sag": 5.13,
+     "drive": 2.65,
+     "bright": 1,
+     "shift": 0
+    },
+    "fitrand 12": {
+     "volume": 3.44,
+     "master": 4.77,
+     "treble": 9.48,
+     "middle": 5.73,
+     "bass": 3.4,
+     "presence": 2.72,
+     "sag": 9.52,
+     "drive": 9.81,
+     "bright": 0,
+     "shift": 0
+    },
+    "fitrand 13": {
+     "volume": 9.17,
+     "master": 7.94,
+     "treble": 5.81,
+     "middle": 4.27,
+     "bass": 8.78,
+     "presence": 4.12,
+     "sag": 9.23,
+     "drive": 0.0,
+     "bright": 0,
+     "shift": 0
+    },
+    "fitrand 14": {
+     "volume": 9.61,
+     "master": 4.01,
+     "treble": 8.06,
+     "middle": 6.76,
+     "bass": 7.17,
+     "presence": 6.3,
+     "sag": 9.72,
+     "drive": 0.0,
+     "bright": 0,
+     "shift": 1
+    },
+    "fitrand 15": {
+     "volume": 2.41,
+     "master": 3.7,
+     "treble": 9.15,
+     "middle": 8.4,
+     "bass": 1.12,
+     "presence": 6.04,
+     "sag": 4.79,
+     "drive": 6.76,
+     "bright": 0,
+     "shift": 0
+    },
+    "fitrand 16": {
+     "volume": 5.73,
+     "master": 7.02,
+     "treble": 6.35,
+     "middle": 1.84,
+     "bass": 0.62,
+     "presence": 4.12,
+     "sag": 7.64,
+     "drive": 7.43,
+     "bright": 1,
+     "shift": 0
+    },
+    "fitrand 17": {
+     "volume": 8.42,
+     "master": 9.02,
+     "treble": 5.23,
+     "middle": 9.16,
+     "bass": 0.47,
+     "presence": 0.3,
+     "sag": 0.2,
+     "drive": 0.0,
+     "bright": 1,
+     "shift": 1
+    },
+    "fitrand 18": {
+     "volume": 6.54,
+     "master": 2.31,
+     "treble": 5.9,
+     "middle": 1.66,
+     "bass": 6.78,
+     "presence": 0.21,
+     "sag": 3.11,
+     "drive": 5.61,
+     "bright": 0,
+     "shift": 0
+    },
+    "fitrand 19": {
+     "volume": 6.89,
+     "master": 3.53,
+     "treble": 5.74,
+     "middle": 0.4,
+     "bass": 8.02,
+     "presence": 9.6,
+     "sag": 8.54,
+     "drive": 0.0,
+     "bright": 0,
+     "shift": 0
+    },
+    "fitrand 20": {
+     "volume": 2.9,
+     "master": 7.01,
+     "treble": 7.97,
+     "middle": 3.14,
+     "bass": 8.63,
+     "presence": 7.97,
+     "sag": 1.29,
+     "drive": 8.88,
+     "bright": 1,
+     "shift": 0
+    },
+    "fitrand 21": {
+     "volume": 7.11,
+     "master": 6.87,
+     "treble": 0.96,
+     "middle": 6.61,
+     "bass": 6.32,
+     "presence": 8.24,
+     "sag": 8.04,
+     "drive": 0.0,
+     "bright": 0,
+     "shift": 0
+    },
+    "fitrand 22": {
+     "volume": 9.14,
+     "master": 3.29,
+     "treble": 0.27,
+     "middle": 6.51,
+     "bass": 2.15,
+     "presence": 5.64,
+     "sag": 9.45,
+     "drive": 0.0,
+     "bright": 1,
+     "shift": 0
+    },
+    "fresh 00": {
+     "volume": 3.57,
+     "master": 8.62,
+     "treble": 1.99,
+     "middle": 2.12,
+     "bass": 3.41,
+     "presence": 8.32,
+     "sag": 8.67,
+     "drive": 4.94,
+     "bright": 1,
+     "shift": 0
+    },
+    "fresh 01": {
+     "volume": 6.88,
+     "master": 3.09,
+     "treble": 4.88,
+     "middle": 9.16,
+     "bass": 2.79,
+     "presence": 9.76,
+     "sag": 0.18,
+     "drive": 9.38,
+     "bright": 0,
+     "shift": 0
+    },
+    "fresh 02": {
+     "volume": 6.3,
+     "master": 7.02,
+     "treble": 9.59,
+     "middle": 0.79,
+     "bass": 5.16,
+     "presence": 0.77,
+     "sag": 7.97,
+     "drive": 0.0,
+     "bright": 0,
+     "shift": 0
+    },
+    "fresh 03": {
+     "volume": 6.15,
+     "master": 0.24,
+     "treble": 3.5,
+     "middle": 0.64,
+     "bass": 8.22,
+     "presence": 6.75,
+     "sag": 2.7,
+     "drive": 5.83,
+     "bright": 0,
+     "shift": 1
+    },
+    "fresh 04": {
+     "volume": 7.21,
+     "master": 6.13,
+     "treble": 6.81,
+     "middle": 2.74,
+     "bass": 7.02,
+     "presence": 4.04,
+     "sag": 0.16,
+     "drive": 1.32,
+     "bright": 0,
+     "shift": 1
+    },
+    "fresh 05": {
+     "volume": 6.38,
+     "master": 0.2,
+     "treble": 0.45,
+     "middle": 6.38,
+     "bass": 8.53,
+     "presence": 2.61,
+     "sag": 3.9,
+     "drive": 0.0,
+     "bright": 1,
+     "shift": 1
+    },
+    "fresh 06": {
+     "volume": 0.26,
+     "master": 0.82,
+     "treble": 8.21,
+     "middle": 4.26,
+     "bass": 3.66,
+     "presence": 4.1,
+     "sag": 8.45,
+     "drive": 0.58,
+     "bright": 1,
+     "shift": 0
+    },
+    "fresh 07": {
+     "volume": 1.33,
+     "master": 4.03,
+     "treble": 3.66,
+     "middle": 4.94,
+     "bass": 4.44,
+     "presence": 6.53,
+     "sag": 6.9,
+     "drive": 5.01,
+     "bright": 0,
+     "shift": 0
+    },
+    "fresh 08": {
+     "volume": 9.66,
+     "master": 5.03,
+     "treble": 2.76,
+     "middle": 5.47,
+     "bass": 9.28,
+     "presence": 7.47,
+     "sag": 8.71,
+     "drive": 0.0,
+     "bright": 1,
+     "shift": 1
+    },
+    "fresh 09": {
+     "volume": 0.5,
+     "master": 6.73,
+     "treble": 3.88,
+     "middle": 1.17,
+     "bass": 2.4,
+     "presence": 3.44,
+     "sag": 8.23,
+     "drive": 1.65,
+     "bright": 1,
+     "shift": 0
+    },
+    "fresh 10": {
+     "volume": 1.19,
+     "master": 8.78,
+     "treble": 2.81,
+     "middle": 8.88,
+     "bass": 4.2,
+     "presence": 4.73,
+     "sag": 9.97,
+     "drive": 8.28,
+     "bright": 1,
+     "shift": 0
+    },
+    "fresh 11": {
+     "volume": 9.26,
+     "master": 0.34,
+     "treble": 8.31,
+     "middle": 6.53,
+     "bass": 7.83,
+     "presence": 5.03,
+     "sag": 0.52,
+     "drive": 4.11,
+     "bright": 0,
+     "shift": 0
+    },
+    "fresh 12": {
+     "volume": 2.99,
+     "master": 3.31,
+     "treble": 1.28,
+     "middle": 6.47,
+     "bass": 2.61,
+     "presence": 9.17,
+     "sag": 7.79,
+     "drive": 0.63,
+     "bright": 1,
+     "shift": 0
+    },
+    "fresh 13": {
+     "volume": 9.12,
+     "master": 1.4,
+     "treble": 7.42,
+     "middle": 5.5,
+     "bass": 0.66,
+     "presence": 0.04,
+     "sag": 3.94,
+     "drive": 0.61,
+     "bright": 0,
+     "shift": 1
+    },
+    "fresh 14": {
+     "volume": 5.09,
+     "master": 6.39,
+     "treble": 8.89,
+     "middle": 8.75,
+     "bass": 5.36,
+     "presence": 5.88,
+     "sag": 9.44,
+     "drive": 10.0,
+     "bright": 0,
+     "shift": 0
+    },
+    "fresh 15": {
+     "volume": 3.72,
+     "master": 7.35,
+     "treble": 0.74,
+     "middle": 3.47,
+     "bass": 3.28,
+     "presence": 3.66,
+     "sag": 0.44,
+     "drive": 9.6,
+     "bright": 0,
+     "shift": 0
+    },
+    "fresh 16": {
+     "volume": 5.64,
+     "master": 5.98,
+     "treble": 3.67,
+     "middle": 1.98,
+     "bass": 3.07,
+     "presence": 0.18,
+     "sag": 2.14,
+     "drive": 1.51,
+     "bright": 0,
+     "shift": 0
+    },
+    "fresh 17": {
+     "volume": 9.98,
+     "master": 8.75,
+     "treble": 5.21,
+     "middle": 7.8,
+     "bass": 9.08,
+     "presence": 5.84,
+     "sag": 1.61,
+     "drive": 4.99,
+     "bright": 1,
+     "shift": 1
+    },
+    "fresh 18": {
+     "volume": 1.42,
+     "master": 5.25,
+     "treble": 7.07,
+     "middle": 0.91,
+     "bass": 5.09,
+     "presence": 6.54,
+     "sag": 9.84,
+     "drive": 10.0,
+     "bright": 0,
+     "shift": 1
+    },
+    "fresh 19": {
+     "volume": 5.03,
+     "master": 6.18,
+     "treble": 4.27,
+     "middle": 9.23,
+     "bass": 5.97,
+     "presence": 2.43,
+     "sag": 3.88,
+     "drive": 0.5,
+     "bright": 1,
+     "shift": 0
+    },
+    "fresh 20": {
+     "volume": 4.02,
+     "master": 4.35,
+     "treble": 2.25,
+     "middle": 4.43,
+     "bass": 0.33,
+     "presence": 0.86,
+     "sag": 7.29,
+     "drive": 5.45,
+     "bright": 0,
+     "shift": 0
+    },
+    "fresh 21": {
+     "volume": 0.58,
+     "master": 9.77,
+     "treble": 5.66,
+     "middle": 4.89,
+     "bass": 3.68,
+     "presence": 4.53,
+     "sag": 1.83,
+     "drive": 6.45,
+     "bright": 0,
+     "shift": 0
+    },
+    "fresh 22": {
+     "volume": 9.31,
+     "master": 0.78,
+     "treble": 2.82,
+     "middle": 4.73,
+     "bass": 1.11,
+     "presence": 4.55,
+     "sag": 3.93,
+     "drive": 0.0,
+     "bright": 0,
+     "shift": 1
+    },
+    "fresh 23": {
+     "volume": 8.2,
+     "master": 1.74,
+     "treble": 1.42,
+     "middle": 9.68,
+     "bass": 9.7,
+     "presence": 1.54,
+     "sag": 2.15,
+     "drive": 0.0,
+     "bright": 0,
+     "shift": 1
+    },
+    "fresh 24": {
+     "volume": 5.88,
+     "master": 5.99,
+     "treble": 8.69,
+     "middle": 6.35,
+     "bass": 0.57,
+     "presence": 2.97,
+     "sag": 9.89,
+     "drive": 6.86,
+     "bright": 0,
+     "shift": 1
+    },
+    "fresh 25": {
+     "volume": 0.58,
+     "master": 9.6,
+     "treble": 2.1,
+     "middle": 4.54,
+     "bass": 8.54,
+     "presence": 2.54,
+     "sag": 9.41,
+     "drive": 3.71,
+     "bright": 0,
+     "shift": 1
+    },
+    "fresh 26": {
+     "volume": 2.07,
+     "master": 6.08,
+     "treble": 0.79,
+     "middle": 0.7,
+     "bass": 3.53,
+     "presence": 5.0,
+     "sag": 2.09,
+     "drive": 0.0,
+     "bright": 0,
+     "shift": 0
+    },
+    "fresh 27": {
+     "volume": 3.94,
+     "master": 4.04,
+     "treble": 2.76,
+     "middle": 3.06,
+     "bass": 6.74,
+     "presence": 0.66,
+     "sag": 8.26,
+     "drive": 7.09,
+     "bright": 0,
+     "shift": 1
+    },
+    "fresh 28": {
+     "volume": 4.75,
+     "master": 8.86,
+     "treble": 4.79,
+     "middle": 2.91,
+     "bass": 8.15,
+     "presence": 2.3,
+     "sag": 3.16,
+     "drive": 6.19,
+     "bright": 0,
+     "shift": 0
+    },
+    "fresh 29": {
+     "volume": 8.84,
+     "master": 1.23,
+     "treble": 9.13,
+     "middle": 1.39,
+     "bass": 9.77,
+     "presence": 4.92,
+     "sag": 2.92,
+     "drive": 0.0,
+     "bright": 0,
+     "shift": 0
+    },
+    "fresh 30": {
+     "volume": 7.13,
+     "master": 0.9,
+     "treble": 6.6,
+     "middle": 2.04,
+     "bass": 4.64,
+     "presence": 6.35,
+     "sag": 1.43,
+     "drive": 6.77,
+     "bright": 0,
+     "shift": 1
+    },
+    "fresh 31": {
+     "volume": 0.4,
+     "master": 3.54,
+     "treble": 4.17,
+     "middle": 4.94,
+     "bass": 6.36,
+     "presence": 0.59,
+     "sag": 4.5,
+     "drive": 9.94,
+     "bright": 0,
+     "shift": 1
+    },
+    "heldout 00": {
+     "volume": 8.7,
+     "master": 6.8,
+     "treble": 1.86,
+     "middle": 3.62,
+     "bass": 5.34,
+     "presence": 0.3,
+     "sag": 0.22,
+     "drive": 5.4,
+     "bright": 0,
+     "shift": 0
+    },
+    "heldout 02": {
+     "volume": 4.88,
+     "master": 8.34,
+     "treble": 5.53,
+     "middle": 9.57,
+     "bass": 1.01,
+     "presence": 8.55,
+     "sag": 0.81,
+     "drive": 0.0,
+     "bright": 0,
+     "shift": 0
+    },
+    "heldout 03": {
+     "volume": 4.09,
+     "master": 8.85,
+     "treble": 8.26,
+     "middle": 5.35,
+     "bass": 5.12,
+     "presence": 4.52,
+     "sag": 2.56,
+     "drive": 3.72,
+     "bright": 1,
+     "shift": 1
+    },
+    "heldout 05": {
+     "volume": 4.71,
+     "master": 7.67,
+     "treble": 7.74,
+     "middle": 0.56,
+     "bass": 7.34,
+     "presence": 7.16,
+     "sag": 8.61,
+     "drive": 2.41,
+     "bright": 1,
+     "shift": 0
+    },
+    "high Master (Volume 6, Master 9.5)": {
+     "volume": 6,
+     "master": 9.5
+    },
+    "high gain (Drive 8.876)": {
+     "drive": 8.876
+    },
+    "lead (Drive 10)": {
+     "drive": 10
+    },
+    "lead bass 0": {
+     "drive": 8.876,
+     "bass": 0
+    },
+    "lead bass 10": {
+     "drive": 8.876,
+     "bass": 10
+    },
+    "lead hot (Drive 10, Master 9.5)": {
+     "drive": 10,
+     "master": 9.5
+    },
+    "lead low SUMME (D8.876 M3)": {
+     "drive": 8.876,
+     "master": 3
+    },
+    "lead middle 0": {
+     "drive": 8.876,
+     "middle": 0
+    },
+    "lead middle 10": {
+     "drive": 8.876,
+     "middle": 10
+    },
+    "lead presence 0": {
+     "drive": 8.876,
+     "presence": 0
+    },
+    "lead presence 10": {
+     "drive": 8.876,
+     "presence": 10
+    },
+    "lead treble 0": {
+     "drive": 8.876,
+     "treble": 0
+    },
+    "lead treble 10": {
+     "drive": 8.876,
+     "treble": 10
+    },
+    "lead2 (D9.47 M9.5)": {
+     "drive": 9.47,
+     "master": 9.5
+    },
+    "low Master (Volume 8, Master 3)": {
+     "volume": 8,
+     "master": 3
+    },
+    "low gain (Volume 6.5, the edge of breakup)": {
+     "volume": 6.5
+    },
+    "mid ANTRIEB (D5)": {
+     "drive": 5
+    },
+    "mid ANTRIEB (D6.57)": {
+     "drive": 6.57
+    },
+    "mid gain (Volume 8)": {
+     "volume": 8
+    },
+    "path fitrand 00->lead (Driv 0.00": {
+     "volume": 7.0,
+     "master": 9.18,
+     "treble": 7.76,
+     "middle": 2.25,
+     "bass": 3.0,
+     "presence": 8.74,
+     "sag": 0.05,
+     "drive": 8.07,
+     "bright": 0,
+     "shift": 0
+    },
+    "path fitrand 00->lead (Driv 0.14": {
+     "volume": 6.714,
+     "master": 8.983,
+     "treble": 7.28,
+     "middle": 3.1,
+     "bass": 3.3,
+     "presence": 8.206,
+     "sag": 0.043,
+     "drive": 8.346,
+     "bright": 0,
+     "shift": 0
+    },
+    "path fitrand 00->lead (Driv 0.29": {
+     "volume": 6.429,
+     "master": 8.786,
+     "treble": 6.8,
+     "middle": 3.95,
+     "bass": 3.6,
+     "presence": 7.671,
+     "sag": 0.036,
+     "drive": 8.621,
+     "bright": 0,
+     "shift": 0
+    },
+    "path fitrand 00->lead (Driv 0.43": {
+     "volume": 6.143,
+     "master": 8.589,
+     "treble": 6.32,
+     "middle": 4.8,
+     "bass": 3.9,
+     "presence": 7.137,
+     "sag": 0.029,
+     "drive": 8.897,
+     "bright": 0,
+     "shift": 0
+    },
+    "path fitrand 00->lead (Driv 0.57": {
+     "volume": 5.857,
+     "master": 8.391,
+     "treble": 5.84,
+     "middle": 5.65,
+     "bass": 4.2,
+     "presence": 6.603,
+     "sag": 0.021,
+     "drive": 9.173,
+     "bright": 0,
+     "shift": 0
+    },
+    "path fitrand 00->lead (Driv 0.71": {
+     "volume": 5.571,
+     "master": 8.194,
+     "treble": 5.36,
+     "middle": 6.5,
+     "bass": 4.5,
+     "presence": 6.069,
+     "sag": 0.014,
+     "drive": 9.449,
+     "bright": 0,
+     "shift": 0
+    },
+    "path fitrand 00->lead (Driv 0.86": {
+     "volume": 5.286,
+     "master": 7.997,
+     "treble": 4.88,
+     "middle": 7.35,
+     "bass": 4.8,
+     "presence": 5.534,
+     "sag": 0.007,
+     "drive": 9.724,
+     "bright": 0,
+     "shift": 0
+    },
+    "path fitrand 00->lead (Driv 1.00": {
+     "volume": 5.0,
+     "master": 7.8,
+     "treble": 4.4,
+     "middle": 8.2,
+     "bass": 5.1,
+     "presence": 5.0,
+     "sag": 0.0,
+     "drive": 10.0,
+     "bright": 0,
+     "shift": 0
+    },
+    "path fitrand 16->fitrand 12 0.00": {
+     "volume": 5.73,
+     "master": 7.02,
+     "treble": 6.35,
+     "middle": 1.84,
+     "bass": 0.62,
+     "presence": 4.12,
+     "sag": 7.64,
+     "drive": 7.43,
+     "bright": 1,
+     "shift": 0
+    },
+    "path fitrand 16->fitrand 12 0.14": {
+     "volume": 5.403,
+     "master": 6.699,
+     "treble": 6.797,
+     "middle": 2.396,
+     "bass": 1.017,
+     "presence": 3.92,
+     "sag": 7.909,
+     "drive": 7.77,
+     "bright": 1,
+     "shift": 0
+    },
+    "path fitrand 16->fitrand 12 0.29": {
+     "volume": 5.076,
+     "master": 6.377,
+     "treble": 7.244,
+     "middle": 2.951,
+     "bass": 1.414,
+     "presence": 3.72,
+     "sag": 8.177,
+     "drive": 8.11,
+     "bright": 1,
+     "shift": 0
+    },
+    "path fitrand 16->fitrand 12 0.43": {
+     "volume": 4.749,
+     "master": 6.056,
+     "treble": 7.691,
+     "middle": 3.507,
+     "bass": 1.811,
+     "presence": 3.52,
+     "sag": 8.446,
+     "drive": 8.45,
+     "bright": 1,
+     "shift": 0
+    },
+    "path fitrand 16->fitrand 12 0.57": {
+     "volume": 4.421,
+     "master": 5.734,
+     "treble": 8.139,
+     "middle": 4.063,
+     "bass": 2.209,
+     "presence": 3.32,
+     "sag": 8.714,
+     "drive": 8.79,
+     "bright": 0,
+     "shift": 0
+    },
+    "path fitrand 16->fitrand 12 0.71": {
+     "volume": 4.094,
+     "master": 5.413,
+     "treble": 8.586,
+     "middle": 4.619,
+     "bass": 2.606,
+     "presence": 3.12,
+     "sag": 8.983,
+     "drive": 9.13,
+     "bright": 0,
+     "shift": 0
+    },
+    "path fitrand 16->fitrand 12 0.86": {
+     "volume": 3.767,
+     "master": 5.091,
+     "treble": 9.033,
+     "middle": 5.174,
+     "bass": 3.003,
+     "presence": 2.92,
+     "sag": 9.251,
+     "drive": 9.47,
+     "bright": 0,
+     "shift": 0
+    },
+    "path fitrand 16->fitrand 12 1.00": {
+     "volume": 3.44,
+     "master": 4.77,
+     "treble": 9.48,
+     "middle": 5.73,
+     "bass": 3.4,
+     "presence": 2.72,
+     "sag": 9.52,
+     "drive": 9.81,
+     "bright": 0,
+     "shift": 0
+    },
+    "path lead middl->lead middl 0.00": {
+     "volume": 5.0,
+     "master": 7.8,
+     "treble": 4.4,
+     "middle": 0.0,
+     "bass": 5.1,
+     "presence": 5.0,
+     "sag": 0.0,
+     "drive": 8.876,
+     "bright": 0,
+     "shift": 0
+    },
+    "path lead middl->lead middl 0.20": {
+     "volume": 5.0,
+     "master": 7.8,
+     "treble": 4.4,
+     "middle": 2.0,
+     "bass": 5.1,
+     "presence": 5.0,
+     "sag": 0.0,
+     "drive": 8.876,
+     "bright": 0,
+     "shift": 0
+    },
+    "path lead middl->lead middl 0.40": {
+     "volume": 5.0,
+     "master": 7.8,
+     "treble": 4.4,
+     "middle": 4.0,
+     "bass": 5.1,
+     "presence": 5.0,
+     "sag": 0.0,
+     "drive": 8.876,
+     "bright": 0,
+     "shift": 0
+    },
+    "path lead middl->lead middl 0.60": {
+     "volume": 5.0,
+     "master": 7.8,
+     "treble": 4.4,
+     "middle": 6.0,
+     "bass": 5.1,
+     "presence": 5.0,
+     "sag": 0.0,
+     "drive": 8.876,
+     "bright": 0,
+     "shift": 0
+    },
+    "path lead middl->lead middl 0.80": {
+     "volume": 5.0,
+     "master": 7.8,
+     "treble": 4.4,
+     "middle": 8.0,
+     "bass": 5.1,
+     "presence": 5.0,
+     "sag": 0.0,
+     "drive": 8.876,
+     "bright": 0,
+     "shift": 0
+    },
+    "path lead middl->lead middl 1.00": {
+     "volume": 5.0,
+     "master": 7.8,
+     "treble": 4.4,
+     "middle": 10.0,
+     "bass": 5.1,
+     "presence": 5.0,
+     "sag": 0.0,
+     "drive": 8.876,
+     "bright": 0,
+     "shift": 0
+    }
+   },
+   "definitions": {
+    "renders": "Amp.render: the spec's fixed, then base, then the context's knobs, then cab_on (REC) or cab_off (AMP); clip 0 and clip 10",
+    "stimuli": "each loudness DI's first 8 s (48 kHz, first channel); the soft pick = the first DI's 8 s x 10^(-12/20)",
+    "pdl": "perceptual.pdl_of(render(x), render(x * 10^(-40/20)) / 10^(-40/20)) at REC; the four DIs' mean of pdl(10) - pdl(0)",
+    "loudness": "perceptual.loudness of the raw render at each position (no loudness_band); delta = perceptual.loud_delta(Clip 10, Clip 0)",
+    "R": "perceptual.difference_R(Clip 0's render, Clip 10's render) of the first DI's 8 s at REC",
+    "w": "clip_hd_weight(clip_character, mean over the four DIs of playing_hd_db at Clip 0, REC), measured at every context (the suite's reader; the first count took w = 1 at the 32 fresh contexts, which made fresh 25 read inaudible)"
+   }
+  },
+  "_accepted_envelope_note": "2026-12-11 (the ruling on (c0)): (c0) was chosen knowing its misses (about 1 dB grittier on crunch, 1-3 LU louder at times, clean settings getting grit, Volume 2 / Drive 0 clearly grittier, Clip inaudible at 6 of 105 as first counted; 5 with the clean weight measured everywhere). Rule c's per-context windows would fail settings he accepted, so Clip's character is held to one uniform band over the whole knob space at (c0)'s measured envelope: it stops the amp drifting worse than what he approved. No point exceptions: every context is held to the same band. Read by the suite's clip_envelope (the suite's version after 2444b3dd), which reproduced the distribution within 1e-6 on 98b0e9b's release build"
+ },
+ "quarter_knobs": [
+  "volume",
+  "treble",
+  "middle",
+  "bass",
+  "presence",
+  "master",
+  "sag",
+  "drive"
+ ],
+ "quarter_knobs_note": "Clip is judged per half of its travel by clip_character (audible difference against Clip 0 and 5 at every context but the clean ones, where the spec has it do little)",
+ "base_note": "the reference clean tone: v0.4.1's Volume 5, Treble 3, Middle 7, Bass 5, Presence 6, Master 6.5 on v0.5's knob laws (the plug-in's defaults)",
+ "level_knobs": [
+  "volume",
+  "drive",
+  "master",
+  "sag"
+ ],
+ "level_knobs_note": "Sag's brown-out counts as a quarter's effect (the ruling for Rindu, the same condition here): the range check's supply rule still passes on level-matched effects",
+ "quarter_floors": {
+  "treble": {
+   "lead": {
+    "shape_db": 0.6
+   },
+   "lead, master 9.5": {
+    "shape_db": 0.6
+   }
+  },
+  "bass": {
+   "lead": {
+    "shape_db": 0.65
+   },
+   "lead, master 9.5": {
+    "shape_db": 0.5
+   }
+  },
+  "note": "(the ruling, the principle) per-quarter shape floors at the lead contexts from the reference circuit: the stock Mark III-style stack's pots (linear treble, 25k audio bass, the UH-20_STOCK_TAPERS build) ahead of the same saturating stages; there its quarters sum to 3.1 / 3.0 dB (treble, lead / lead master 9.5) and 3.3 / 2.6 dB (bass), so the floor is 80% of an even split of that; Middle's reference sums to 7.2-7.7 dB, so its floor stays the suite's 1 dB"
+ },
+ "cli_32x": "build/uh20_cli_ref32",
+ "_round3_note": "2026-11-28: synced from the repo's tests/sanity spec; known_exceptions removed (no point exceptions); cli_32x names the 32x build the convergence and standard checks need (CMake target, -DUH20_OS=32); set block_arg true once the renderer takes block=N; spice_null runs in the deep tier only",
+ "spice_null": {
+  "kind": "uh20",
+  "repo": ".",
+  "settings": [
+   {
+    "name": "base",
+    "knobs": {}
+   },
+   {
+    "name": "volume 8",
+    "knobs": {
+     "volume": 8
+    }
+   },
+   {
+    "name": "drive 6.571",
+    "knobs": {
+     "drive": 6.571
+    }
+   },
+   {
+    "name": "bass 10 (the shelf's boost)",
+    "knobs": {
+     "bass": 10
+    }
+   },
+   {
+    "name": "bass 0 (the shelf's cut)",
+    "knobs": {
+     "bass": 0
+    }
+   },
+   {
+    "name": "sag 10",
+    "knobs": {
+     "sag": 10
+    }
+   },
+   {
+    "name": "sag 10, drive 8, clip 5",
+    "knobs": {
+     "sag": 10,
+     "drive": 8,
+     "clip": 5
+    }
+   },
+   {
+    "name": "volume, drive, master and sag 10",
+    "knobs": {
+     "volume": 10,
+     "drive": 10,
+     "master": 10,
+     "sag": 10
+    }
+   }
+  ],
+  "max_band_db": -24.5,
+  "_max_band_db_note": "2026-11-29: -24.5 from the UH-20 repo's spec (its deep run on c34f655: -27.7 worst, with the junction caps, the LM3886 macro and the closed-loop subsonic), confirmed on b440181: 7/7 pass, worst judged band -27.7 dB (Drive 5, multitone, 16 kHz; the DI phrase -52.7 to -53.0). The tighter of the repo's and the master's. Re-derive when the netlist or the engine's circuit changes; never loosen to pass.",
+  "engine": {
+   "cli": "build/uh20_cli_os1"
+  },
+  "_engine_note": "2026-12-01: spice_null compares circuit to circuit at 384 kHz with no converters; the UH-20's osFor() keeps 2x there, so this build fixes the factor at 1 (CMake target uh20_cli_os1, -DUH20_OS=1)",
+  "_bass_note": "2026-12-01: Bass 0 and 10 added so the netlist's bass shelf (placement (c), the dual digital pot's cut and boost legs) is compared with the engine's"
+ },
+ "_alias_level_note": "alias_masked gates at 96 dB SPL for a full-scale sine (the decision 2026-11-28: the design playback level, the audio-coding convention); each row reports the level up to which it would be inaudible as a diagnostic",
+ "loop_knobs": [
+  "presence"
+ ],
+ "_loop_knobs_note": "feedback-type knobs: their extremes (combined, and at the hot corners) join the convergence check and the reference set (coverage_settings); 2026-11-28",
+ "speaker_v_per_fs": 48.0,
+ "_speaker_v_per_fs_note": "2026-11-29: VFS / KREC (UH20Engine.h: 2.4 V at the AMP jack = 0 dBFS, the speaker through the 1/20 divider): agrees with the netlist fit (engine x 47.8) and puts all gain 10 at 25.2 V peak, under its 27 V rails",
+ "speaker_model": {
+  "zout_ohm": 0.1,
+  "_note": "2026-11-29: 0.1 ohm, the current-sense resistor in series with the speaker for Sag's sense (it dwarfs the LM3886's milliohm closed-loop output impedance)"
+ },
+ "gain_map": [
+  {
+   "name": "clean studio preamp: the defaults (JOHN at its marks)",
+   "knobs": {},
+   "ref": "JOHN capture (Mesa 20/20 + Studio Pre rhythm, cab+mics), (private)/jfet-pre/steps_john.wav",
+   "thd_db": {
+    "-36": -46.0,
+    "-18": -28.2
+   },
+   "tol_db": 4.0
+  },
+  {
+   "name": "clean at low Volume",
+   "knobs": {
+    "volume": 3
+   },
+   "ref": "no dirtier than JOHN at its marks",
+   "thd_max_db": {
+    "-36": -46.0,
+    "-18": -28.2
+   }
+  },
+  {
+   "name": "crunch (Volume 7.5, Master 7.5)",
+   "knobs": {
+    "volume": 7.5,
+    "master": 7.5
+   },
+   "ref": "TONEX 'UH Full 20s' (Mesa 20/20 + Studio Pre, Rhythm driven; lead_targets.json full20s, EQ-corrected H2-H5)",
+   "thd_db": {
+    "-36": -40.4,
+    "-18": -23.3
+   },
+   "tol_db": 3.0
+  },
+  {
+   "name": "lead (ANTRIEB 8.876)",
+   "knobs": {
+    "drive": 8.876
+   },
+   "ref": "no Studio Pre lead capture: at least as saturated as the crunch (the pristine spec judges its character)",
+   "mode": "at_least",
+   "of": "crunch (Volume 7.5, Master 7.5)"
+  },
+  {
+   "name": "lead headroom (ANTRIEB 10, Master 9.5)",
+   "knobs": {
+    "drive": 10,
+    "master": 9.5
+   },
+   "ref": "headroom above the lead",
+   "mode": "at_least",
+   "of": "lead (ANTRIEB 8.876)",
+   "at_least_tol_db": 0.5
+  }
+ ],
+ "gain_map_measure": {
+  "harmonics": [
+   2,
+   15
+  ],
+  "cab": false,
+  "_note": "as the UH-20's references were measured: THD over H2-H15, dB re the fundamental, 220 Hz, cab off (AMP output)"
+ },
+ "_gain_map_note": "2026-11-29 (round 8d): the brief's references are the Studio Pre rig itself: JOHN (clean, steps_john.wav) and TONEX 'UH Full 20s' (crunch: the circuit at Volume 7.5 / Master 7.5 with the pad at rest measures -41.2 / -35.2 / -29.1 / -21.8 / -12.1 / -9.3 dB THD at -36..-6 dBFS against its -40.4 / -34.4 / -28.7 / -23.3 / -12.7 / -7.4, compression within 0.7 dB); the JTM45 points are withdrawn. The lead has no capture: it must be at least as saturated as the crunch, and the pristine spec (SLO bounds pending) judges its character. THD H2-H15 dB re the fundamental, 220 Hz, Clip 0, cab off.",
+ "touch_min_cleanup": {
+  "_note": "2026-11-29 (ruled): the reference-derived floors sit at the reference points (touch_contexts), not the 10 corners. Floors from the captures' own clean-up in the touch measure (hard -14 dBFS vs soft -30 dBFS), from jfet-pre/lead_targets.json: H2-H5 power sum, EQ-corrected, 220 Hz stepped sines, -14 dBFS interpolated between the -18 and -12 steps; less a 0.5 dB margin (the touch rows use 110 and 196 Hz and all harmonics: the captures have only the 220 Hz steps). The corners beyond the references need only clean-up >= 0 (soft never dirtier than hard); the soft-picking ceiling stays everywhere",
+  "volume=7.5, master=7.5": {
+   "reference": "JTM45 crunch capture (lead_targets.json jtm45_wrinkled)",
+   "reference_cleanup_db": 7.9,
+   "margin_db": 0.5
+  },
+  "drive=10": {
+   "floor_db": 0.0,
+   "reason": "beyond the Dusty Bite reference: soft never dirtier than hard (2026-11-29)"
+  },
+  "volume=10": {
+   "floor_db": 0.0,
+   "reason": "beyond the JTM45 crunch reference: soft never dirtier than hard (2026-11-29)"
+  },
+  "drive=8.876": {
+   "reference": "JTM45 cranked capture 'Dusty Bite' (lead_targets.json jtm45_dusty)",
+   "reference_cleanup_db": 1.9,
+   "margin_db": 0.5
+  }
+ },
+ "touch_contexts": [
+  {
+   "name": "drive=8.876",
+   "knobs": {
+    "drive": 8.876
+   }
+  },
+  {
+   "name": "volume=7.5, master=7.5",
+   "knobs": {
+    "volume": 7.5,
+    "master": 7.5
+   }
+  },
+  {
+   "name": "clip 7.5, drive 8.876",
+   "knobs": {
+    "drive": 8.876,
+    "clip": 7.5
+   }
+  },
+  {
+   "name": "clip 10, drive 8.876",
+   "knobs": {
+    "drive": 8.876,
+    "clip": 10
+   }
+  },
+  {
+   "name": "clip 7.5, drive 10",
+   "knobs": {
+    "drive": 10,
+    "clip": 7.5
+   }
+  },
+  {
+   "name": "clip 10, drive 10",
+   "knobs": {
+    "drive": 10,
+    "clip": 10
+   }
+  },
+  {
+   "name": "clip 7.5, drive 10, master 9.5",
+   "knobs": {
+    "drive": 10,
+    "master": 9.5,
+    "clip": 7.5
+   }
+  },
+  {
+   "name": "clip 10, drive 10, master 9.5",
+   "knobs": {
+    "drive": 10,
+    "master": 9.5,
+    "clip": 10
+   }
+  },
+  {
+   "name": "clip 7.5, volume 10, master 10",
+   "knobs": {
+    "volume": 10,
+    "master": 10,
+    "clip": 7.5
+   }
+  },
+  {
+   "name": "clip 10, volume 10, master 10",
+   "knobs": {
+    "volume": 10,
+    "master": 10,
+    "clip": 10
+   }
+  },
+  {
+   "name": "clip 7.5, high Master (volume 6, master 9.5)",
+   "knobs": {
+    "volume": 6,
+    "master": 9.5,
+    "clip": 7.5
+   }
+  },
+  {
+   "name": "clip 10, high Master (volume 6, master 9.5)",
+   "knobs": {
+    "volume": 6,
+    "master": 9.5,
+    "clip": 10
+   }
+  },
+  {
+   "name": "clip 7.5, drive 8.876, master 9.5",
+   "knobs": {
+    "drive": 8.876,
+    "master": 9.5,
+    "clip": 7.5
+   }
+  },
+  {
+   "name": "clip 10, drive 8.876, master 9.5",
+   "knobs": {
+    "drive": 8.876,
+    "master": 9.5,
+    "clip": 10
+   }
+  }
+ ],
+ "block_arg": true,
+ "switch_effect_min_db": {
+  "shift": {
+   "clean, master 3": 2.0,
+   "clean": 2.0,
+   "clean, master 9.5": 2.0,
+   "crunch": 1.6,
+   "lead": 0.9,
+   "lead, master 9.5": 0.5
+  }
+ },
+ "_switch_effect_min_db_note": "2026-11-29: TIEF (shift) is a depth switch working partly through the power amp's feedback (the reference: a Mesa-style Deep in the NFB), so its effect fades once the power section clips: strongest at clean and edge-of-breakup, subtle when saturated. Per-context floors for its largest third-octave change on the puzzle DI (9 s from 18 s), shift 0 vs 1, at the spec's contexts: the measured 3.03 / 2.95 / 2.98 (clean, master 3 / clean / clean, master 9.5), 2.39 (crunch), 1.34 (lead), 0.72 dB (lead, master 9.5) at about 70%, so a change that weakens it fails while the reference behaviour (subtle at saturation) passes. For alive / a switch-effect check",
+ "_round8c_note": "2026-11-29: synced from the master spec (gain_map_measure, at_least_tol_db); the repo adds block_arg and switch_effect_min_db. The gain_map's JTM45 crunch/lead points are withdrawn from the brief (the redirect: the Studio Pre's own character; the crunch reference becomes TONEX 'Full 20s', the lead a measured 'pristine singing' spec); they stay here only until the new points land.",
+ "pristine": {
+  "_note": "2026-11-29: the brief: the distorted voices keep the clean's 'pristine' quality. Measured on one stimulus ((private)/handoffs/uh20-helpers/pristine/pristine.py: make | anal | cli; pristine_stim.wav) with every component corrected by the sweep's linear response (so TONEX renders through a cab and the AMP output compare): P1 harmonic order at 220 Hz, -24 and -12 dBFS (fizz = H8-H15 re H2-H5; H2-H3; roll-off = slope of H2..H15 in dB vs log2 n); P2 the G major triad, a least-squares fit of every component, 150 Hz-3 kHz (odd IMD = orders 3 and 5 re the fundamentals; spread = IMD above 1 kHz re below); P3 lows = THD(82 Hz) - THD(330 Hz) at -18 dBFS and the 659 Hz sidebands at +/-165 Hz from the low E; P4 a 196 Hz pluck decaying 10 dB/s: sustain factor, tail = THD over its last 0.5 s re its first. References (lead_targets.json): john (clean), full20s (the Studio Pre crunch), fresh_crunch (SLO crunch: clarity bound), slo_punch54 (SLO OD: the 'too far' saturation bound).",
+  "crunch": {
+   "knobs": {
+    "volume": 7.5,
+    "master": 7.5
+   },
+   "ref": "full20s",
+   "limits": {
+    "P1_fizz_-24_max": {
+     "ref": "full20s",
+     "margin_db": 10.3
+    },
+    "P1_fizz_-12_max": {
+     "ref": "full20s",
+     "margin_db": 4.4
+    },
+    "P1_rolloff_-12_max": {
+     "ref": "full20s",
+     "margin_db": 3.5
+    },
+    "P2_spread_chord18_max": {
+     "ref": "full20s",
+     "margin_db": 3.4
+    },
+    "P3_lows_max": {
+     "ref": "full20s",
+     "margin_db": 4.3
+    },
+    "P3_sb165_max": {
+     "ref": "full20s",
+     "margin_db": 11.4
+    },
+    "P4_tail_max": {
+     "ref": "full20s",
+     "margin_db": 4.0
+    }
+   },
+   "_limits_note": "full20s's figures with a margin (fizz -73.3/-18.4 +10/+4; roll-off -10.5 +3.5; spread -16.4 +3.4; lows -10.3 +4.3; sb165 -41.4 +11; tail -16.0 +4)"
+  },
+  "lead": {
+   "grid": {
+    "knob": "drive",
+    "from": 7.022,
+    "to": 10.0,
+    "step": 0.2978,
+    "contexts": [
+     {
+      "master": 7.5
+     },
+     {
+      "master": 9.5
+     },
+     {
+      "master": 10
+     }
+    ],
+    "_contexts_note": "2026-12-15 (on request): Master 10 added; the P2 limit is defined to Master 10 (limits_hi full20s -16.44 + 1 = -15.44 there) but the grid stopped at 9.5. P2's Master-10 limit is under review (the ruling 2b; reference curves work/pswp/curves.json); the figures below stand as measured: at Master 10 the v0.5 tree before K1 (2005b55) fails P2_spread_chord18_max at every Drive (7.022: -15.42, by 0.02 dB; Drive 10: -14.74 vs -15.44) and K1 at every Drive (7.022: -15.41; Drive 10: -14.42). The amp's chords spread more than the reference's at the top of Master; the old limiter's ripple hid the last half-decibel at 9.5. (The released v0.4.1, before the pristine-lead rounds, is far from this grid everywhere: spread -11.85 / -9.65 at Drive 7.022 / 10, Master 7.5, -10.43 / -9.48 at Master 9.5; fizz -7 dB.) Per-point data: work/s10/p2/g_prex.txt (pre), g_k1x.txt (K1), grid.py on pristine.analyse."
+   },
+   "limits": {
+    "P1_fizz_-12_max": {
+     "ref": "fresh_crunch",
+     "margin_db": 3.9
+    },
+    "P2_odd_chord18_max": {
+     "ref": "fresh_crunch",
+     "margin_db": 0.4
+    },
+    "P2_spread_chord18_max": {
+     "ref": "fresh_crunch",
+     "margin_db": 2.0
+    },
+    "P4_tail_max": {
+     "vs": "P4_sustain",
+     "log_x": true,
+     "points": {
+      "refs": [
+       "full20s",
+       "slo_punch54"
+      ],
+      "offset_db": -3.0
+     },
+     "clamp_max": -15.0,
+     "clamp_below_x": 1.4
+    },
+    "P3_lows_max": {
+     "ref": "full20s",
+     "margin_db": 4.3
+    }
+   },
+   "_limits_note": "continuous over the whole grid (no single-point checks): clarity from fresh_crunch (fizz at -12 -25.9, odd IMD -8.4, spread -19.0, tail -29.6, each with a margin), lows from full20s (fresh_crunch's -3.4 is looser than the brief)",
+   "saturation": {
+    "point": {
+     "drive": 8.876
+    },
+    "_note": "between fresh_crunch and slo_punch54",
+    "thd_-24_between": [
+     "fresh_crunch",
+     "slo_punch54"
+    ],
+    "sustain_between": [
+     "fresh_crunch",
+     "slo_punch54"
+    ]
+   },
+   "ceiling": {
+    "point": {
+     "drive": 10,
+     "master": 9.5
+    },
+    "_note": "no more saturated than slo_punch54: its sustain (x29.0) at most; compression at -6 dBFS (lead_targets.json's 'comp', the same measure: the 220 Hz fundamental out re in at that step, relative to the -36 step) between slo_punch54's -29.5 dB (the most compressed allowed) and fresh_crunch's -15.1 (the floor of the output's fall: at least the crunch's). Finalized 2026-11-29 from the measured compression_-6_min_db -15.1",
+    "sustain_max": "slo_punch54",
+    "compression_-6_between": [
+     "slo_punch54",
+     "fresh_crunch"
+    ]
+   },
+   "_tail_note": "2026-11-29 (ruled): the tail against the point's own measured sustain (a held note cannot also fall 15 dB in THD): the line through full20s (x1.1, -16.0) and slo_punch54 (x29, -1.2) in log sustain, 3 dB stricter, no looser than -15 at sustain <= x1.4 (fresh_crunch territory); replaces fresh_crunch's -29.6 + 14.6 and the Master interpolation for the tail only",
+   "limits_hi": {
+    "knob": "master",
+    "from": 7.5,
+    "to": 10.0,
+    "limits": {
+     "P1_fizz_-12_max": {
+      "ref": "full20s",
+      "margin_db": 1.0
+     },
+     "P2_spread_chord18_max": {
+      "ref": "full20s",
+      "margin_db": 1.0
+     },
+     "P3_lows_max": -6.0
+    }
+   },
+   "_limits_hi_note": "2026-11-29 (ruled): Master is power-section drive; above Master 7.5 the clarity limits go linearly to full20s itself (a cranked 20/20 power section with this preamp's character) with margin <= 1 dB at Master 10 (fizz -17.4, spread -15.4); lows keep the -6 floor. Odd IMD stays on the lead's own fresh_crunch-derived limit (-8.0) at every Master (full20s is a crunch-gain capture; the lead's chord IMD is bounded by the lead reference)"
+  },
+  "_mirror_note": "2026-11-29: mirrored from the UH-20 repo (5ad81f9), each limit as its reference capture's own figure plus a margin (the suite analyses jfet-pre/targets/p_<tag>.wav itself), the ceiling's compression finalised as compression_-6_between"
+ },
+ "noise_line": {
+  "knob": "drive",
+  "points": [
+   [
+    4.8,
+    -30
+   ],
+   [
+    7,
+    -28.83
+   ],
+   [
+    8,
+    -26.74
+   ],
+   [
+    9,
+    -25.65
+   ],
+   [
+    10,
+    -23.65
+   ]
+  ],
+  "di": [
+   "tests/reference/signals/puzzle_lead_cut.flac"
+  ],
+  "start_s": 0,
+  "seconds": 42,
+  "reference": "TONEX renders of the puzzle lead cut (jfet-pre/targets/n_*.wav): john -49.0, full20s -46.9, fresh_crunch -42.3, slo_punch54 -16.1 dB re playing; 3 dB under the captures at matched saturation (P1 THD at -24 dBFS, interpolated between fresh_crunch -34.8 and slo_punch54 -9.2), never stricter than the fixed -30 (Hanwell's convention: the quieter captures keep the fixed rule)"
+ },
+ "_noise_line_note": "2026-11-29: the UH-20 line from its captures (the request). Saturation match on the Drive grid at the pristine base (Volume 5, Master 7.5): THD at -24 dBFS D5 -34.4 (= fresh_crunch -34.8 at D4.8), D7 -32.0, D8 -27.0, D9 -24.4, D10 -19.6; line = -30 + (-19.1 + 30) (THD + 34.8) / 25.6 at each point; flat past the ends (slo_punch54's saturation lies beyond Drive 10)",
+ "onset_duck": {
+  "grid": {
+   "drive": [
+    0,
+    4.135,
+    10
+   ],
+   "master": [
+    3,
+    6.5,
+    10
+   ]
+  },
+  "_note": "2026-11-29 (on request): the amp's level-dependent stages, every combination on top of the base (quick: each knob's ends), plus the hot corners",
+  "reference": {
+   "di": "$AMP_REFS/jfet-pre/targets/onset_stimulus.wav",
+   "renders": {
+    "john": "$AMP_REFS/jfet-pre/targets/onset_john.wav",
+    "full20s": "$AMP_REFS/jfet-pre/targets/onset_full20s.wav",
+    "fresh_crunch": "$AMP_REFS/jfet-pre/targets/onset_fresh_crunch.wav",
+    "slo_punch54": "$AMP_REFS/jfet-pre/targets/onset_slo_punch54.wav"
+   },
+   "renders_low": {
+    "john": "$AMP_REFS/jfet-pre/targets/onset_john_low.wav",
+    "full20s": "$AMP_REFS/jfet-pre/targets/onset_full20s_low.wav",
+    "fresh_crunch": "$AMP_REFS/jfet-pre/targets/onset_fresh_crunch_low.wav",
+    "slo_punch54": "$AMP_REFS/jfet-pre/targets/onset_slo_punch54_low.wav"
+   },
+   "margin_db": 1,
+   "along": {
+    "knob": "drive",
+    "anchors": [
+     [
+      1.0,
+      [
+       "john"
+      ]
+     ],
+     [
+      3.0,
+      [
+       "full20s"
+      ]
+     ],
+     [
+      5.8,
+      [
+       "fresh_crunch"
+      ]
+     ]
+    ],
+    "diagnostic": [
+     "slo_punch54"
+    ]
+   }
+  },
+  "_slo_punch54_provenance": "2026-12-14: jfet-pre/targets/onset_slo_punch54.wav does not reproduce from jfet-pre/targets/fx_slo_punch54.txt through jfet-pre/tonex_offline.py (null -18 dB; the Nov 29 file has different left and right channels and 8.6 dB more above 6 kHz than the saved chain gives), so the saved chain is not what made it. It stays diagnostic only and is excluded from every derived limit. full20s, fresh_crunch and john reproduce from their chains (-62 / -60 / -64 dB after a best-fit gain)",
+  "_reference_note": "2026-11-29 (the brief): TONEX renders of the suite's onset stimulus (target_render calibration) with their 40 dB-down twins, anchored along Drive at the captures' saturation-matched points on this circuit at the base (Volume 5, Master 7.84): the mean of the Drive where the UH-20's compression at -6 dBFS (pristine.py) and its P4 sustain factor equal the capture's (john cmp -6.9 / sus 1.05: D1.1 / D1.0; full20s -12.0 / 1.14: D3.7 / D2.4; fresh_crunch -15.1 / 1.43: D5.4 / D6.2), so 1, 3 and 5.8; flat past the ends. slo_punch54 is diagnostic only: its 40 dB-down twin is itself saturated (8 LU down, not a linear reference: its 18.85 s duck reads 2.4 dB against the twin, 0.3 dB against the input), and it lies past Drive 10 on both measures (cmp -29.5, sus 29)"
+ },
+ "quarters": {
+  "extra_measures": {
+   "drive": [
+    "sustain",
+    "comp6"
+   ]
+  },
+  "_extra_measures_note": "2026-11-29 (ruled): ANTRIEB's upper half acts through sustain and compression (the limiter holds the stage's level), which shape / THD / attack / LU cannot see where the power section (Master 9.5) or Q2-Q3 (the crunch) dominate those"
+ },
+ "_touch_contexts_clip_note": "2026-11-30 (after Hanwell's release blocker): Clip 7.5 and 10 at the lead and hot contexts, judged by the general touch_db (3 dB clean-up): Clip 10 must not make soft picks as dirty as hard ones where gain is high. Measured at 9d91db6 before the fix: drive 10 / master 9.5 Clip 10 -0.6 dB, volume 10 / master 10 Clip 7.5 +1.0 and Clip 10 -3.5; after (the bias fades with the LED drive over +2..+7 dB, the knee rises below onset 0.55): every row >= 5.4 dB",
+ "_alias_corners_note": "2026-12-01 (the ruling A on POWER_OS=1): alias_music's hot corners must include all gain 10 (a hot corner already) and Volume 10 / Master 10 / Clip 10 with the Drive stage out, added here",
+ "_drive_law_note": "2026-12-02 (refit on the gain composite PDL + onset): ANTRIEB's pot law is d = 0.50 x + B (e^(0.28 x) - 1) (the engine's driveTaper; it was 0.45 x + B (e^(0.45 x) - 1)). Every drive value here was renumbered to the knob position of the same circuit setting (d 8 -> 8.876, d 9 -> 9.47, d 5 -> 6.571, d 3 -> 4.417; pump's 9.5 and onset_duck's 5 kept their d, now 9.272 and 4.135), so each context tests the sound it was set for; pristine's lead grid covers the same d 5.5..10 (knob 7.022..10, step 0.2978)",
+ "knob_class": {
+  "volume": "volume",
+  "drive": "gain",
+  "treble": "tone",
+  "middle": "tone",
+  "bass": "tone",
+  "presence": "tone",
+  "clip": "clip",
+  "sag": "sag",
+  "master": "level"
+ },
+ "_roles_note": "2026-12-02 (the quarters rule): knob_class for every quarter knob; contexts[].role anchored to the brief: CRUNCH Volume 7 / Master 7.5, LEAD the circuit's Drive 8 (knob 8.876), HOT the circuit's Drive 9 (knob 9.47) / Master 9.5",
+ "_pump_grid_note": "2026-12-02: the pluck's late rise is gated in pump; the grid covers the hot corner with Bass 7.5 and 10 (where the post-gain bass shelf feeds the power section) and keeps a clean point (Drive 0, Master 3) and Sag 5: 108 cases",
+ "_knob_class_note": "2026-12-02 (ruled): LAUT is knob_class volume. Below circuit Volume 4 the stage ahead of LAUT sets the breakup, so LAUT is a level control there and a gain control above it: its onset sits still in 0-5 (63-76% of the onset move in 5-10 at the pinned reference Volume 5, by circuit, for any pot law), while loudness and then PDL/shape move every quarter",
+ "knob_class_reason": {
+  "volume": "LAUT sets the level from the first JFET stage into the later stages; below circuit Volume 4 that first stage sets the breakup, so the bottom range is a level control and the top range is gain"
+ },
+ "_tone_taper_note": "2026-12-02 (the half rule): HÖHEN and MITTEN have custom tapers (the engine's trebleT / middleT, PCHIP). The reference clean tone's Treble 5.1139 (its position on the stack pot's law) is knob 4.385631 (base, default_knobs); Middle 8.2334 is a fixed point",
+ "engine_sources": [
+  "source/dsp/*.h",
+  "source/dsp/*.inc",
+  "tools/uh20_cli.cpp",
+  "extern/rootstock/include/rootstock/*.h",
+  "extern/rootstock/include/rootstock/**/*.h",
+  "hardware/verify/*.cpp"
+ ],
+ "_engine_sources_note": "2026-12-03 (suite, mandatory; content stamps): every binary built from the engine carries <binary>.stamp, a SHA-256 over these files written right after its build (tools/build.sh for the CLIs and tests, hardware/verify/build.sh for the verify binaries, the CI steps the same); the suite, reference_check, tools/check_fresh.py and the verify scripts refuse a binary whose stamp does not match the checkout. The verify programs' sources are listed so an edit to one marks its binary stale too",
+ "knob_snap": {
+  "arg": {
+   "smooth": 0
+  }
+ },
+ "_knob_snap_note": "2026-12-03: smooth=0 (Engine::setSnapSmoothing) bypasses every parameter smoother: the knob glides, TIEF's and HELL's contact glides, the Drive switch's and the output switch's fades, Clip's PGA2311 gang ramps and the jacks' makeup. The circuit's own parts stay (the limiter threshold's and Clip bias's 10k / 1u)",
+ "guard_report": {
+  "stderr_regex": "^guard_trips=(\\d+)$"
+ },
+ "_guard_report_note": "2026-12-03: uh20_cli prints guard_trips=N on stderr after every render: inputs the engine sanitized (non-finite or past 1e3) plus the divergence guard's resets (Engine::guardTrips)",
+ "mute_knobs": [
+  "volume",
+  "master"
+ ],
+ "_mute_knobs_note": "2026-12-03: LAUT and SUMME at 0 put the level law's wipers at the bottom of their pots (about -66 dB); the suite measures whether a setting really is muted before skipping it",
+ "render_args": [
+  "inputs",
+  "involts",
+  "trim",
+  "output",
+  "led_sym",
+  "clip_sym",
+  "clip_cap"
+ ],
+ "_render_args_note": "2026-12-03: uh20_cli's arguments beyond the declared knobs: inputs (2 = an interleaved stereo input, taken as the plug-in takes it), involts (the input calibration), trim (output trim, dB), output (0 REC, 1 AMP); the CLI exits 3 on any other name; led_sym (TEST ONLY: 1|2 = Clip's LED string made symmetric, one or two LEDs each way: clip_wide's counterfactual for the even-order step); clip_sym (TEST ONLY: 1 = a point-symmetric clipper, one LED each way (kept through c0 for continuity) and the bias at 0 V: the ruled counterfactual)",
+ "rate_low_band_allowance_db": 2.0,
+ "_rate_low_band_allowance_note": "2026-12-03 (the rule: the post-fix healthy excess over the natural spread, rounded up to 0.5 dB, plus 0.5): after the converters' linear-phase FIR outer stage under 32 kHz (b999304) the full tier's rows read 0.1-1.4 dB at 8 kHz (worst volume=10), 0.1-0.4 at 11.025, 0.1-0.2 at 16 kHz, every natural spread 0.0 (before the fix: dry 2.1-2.6, random 1 4.3)",
+ "clip_noise": {
+  "ceiling_knobs": {
+   "volume": 10,
+   "master": 10,
+   "treble": 10,
+   "middle": 10,
+   "bass": 10,
+   "presence": 10,
+   "drive": 10,
+   "bright": 1
+  },
+  "_note": "2026-12-03: no limit on Clip's noise rise (hardware/verify/clip_noise.py reports it per context and Clip step). The one gate: no Clip step's idle floor above the amp's own Clip 0 floor at ceiling_knobs (every knob at 10; -22.9 dBV A A-weighted at the speaker when measured), a broken-circuit check"
+ },
+ "clip_ceiling": {
+  "arg": "clip_cap={led_db}",
+  "led_db": 12.0,
+  "shipped": {
+   "led_db": 0.0
+  },
+  "_note": "2026-12-07 (the LEDs' drive is a fixed share of the amp's gain): Clip's internal cap on the UH-20 is the LEDs' drive offset at Clip 10 over the shipped drive (since c0, 2026-12-11, the fixed +6.4731 dB; until then the proportional law LED_S G_total + LED_K) (dB; the renderer's test-only clip_cap; G_total the netlist's small-signal gain at the pots, hardware/verify/gain_total.py). Shipped = the engine's LED_OFF_DB, 0: the law itself. The ceiling is +12 dB over it (PGA2311 headroom permitting). The hold is judged with the same rules at every cap; a context still inert at its hold-legal ceiling is the WARN [inert at the ceiling] the README's near-inert list is generated from",
+  "clip_margin": 0.85,
+  "hold_set": {
+   "pdl_rule": "mean",
+   "pdl_mean_over": [
+    "dis"
+   ],
+   "stimuli": [
+    "dis",
+    "soft_picks"
+   ],
+   "di_seconds": 8,
+   "soft_picks_db": -12,
+   "clip_steps": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "positions": [
+    "REC (analog cab)",
+    "AMP (no cab)"
+   ],
+   "max_lu": 1.0,
+   "loudness_band": {},
+   "pdl_positions": [
+    "REC (analog cab)"
+   ],
+   "pdl_floor_db": 0.4,
+   "pdl_mean_floor_db": 0.2,
+   "pdl_skip": [
+    "soft_picks"
+   ],
+   "gain_knob": "volume",
+   "limit_frac": 1.0
+  },
+  "_hold_set_note": "2026-12-08: the UH-20's rule c exactly (pdl_rule mean). At each Clip step 1-10 against Clip 0: the mean pdl change of the four loudness DIs (first 8 s) at the cab within max(their mean one-gain-unit window, 0.2 dB); each DI's loudness change at the cab (the REC output) and with the cab off (the speaker) within 1 LU; the first DI 12 dB down (the soft picks) the same, loudness only. Each DI's own pdl row is information. Limits at their full value (t <= 1), the bar the hold solves were scored against"
+ },
+ "post_note_infra": {
+  "line": {
+   "output": 1
+  },
+  "_line_note": "2026-12-09: the Line output is the AMP jack (output 1, no cab), the speaker voltage through the jack divider"
+ },
+ "_noise_line_regen_note": "2026-12-14 (the suite's regenerated-reference table): points from the regenerated n_ and p_ slo_punch54 files (the Nov 29 copies were contaminated), 0.02-0.14 dB stricter than before; source: amp-sanity/work/ref_audit/uh20_limits/ (noise_rows.json, pristine_margins.json, pristine.log). Every other reference entry is read from the files at run time.",
+ "expansion": {
+  "reference": "linear",
+  "grid": {
+   "drive": [
+    0,
+    3,
+    5,
+    7.5,
+    10
+   ],
+   "clip": [
+    0,
+    5,
+    10
+   ],
+   "volume": [
+    0,
+    2,
+    5,
+    7,
+    10
+   ]
+  },
+  "random": 40
+ },
+ "_expansion_note": "2026-12-24: no stage of this amp can be taken out as a reference (0 of Drive and Clip still plays through the same path), so the output's rise is held to 1 dB per dB of input. On the spec's own seven contexts."
 }

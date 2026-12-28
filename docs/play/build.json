@@ -1,8 +1,8 @@
 {
   "about": "Written by tools/build_web.sh. CI checks sources_sha256 against the source and wasm_sha256 against the file.",
   "emscripten": "7.0.1",
-  "flags": "-std=c++20 -O3 -fno-exceptions -fno-rtti --no-entry -sSTANDALONE_WASM -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=33554432 -sSTACK_SIZE=1048576",
-  "sources": "source/dsp/UH20Engine.h source/dsp/JfetKit.h web/uh20_web.cpp tools/build_web.sh",
-  "sources_sha256": "4b0847029af1bd55055cc59b21148f1f402e5495154c07c3d4451506b69cf725",
-  "wasm_sha256": "8387c57c408d0e89387e4b32defb560ddc8c738eebeb8c05587c4d0e97cdf1b0"
+  "flags": "-std=c++20 -O3 -Iextern/rootstock/include -fno-exceptions -fno-rtti --no-entry -sSTANDALONE_WASM -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=33554432 -sSTACK_SIZE=1048576",
+  "sources": "source/dsp/UH20Engine.h source/dsp/JfetKit.h source/dsp/UH20Play.inc source/dsp/UH20Tone.inc source/dsp/UH20Migrate.h web/uh20_web.cpp tools/build_web.sh extern/rootstock/include/rootstock/dsp.h extern/rootstock/include/rootstock/dsp/adaa.h extern/rootstock/include/rootstock/dsp/guards.h extern/rootstock/include/rootstock/dsp/halfband_designs.h extern/rootstock/include/rootstock/dsp/jfet.h extern/rootstock/include/rootstock/dsp/junction.h extern/rootstock/include/rootstock/dsp/knobs.h extern/rootstock/include/rootstock/dsp/oversampling.h extern/rootstock/include/rootstock/dsp/polyblamp.h extern/rootstock/include/rootstock/dsp/zdf.h",
+  "sources_sha256": "bb9dc6e53b694f2dd1dc8eace184bd5108ccc37bb9a57ae0798db5a84d33ce90",
+  "wasm_sha256": "c61d525c42b94b54cf9c877c24ecd37343e1f8ad107cb162841e90959b33c1c3"
 }

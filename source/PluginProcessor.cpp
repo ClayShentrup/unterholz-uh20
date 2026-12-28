@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "dsp/UH20Migrate.h"
 
 UH20Processor::UH20Processor()
     : AudioProcessor(BusesProperties()
@@ -16,13 +17,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout UH20Processor::createLayout(
     };
     knob("volume", "Volume", 5.f);
     knob("drivestage", "Drive", 0.f);   // new ID in v0.3: the v0.2 lead channel's "drive" must not switch the stage in on old sessions
-    knob("treble", "Treble", 3.f);
-    knob("middle", "Middle", 7.f);
-    knob("bass", "Bass", 5.f);
+    knob("treble", "Treble", 4.4f);
+    knob("middle", "Middle", 8.2f);
+    knob("bass", "Bass", 5.1f);
     knob("presence", "Presence", 5.f);
     knob("jubilee", "Clip", 0.f);   // ID kept from v0.1 ("jubilee") so saved sessions load
     knob("sag", "Sag", 0.f);
-    knob("master", "Master", 6.5f);
+    knob("master", "Master", 7.8f);
     l.add(std::make_unique<AudioParameterBool>(ParameterID{"bright", 1}, "Bright", false));
     l.add(std::make_unique<AudioParameterBool>(ParameterID{"shift", 1}, "Bass shift", false));
     l.add(std::make_unique<AudioParameterChoice>(ParameterID{"output", 1}, "Output", StringArray{"REC (analog cab)", "AMP (no cab)"}, 0));
@@ -44,6 +45,7 @@ uh20::Params UH20Processor::readParams() const {
 void UH20Processor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     engine.setParams(readParams());
     engine.prepare(sampleRate);
+    setLatencySamples(engine.latencySamples());   // (v0.5) the converters' FIR stage under 32 kHz (38 host samples each way); 0 above
     mono.assign((size_t)juce::jmax(1, samplesPerBlock), 0.f);
 }
 
@@ -59,11 +61,9 @@ void UH20Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuf
     const int n = buffer.getNumSamples();
     const int nin = getTotalNumInputChannels(), nout = getTotalNumOutputChannels();
     if ((int)mono.size() < n) mono.resize((size_t)n);
-    for (int i = 0; i < n; ++i) {
-        float s = 0;
-        for (int c = 0; c < nin; ++c) s += buffer.getReadPointer(c)[i];
-        mono[(size_t)i] = nin > 0 ? s / (float)nin : 0.f;
-    }
+    // the guitar is the first input channel (a mono amp: on a stereo track it is input 1, not the average of both, which
+    // halved it when the other side was empty)
+    for (int i = 0; i < n; ++i) mono[(size_t)i] = nin > 0 ? buffer.getReadPointer(0)[i] : 0.f;
     engine.setParams(readParams());
     engine.process(mono.data(), n);
     for (int c = 0; c < nout; ++c) buffer.copyFrom(c, 0, mono.data(), n);
@@ -72,11 +72,30 @@ void UH20Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuf
 juce::AudioProcessorEditor* UH20Processor::createEditor() { return new UH20Editor(*this); }
 
 void UH20Processor::getStateInformation(juce::MemoryBlock& destData) {
-    if (auto xml = apvts.copyState().createXml()) copyXmlToBinary(*xml, destData);
+    auto state = apvts.copyState();
+    state.setProperty("stateVersion", uh20::migrate::kStateVersion, nullptr);   // (v0.5) saved-state migration (dsp/UH20Migrate.h)
+    if (auto xml = state.createXml()) copyXmlToBinary(*xml, destData);
 }
 void UH20Processor::setStateInformation(const void* data, int sizeInBytes) {
     if (auto xml = getXmlFromBinary(data, sizeInBytes))
-        if (xml->hasTagName(apvts.state.getType())) apvts.replaceState(juce::ValueTree::fromXml(*xml));
+        if (xml->hasTagName(apvts.state.getType())) {
+            // (v0.5) a state saved before stateVersion existed is v0.4.x: its registered parameters load through their maps
+            const int version = xml->getIntAttribute("stateVersion", uh20::migrate::kLegacyVersion);
+            for (auto* e : xml->getChildWithTagNameIterator("PARAM"))
+                if (e->hasAttribute("value"))
+                    e->setAttribute("value", uh20::migrate::apply(e->getStringAttribute("id").toRawUTF8(), version, e->getDoubleAttribute("value")));
+            if (version < 5) {   // the tone and level knobs map together (Treble against Presence, the level into the trim)
+                uh20::migrate::Panel p;
+                const std::pair<const char*, double*> knobs[] = {{"volume", &p.volume}, {"treble", &p.treble}, {"middle", &p.middle}, {"bass", &p.bass},
+                                                                 {"presence", &p.presence}, {"master", &p.master}, {"trim", &p.trim}};
+                auto each = [&](auto&& f) { for (auto* e : xml->getChildWithTagNameIterator("PARAM")) for (auto& k : knobs) if (e->hasAttribute("value") && e->getStringAttribute("id") == k.first) f(*e, *k.second); };
+                each([](juce::XmlElement& e, double& v) { v = e.getDoubleAttribute("value"); });
+                p = uh20::migrate::panelFrom04(p);
+                each([](juce::XmlElement& e, double& v) { e.setAttribute("value", v); });
+            }
+            xml->setAttribute("stateVersion", uh20::migrate::kStateVersion);
+            apvts.replaceState(juce::ValueTree::fromXml(*xml));
+        }
 }
 
 #ifndef UH20_NO_PLUGIN_ENTRY

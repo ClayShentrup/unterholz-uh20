@@ -1,8 +1,9 @@
 # DC transfer of a tube stage (grid swing -> plate swing around the bias point) and the JFET stage that matches its shape
 import subprocess, numpy as np, os, tempfile, sys
+import importlib.util as _ngu; _ngs = _ngu.spec_from_file_location("ngrun", os.path.join(os.path.dirname(os.path.abspath(__file__)), "ngrun.py")); ngrun = _ngu.module_from_spec(_ngs); _ngs.loader.exec_module(ngrun)   # (2026-12-16) every ngspice run through ngrun.py: it counts only if ngspice exited cleanly and every analysis reached its end
 def run(net):
     d=tempfile.mkdtemp(); f=os.path.join(d,"c.cir"); o=os.path.join(d,"o.txt")
-    open(f,"w").write(net.replace("OUTFILE",o)); subprocess.run(["ngspice","-b",f],capture_output=True)
+    open(f,"w").write(net.replace("OUTFILE",o)); ngrun.run(f, text=False)
     a=np.loadtxt(o); return a[:,0],a[:,1]
 def tube_curve(rp,rk,bplus,bypassed):
     # bias point first (DC op), then sweep the grid around 0 with the cathode held at its bias voltage if bypassed
@@ -19,7 +20,7 @@ print v(k) v(p)
 .endc
 .end"""
     d=tempfile.mkdtemp(); f=os.path.join(d,"c.cir"); open(f,"w").write(net)
-    out=subprocess.run(["ngspice","-b",f],capture_output=True,text=True).stdout
+    out=ngrun.run(f).stdout
     vk=float([l for l in out.splitlines() if l.strip().startswith("v(k)")][0].split("=")[1]); vp=float([l for l in out.splitlines() if l.strip().startswith("v(p)")][0].split("=")[1])
     kpart=f"VK k 0 {vk}" if bypassed else f"RK k 0 {rk}"
     net=f""".include koren.lib
@@ -49,7 +50,7 @@ print v(s) v(d)
 .endc
 .end"""
     d=tempfile.mkdtemp(); f=os.path.join(d,"c.cir"); open(f,"w").write(net)
-    out=subprocess.run(["ngspice","-b",f],capture_output=True,text=True).stdout
+    out=ngrun.run(f).stdout
     vs=float([l for l in out.splitlines() if l.strip().startswith("v(s)")][0].split("=")[1]); vd=float([l for l in out.splitlines() if l.strip().startswith("v(d)")][0].split("=")[1])
     spart=f"VS s 0 {vs}" if bypassed else f"RS s 0 {rs}"
     net=f""".include j201.lib

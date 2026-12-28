@@ -1,0 +1,1 @@
+{"builder_roots": ["hardware/spice"], "net_globs": ["hardware/spice/**/*.py", "hardware/spice/**/*.lib", "hardware/spice/**/*.cir"], "verify_globs": ["hardware/verify/**/*"]}

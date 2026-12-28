@@ -1,12 +1,92 @@
 name: build
 on:
   push:
-    branches: [main]
+    branches: ['**']
     tags: ['v*']
   workflow_dispatch:
 
+# (2026-12-03) every run step in bash with -eo pipefail (Windows steps that need PowerShell say so): a pipe never
+# hides a failing command
+defaults:
+  run:
+    shell: bash
+
 jobs:
+  # Prose-only branches (Markdown, the page's HTML, the licence, compared with main) skip the build, the reference set, the rate and Clip noise
+  # jobs: they can't change a sample of the amp or the circuit. Workflow edits count as code. Anything else, every tag and every manual run, gets the full CI.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.c.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: c
+        name: Did anything besides prose change?
+        env:
+          EVT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          full() { echo "code=true" >> "$GITHUB_OUTPUT"; echo "full CI: $1"; exit 0; }
+          [ "$EVT" = push ] || full "a $EVT run"
+          case "$REF" in refs/tags/*) full "a tag" ;; esac
+          # A branch is prose-only only if EVERYTHING on it since main is prose (compared with the merge base, never with the
+          # previous push: otherwise a red code commit followed by a README fix would report green checks for the code).
+          # main itself compares with its previous tip, which got here through the same checks.
+          if [ "$REF" = refs/heads/main ]; then
+            [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null || full "no previous main"
+            BASE=$BEFORE
+          else
+            BASE=$(git merge-base origin/main HEAD 2>/dev/null) || full "no merge base with main"
+          fi
+          [ "$BASE" != "$(git rev-parse HEAD)" ] || full "nothing to compare"
+          git diff --name-only "$BASE" HEAD > changed.txt
+          cat changed.txt
+          n=$(grep -c -v -E '(\.md$|^docs/index\.html$|^LICENSE)' changed.txt || [ $? -eq 1 ])
+          [ "$n" -gt 0 ] && full "$n non-prose file(s) changed"
+          echo "code=false" >> "$GITHUB_OUTPUT"; echo "prose only: the code jobs are skipped"
+
+  # The branch rule requires the two build checks by name, so a prose-only push reports them from here (a page sanity check
+  # on ubuntu: the HTML parses and every local link and audio file it names exists)
+  build_prose:
+    needs: changes
+    if: needs.changes.outputs.code != 'true'
+    name: build (${{ matrix.os }}, ${{ matrix.name }})
+    strategy:
+      matrix:
+        include:
+          - os: macos-latest
+            name: macOS
+          - os: windows-latest
+            name: Windows
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: The page parses and its local links resolve
+        run: |
+          python3 - <<'PY'
+          import html.parser, os, re, sys, urllib.parse
+          src = open("docs/index.html", encoding="utf-8").read()
+          class P(html.parser.HTMLParser):
+              pass
+          P().feed(src)
+          bad = []
+          for ref in re.findall(r'(?:src|href)="([^"#]+)"', src):
+              if re.match(r'[a-z]+:', ref) or ref.startswith("//"):
+                  continue
+              if not os.path.exists(os.path.join("docs", urllib.parse.unquote(ref))):
+                  bad.append(ref)
+          print("\n".join(f"missing: {b}" for b in bad) or "every local link resolves")
+          sys.exit(1 if bad else 0)
+          PY
+
   build:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -30,21 +110,41 @@ jobs:
         run: cmake --build build --config Release --parallel 4 --target UnterholzUH20_All UnterholzUH20_CLAP
       - name: Tests
         run: |
-          cmake --build build --config Release --target uh20_tests uh20_tests_reference
+          cmake --build build --config Release --target uh20_tests uh20_tests_reference uh20_cli
           ctest --test-dir build -C Release --output-on-failure
-      - name: Sanity suite (blocking, touch, aliasing, stability, knobs, sample rates)
+      - name: pluginval (strictness 10, every host rate 44.1-192 kHz, block sizes 32-1024; state save and restore)
         if: runner.os == 'macOS'
         run: |
-          cmake --build build --config Release --target uh20_cli
-          python3 -m pip install --quiet --break-system-packages numpy scipy soundfile
-          python3 tools/amp_sanity.py tests/sanity/uh20.json --quick --cli build/uh20_cli --json sanity.json
-      - name: Reference set (tone, loudness and aliasing against the reference engine's renders; touch and sweep)
+          curl -sL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_macOS.zip
+          unzip -q pluginval.zip
+          pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --sample-rates 44100,48000,88200,96000,176400,192000 --block-sizes 32,64,128,256,512,1024 --validate-in-process --validate "build/UnterholzUH20_artefacts/Release/VST3/Unterholz UH-20.vst3"
+      - name: pluginval (Windows, strictness 10)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip -OutFile pluginval.zip
+          Expand-Archive pluginval.zip -DestinationPath pv
+          # pluginval.exe is a GUI-subsystem program: PowerShell starts it and goes on without waiting (an empty $LASTEXITCODE, and
+          # pluginval killed mid-run). Wait for it.
+          $p = Start-Process -FilePath ./pv/pluginval.exe -NoNewWindow -Wait -PassThru -ArgumentList '--strictness-level 10 --sample-rates 44100,48000,96000,192000 --block-sizes 64,256,1024 --timeout-ms 600000 --output-dir pvlogs --validate "build/UnterholzUH20_artefacts/Release/VST3/Unterholz UH-20.vst3"'
+          Get-ChildItem pvlogs -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName -Tail 40 }
+          Write-Host "pluginval exit code $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { exit 1 }
+      - name: Sanity suite, CI tier (stability, NaN recovery, fuzz, every rate and block size, clicks, switches, presets, mono, speaker DC)
         if: runner.os == 'macOS'
         run: |
-          cmake --build build --config Release --target uh20_cli uh20_cli_ref
+          cmake --build build --config Release --target uh20_cli uh20_cli_ref32 uh20_cli_os1
           python3 -m pip install --quiet --break-system-packages numpy scipy soundfile pyloudnorm
-          python3 tools/reference_check.py --cli build/uh20_cli_ref --tight --no-sanity
-          python3 tools/reference_check.py --cli build/uh20_cli --ref-cli build/uh20_cli_ref --quick
+          # (2026-12-03) the build stamps (amp_sanity.py --stamp): every check recomputes the engine sources' digest from this checkout
+          # and refuses a CLI built from anything else; the guard itself, proven on a mock
+          python3 tools/amp_sanity.py --stamp build/uh20_cli build/uh20_cli_ref32 build/uh20_cli_os1 --spec tests/sanity/uh20.json
+          python3 tools/check_fresh.py --selftest
+          python3 tools/reference_check.py --selftest
+          python3 tools/perceptual.py --selftest
+          # the CI smoke tier (breakage, not tuning); quick, full and deep are the local release gates, run with every DI present
+          python3 tools/amp_sanity.py tests/sanity/uh20.json --cli build/uh20_cli --tier ci --ci --jobs 3 --json sanity.json
+          # an old session opens at the released loudness (within 0.3 LU of v0.4.1's stored figures)
+          python3 tools/session_migration.py --check
       - name: Sample files (format, channels, loudness, true peak, holes, length)
         if: runner.os == 'macOS'
         run: |
@@ -52,6 +152,8 @@ jobs:
           python3 -m pip install --quiet --break-system-packages numpy scipy pyloudnorm
           python3 tools/check_samples.py docs
           cmake --build build --config Release --target uh20_cli
+          python3 -m pip install --quiet --break-system-packages soundfile
+          python3 tools/amp_sanity.py --stamp build/uh20_cli --spec tests/sanity/uh20.json
           python3 tools/render_samples.py --check-labels
       - name: Browser engine (the committed WebAssembly matches the source and the native renderer)
         if: runner.os == 'macOS'
@@ -59,13 +161,16 @@ jobs:
           tools/build_web.sh --check
           cmake --build build --config Release --target uh20_cli
           # the same renderer without fused multiply-add, which WebAssembly lacks: the strict check (see tools/web_parity.mjs)
-          c++ -O3 -DNDEBUG -std=c++20 -ffp-contract=off tools/uh20_cli.cpp -o build/uh20_cli_nofma
+          c++ -O3 -DNDEBUG -std=c++20 -ffp-contract=off -Iextern/rootstock/include tools/uh20_cli.cpp -o build/uh20_cli_nofma
           ffmpeg -loglevel error -y -i docs/play/recordings/the-puzzle-remains-lead.opus -t 30 -c:a pcm_f32le parity_in.wav
           node tools/web_parity.mjs --cli build/uh20_cli --wasm docs/play/uh20.wasm --in parity_in.wav
           node tools/web_parity.mjs --cli build/uh20_cli_nofma --wasm docs/play/uh20.wasm --in parity_in.wav --limit -140
       - name: Browser player's audio thread (knob changes reach the engine within 100 ms, even on a busy device)
         if: runner.os == 'macOS'
         run: node tools/worklet_test.mjs --wasm docs/play/uh20.wasm
+      - name: Old shared links open at the settings that sound like they did
+        if: runner.os == 'macOS'
+        run: node tools/web_links_test.mjs --wasm docs/play/uh20.wasm
       - uses: mymindstorm/setup-emsdk@v14
         if: runner.os == 'macOS'
         with:
@@ -96,8 +201,39 @@ jobs:
           ditto "$A/CLAP/Unterholz UH-20.clap" "$R/Library/Audio/Plug-Ins/CLAP/Unterholz UH-20.clap"
           ditto "$A/Standalone/Unterholz UH-20.app" "$R/Applications/Unterholz UH-20.app"
           for b in "$R"/Library/Audio/Plug-Ins/*/"Unterholz UH-20".* "$R/Applications/Unterholz UH-20.app"; do codesign --force --deep -s - "$b"; done
-          V="${GITHUB_REF_NAME#v}"; case "$V" in [0-9]*) ;; *) V="0.0.0";; esac
-          pkgbuild --root "$R" --install-location / --identifier com.unterholz.uh20.pkg --version "$V" dist/Unterholz-UH-20.pkg
+          # the version is the project's (CMakeLists.txt) on every build; a tag must match it
+          V=$(sed -n 's/^project(UnterholzUH20 VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt); test -n "$V"
+          case "$GITHUB_REF_NAME" in v[0-9]*) test "${GITHUB_REF_NAME#v}" = "$V" || { echo "FAIL tag $GITHUB_REF_NAME is not the project version $V"; exit 1; };; esac
+          # every bundle (VST3, AU, CLAP, app share one CFBundleIdentifier) installs where the pkg puts it: pkgbuild makes bundles
+          # relocatable by default, and the installer then "upgrades" a bundle with that identifier found elsewhere on the disk
+          # (a build tree, the app, another format) instead of installing the AU in Components (found on Hanwell, 7a27775)
+          pkgbuild --analyze --root "$R" comp.plist
+          # (the analysis does not always write the key, so it is added, not set; every top-level entry is one bundle)
+          i=0
+          while /usr/libexec/PlistBuddy -c "Print :$i" comp.plist >/dev/null 2>&1; do
+            /usr/libexec/PlistBuddy -c "Delete :$i:BundleIsRelocatable" comp.plist >/dev/null 2>&1 || true
+            /usr/libexec/PlistBuddy -c "Add :$i:BundleIsRelocatable bool false" comp.plist; i=$((i + 1))
+          done
+          test "$i" -eq 4 || { echo "FAIL expected 4 bundles in comp.plist, found $i"; exit 1; }
+          /usr/libexec/PlistBuddy -c "Print" comp.plist
+          pkgbuild --root "$R" --component-plist comp.plist --install-location / --identifier com.unterholz.uh20.pkg --version "$V" dist/Unterholz-UH-20.pkg
+      - name: Install check (macOS) - the pkg payload, installed for real, auval on the AU, pluginval on the installed VST3
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          P=$(pkgutil --payload-files dist/Unterholz-UH-20.pkg)
+          for f in "./Library/Audio/Plug-Ins/VST3/Unterholz UH-20.vst3/Contents/MacOS/Unterholz UH-20" "./Library/Audio/Plug-Ins/Components/Unterholz UH-20.component/Contents/MacOS/Unterholz UH-20" "./Library/Audio/Plug-Ins/CLAP/Unterholz UH-20.clap/Contents/MacOS/Unterholz UH-20" "./Applications/Unterholz UH-20.app/Contents/MacOS/Unterholz UH-20"; do
+            echo "$P" | grep -qxF "$f" || { echo "FAIL payload is missing $f"; exit 1; }
+          done
+          sudo installer -pkg dist/Unterholz-UH-20.pkg -target /
+          V=$(sed -n 's/^project(UnterholzUH20 VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          pkgutil --pkg-info com.unterholz.uh20.pkg | tee pkginfo.txt; grep -qx "version: $V" pkginfo.txt || { echo "FAIL pkg version is not $V"; exit 1; }
+          for b in "/Library/Audio/Plug-Ins/VST3/Unterholz UH-20.vst3" "/Library/Audio/Plug-Ins/Components/Unterholz UH-20.component" "/Library/Audio/Plug-Ins/CLAP/Unterholz UH-20.clap" "/Applications/Unterholz UH-20.app"; do
+            test -x "$b/Contents/MacOS/Unterholz UH-20" || { echo "FAIL not installed: $b"; exit 1; }
+          done
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          auval -v aufx Uh20 Untz
+          pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --validate-in-process --validate "/Library/Audio/Plug-Ins/VST3/Unterholz UH-20.vst3"
       - name: Package (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -110,16 +246,164 @@ jobs:
           Copy-Item "$A/Standalone/Unterholz UH-20.exe" "$D/Standalone/"
           Copy-Item docs/INSTALL-Windows.txt "$D/INSTALL.txt"
           Compress-Archive -Path $D -DestinationPath dist/Unterholz-UH-20-Windows.zip
+      - name: Package (Windows installer)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          $v = (Select-String -Path CMakeLists.txt -Pattern '^project\(UnterholzUH20 VERSION ([0-9.]+)').Matches[0].Groups[1].Value   # the project's version, as on macOS
+          $env:UH20_VERSION = $v
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\uh20.iss
+          if (-not (Test-Path dist/Unterholz-UH-20-Setup.exe)) { exit 1 }
       - uses: actions/upload-artifact@v4
         with:
           name: Unterholz-UH-20-${{ matrix.name }}
           path: |
             dist/*.zip
             dist/*.pkg
+            dist/*.exe
+
+  # (2026-12-02, from Hanwell f2b6f35) the reference set, sharded: about 4 h as one step, so 12 macOS runners each take every 12th row
+  # (deterministic), a 13th runs amp_sanity's touch and sweep, and reference-merge gives one verdict. macOS arm64, like the machine
+  # that rendered tests/reference (the tight check compares the 32x build to it within 0.01 dB). The CLIs are built directly (no
+  # JUCE), with the flags of the local CMake build that wrote the set.
+  reference:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["0/12", "1/12", "2/12", "3/12", "4/12", "5/12", "6/12", "7/12", "8/12", "9/12", "10/12", "11/12", "sanity"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Reference set shard ${{ matrix.shard }}
+        timeout-minutes: 55
+        run: |
+          set -euo pipefail
+          mkdir -p build out
+          c++ -O3 -DNDEBUG -std=gnu++20 -DUH20_POWER_OS=1 -Iextern/rootstock/include tools/uh20_cli.cpp -o build/uh20_cli
+          c++ -O3 -DNDEBUG -std=gnu++20 -DUH20_POWER_OS=1 -DUH20_OS=32 -Iextern/rootstock/include tools/uh20_cli.cpp -o build/uh20_cli_ref32
+          python3 -m pip install --quiet --break-system-packages numpy scipy soundfile pyloudnorm
+          python3 tools/amp_sanity.py --stamp build/uh20_cli build/uh20_cli_ref32 --spec tests/sanity/uh20.json
+          S="${{ matrix.shard }}"; T=$(echo "$S" | tr / _)
+          # (2026-12-03, the master's pattern) failed rows are the merge's verdict, so the exit code is reported, not fatal here; a
+          # traceback or a missing report fails the shard
+          run_rc() {   # NAME JSON ARGS...
+            local n=$1 j=$2; shift 2; local rc=0; python3 tools/reference_check.py "$@" --json "$j" > "$n.log" 2>&1 || rc=$?
+            tail -5 "$n.log"; echo "$n exit $rc"
+            if grep -q "^Traceback" "$n.log"; then echo "::error::reference_check $n crashed"; grep -A25 "^Traceback" "$n.log" | head -40; exit 1; fi
+            [ -s "$j" ] || { echo "::error::reference_check $n wrote no report"; exit 1; }
+          }
+          if [ "$S" != sanity ]; then
+            run_rc tight "out/tight_$T.json" --cli build/uh20_cli_ref32 --tight --no-sanity --shard "$S" --jobs 3
+          fi
+          run_rc check "out/check_$T.json" --cli build/uh20_cli --ref-cli build/uh20_cli_ref32 --quick --shard "$S" --jobs 3
+          ls out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reference-${{ strategy.job-index }}
+          path: out/*.json
+  # (2026-12-03) every host rate and the knob walks on an x86_64 runner: there a NaN cast to an int table index
+  # is an out-of-bounds read, where arm64's cast saturates; guard trips are counted (guard_report) and FAIL
+  x86_rates:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - name: the runner is x86_64
+        timeout-minutes: 5
+        run: test "$(uname -m)" = x86_64 || { echo "::error::not an x86_64 runner ($(uname -m))"; exit 1; }
+      - uses: actions/checkout@v4
+        timeout-minutes: 10
+      - run: git submodule update --init --depth 1 extern/rootstock
+        timeout-minutes: 10
+      - uses: actions/setup-python@v5
+        timeout-minutes: 10
+        with:
+          python-version: "3.12"
+      - name: the CLIs, stamped
+        timeout-minutes: 20
+        run: |
+          mkdir -p build
+          c++ -O3 -DNDEBUG -std=gnu++20 -Iextern/rootstock/include tools/uh20_cli.cpp -o build/uh20_cli
+          c++ -O3 -DNDEBUG -std=gnu++20 -DUH20_OS=32 -Iextern/rootstock/include tools/uh20_cli.cpp -o build/uh20_cli_ref32
+          c++ -O3 -DNDEBUG -std=gnu++20 -DUH20_OS=1 -Iextern/rootstock/include tools/uh20_cli.cpp -o build/uh20_cli_os1
+          python -m pip install --quiet numpy scipy soundfile pyloudnorm
+          python tools/amp_sanity.py --stamp build/uh20_cli build/uh20_cli_ref32 build/uh20_cli_os1 --spec tests/sanity/uh20.json
+      - name: every host rate (8 kHz to 192 kHz) and the knob walks at every rate, guard trips counted
+        timeout-minutes: 120
+        run: python tools/amp_sanity.py tests/sanity/uh20.json --cli build/uh20_cli --cli32 build/uh20_cli_ref32 --tier full --ci --jobs 4 --only rates_all,automation --json x86_rates.json
+
+
+  # (2026-12-03, Clay: no limit on Clip's noise rise) Clip's idle noise at every clip_wide and clip_character context and Clip step:
+  # REPORTED (the rise, the floors; the JSON is the artifact), GATED only against the amp's own all-knobs-10 Clip 0 floor (a broken
+  # circuit). ngspice .noise on rhythm.py's netlist, the firmware's Clip as built (hardware/verify/clip_noise.py). Pure compute: about 1 min of ngspice
+  clip_noise:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        timeout-minutes: 10
+      - run: git submodule update --init --depth 1 extern/rootstock
+        timeout-minutes: 10
+      - uses: actions/setup-python@v5
+        timeout-minutes: 10
+        with:
+          python-version: "3.12"
+      - name: ngspice and the verify tools, stamped
+        timeout-minutes: 10
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ngspice
+          ngspice -v | head -2
+          python -m pip install --quiet numpy scipy soundfile pyloudnorm
+          PY=python hardware/verify/build.sh
+      - name: Clip's idle noise at the speaker, every clip_wide and clip_character context and Clip step (report; gate the all-knobs-10 floor)
+        timeout-minutes: 10
+        run: python hardware/verify/clip_noise.py --json clip_noise.json
+      # (2026-12-07, Clay: the LEDs' drive is a share of the amp's gain) the engine's / firmware's G_total against ngspice's .ac of the
+      # netlist, per octave band and weighted, at every clip_wide and clip_character context and 24 random settings (gate)
+      - name: Clip's G_total (the netlist's small-signal gain) against ngspice .ac
+        timeout-minutes: 10
+        run: python hardware/verify/gain_total.py --json gain_total.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: clip-noise
+          path: |
+            clip_noise.json
+            gain_total.json
+
+  reference-merge:
+    needs: [changes, reference]
+    if: always() && needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Reference set verdict - tight 32x vs the stored set, the shipping engine vs 32x, touch and sweep
+        timeout-minutes: 8
+        run: |
+          python3 -m pip install --quiet --break-system-packages numpy scipy soundfile pyloudnorm
+          ls out; test -f out/check_sanity.json || { echo "FAIL the touch and sweep shard wrote nothing"; exit 1; }
+          echo "== the 32x build against tests/reference (tight)"; python3 tools/reference_check.py --cli x --merge out/tight_*.json
+          echo "== the shipping engine against the 32x build"; python3 tools/reference_check.py --cli x --merge out/check_*.json
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: [build, reference-merge, x86_rates]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -133,4 +417,5 @@ jobs:
           files: |
             dist/*.zip
             dist/*.pkg
+            dist/*.exe
           generate_release_notes: true

@@ -3,6 +3,7 @@
 // native renderer (tools/uh20_cli) to float rounding. Build: tools/build_web.sh.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "../source/dsp/UH20Engine.h"
+#include "../source/dsp/UH20Migrate.h"
 #include <emscripten/emscripten.h>
 #include <memory>
 #include <vector>
@@ -67,4 +68,18 @@ EMSCRIPTEN_KEEPALIVE void amp_process(Amp* a, const float* in, float* outL, floa
 EMSCRIPTEN_KEEPALIVE float* amp_buffer(Amp* a, int which) { return which == 0 ? a->in : which == 1 ? a->l : a->r; }
 EMSCRIPTEN_KEEPALIVE int amp_max_block() { return kMaxBlock; }
 EMSCRIPTEN_KEEPALIVE int amp_param_count() { return NPARAM; }
+// settings saved by an older version, as the plug-in loads them (source/dsp/UH20Migrate.h, the same registry): the page writes a shared
+// link's values into amp_saved() in id order, calls amp_migrate with the link's version, and reads the values to use back from the same place
+static double gSaved[NPARAM];
+EMSCRIPTEN_KEEPALIVE double* amp_saved() { return gSaved; }
+EMSCRIPTEN_KEEPALIVE int amp_state_version() { return uh20::migrate::kStateVersion; }
+EMSCRIPTEN_KEEPALIVE void amp_migrate(int version) {
+    static constexpr const char* ids[NPARAM] = {"volume", "drive", "treble", "middle", "bass", "presence", "clip", "sag", "master", "bright", "shift", "output", "involts", "trim"};
+    double* v = gSaved;
+    for (int i = 0; i < NPARAM; ++i) v[i] = uh20::migrate::apply(ids[i], version, v[i]);
+    if (version >= 5) return;
+    uh20::migrate::Panel p; p.volume = v[VOLUME]; p.treble = v[TREBLE]; p.middle = v[MIDDLE]; p.bass = v[BASS]; p.presence = v[PRESENCE]; p.master = v[MASTER]; p.trim = v[TRIM];
+    p = uh20::migrate::panelFrom04(p);
+    v[VOLUME] = p.volume; v[TREBLE] = p.treble; v[MIDDLE] = p.middle; v[BASS] = p.bass; v[PRESENCE] = p.presence; v[MASTER] = p.master; v[TRIM] = p.trim;
+}
 }

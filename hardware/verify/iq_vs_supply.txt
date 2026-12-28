@@ -1,0 +1,112 @@
+# iq_vs_supply.txt: quiescent current against supply, per part, from each sheet's own figure, for the macros' supply gate
+# (UH-20, 2026-12-17, the ruling on the macro check: Rickhouse shapes OPAMPX's gate from this; Hanwell cross-checks).
+# Every point below was read by eye from the graph on the rendered page (pdftoppm, 110 dpi; LM3886 Figure 6 also at 300 dpi),
+# so each is good to about a quarter of a minor grid division. Typical curves only (no sheet gives a minimum or maximum curve);
+# the corners are the electrical table's figures, listed per part. (Home-folder paths taken out of the comments; the points are unedited: the family table 0deff36f....)
+# Columns: part | x quantity | x | IQ | unit of IQ | per | temperature [| xerr=<V>: this point's own reading error]
+# Reading error (2026-12-17): each curve states the error of its readings in volts of its own x quantity, on an
+#   "XERR <part> <V>" line; macro_supply.py passes a point met within 8 % of nominal in current OR at a voltage within that error.
+#   Ours: line centers read to about +/-2 px on the rendered page, converted by that plot's own scale (px per volt measured on the
+#   axis), rounded up to the next 0.05 V.
+#
+# OPA197 / OPA2197: TI SBOS737C (rev. March 2018), PDF p. 15, Figure 23 "Quiescent Current vs Supply Voltage"; read by eye from graph.
+#   Curve drawn from 4 V only (sheet minimum supply 4.5 V); nothing below. Table: IQ 1 typ, 1.3 max (25 C), 1.5 max (-40..125 C).
+XERR OPA197 0.25   # 110 dpi, 7.9 px/V (0..36 V over 286 px)
+OPA197   VS_total_V  4    0.96   mA  per_amp  25C
+OPA197   VS_total_V  8    0.985  mA  per_amp  25C
+OPA197   VS_total_V  9    0.99   mA  per_amp  25C
+OPA197   VS_total_V  16   0.995  mA  per_amp  25C
+OPA197   VS_total_V  24   0.995  mA  per_amp  25C
+OPA197   VS_total_V  32   1.0    mA  per_amp  25C
+OPA197   VS_total_V  36   1.0    mA  per_amp  25C
+#
+# OPA2140: TI SBOS498F (rev. March 2023), PDF p. 11, Figure 6-14 "Quiescent Current vs Supply Voltage" (OPA140 curve); read by eye
+#   from graph. Curve drawn over the specified range 4.5..36 V only. Note the curve (about 1.7 mA at 36 V) sits under the table's
+#   1.8 typ; table: IQ 1.8 typ, 2.0 max.
+XERR OPA2140 0.25   # 110 dpi, 7.9 px/V
+OPA2140  VS_total_V  4.5  1.60   mA  per_amp  25C
+OPA2140  VS_total_V  8    1.62   mA  per_amp  25C
+OPA2140  VS_total_V  16   1.64   mA  per_amp  25C
+OPA2140  VS_total_V  24   1.66   mA  per_amp  25C
+OPA2140  VS_total_V  30   1.69   mA  per_amp  25C
+OPA2140  VS_total_V  36   1.71   mA  per_amp  25C
+#
+# OPA1655: TI SBOS901C (rev. September 2022), PDF p. 13, Figure 6-31 "Supply Current vs Supply Voltage"; read by eye from graph.
+#   The axis starts at 1.5 mA: the curve leaves the bottom of the plot at about 2.6 V (falling steeply), so below 2.6 V the sheet
+#   gives only "< 1.5 mA". Table: IQ 3.9 typ, 4.6 max.
+XERR OPA1655 0.25   # 110 dpi, 8.1 px/V
+OPA1655  VS_total_V  2.6  1.5    mA  per_amp  25C   # bottom of the axis
+OPA1655  VS_total_V  2.9  3.1    mA  per_amp  25C
+OPA1655  VS_total_V  3.3  3.3    mA  per_amp  25C
+OPA1655  VS_total_V  4.0  3.6    mA  per_amp  25C
+OPA1655  VS_total_V  4.5  3.7    mA  per_amp  25C
+OPA1655  VS_total_V  6    3.83   mA  per_amp  25C
+OPA1655  VS_total_V  8    3.85   mA  per_amp  25C
+OPA1655  VS_total_V  36   3.85   mA  per_amp  25C
+#
+# LT1012: Linear Technology LT1012A/LT1012, sn1012 1012afbs, PDF p. 9, TPC13 "Supply Current vs Supply Voltage"; read by eye from
+#   graph. x is +/-V (per rail). Curve drawn from about +/-1.2 V; nothing below (PSRR is specified +/-1.2..+/-20 V; Note 3:
+#   VMIN +/-1.3 V over 0..70 C). Table: IS 370 typ / 500 max (A grade 25 C), 380 typ / 600 max (full range).
+XERR LT1012 0.2   # 110 dpi, 10.2 px per volt of +/-V
+LT1012   VS_pm_V     1.2  377    uA  per_amp  25C
+LT1012   VS_pm_V     5    380    uA  per_amp  25C
+LT1012   VS_pm_V     10   378    uA  per_amp  25C
+LT1012   VS_pm_V     15   375    uA  per_amp  25C
+LT1012   VS_pm_V     20   374    uA  per_amp  25C
+LT1012   VS_pm_V     1.2  362    uA  per_amp  125C
+LT1012   VS_pm_V     20   363    uA  per_amp  125C
+LT1012   VS_pm_V     1.2  350    uA  per_amp  -55C
+LT1012   VS_pm_V     20   355    uA  per_amp  -55C
+#
+# LM393B: TI SLCS005AH (rev. April 2025), PDF p. 11, Figure 5-1 "Total Supply Current vs. Supply Voltage" (no load, output high);
+#   read by eye from graph. Total for both comparators. The curve rises from the bottom of the axis (250 uA) at 2.0 V. Table (B grade):
+#   IQ 550 typ / 800 max at 36 V, -40..85 C (the 25 C curve reads about 468 at 36 V).
+XERR LM393B 0.25   # 110 dpi, 8.6 px/V
+LM393B   VS_total_V  2.0  255    uA  both     25C   # bottom of the axis
+LM393B   VS_total_V  2.4  380    uA  both     25C
+LM393B   VS_total_V  3    388    uA  both     25C
+LM393B   VS_total_V  6    400    uA  both     25C
+LM393B   VS_total_V  10   408    uA  both     25C
+LM393B   VS_total_V  20   430    uA  both     25C
+LM393B   VS_total_V  30   455    uA  both     25C
+LM393B   VS_total_V  36   468    uA  both     25C
+#
+# OPA2134: TI SBOS058B (rev. November 2024): no quiescent-current-against-supply figure in the sheet. The only IQ figure is
+#   Figure 5-19 (PDF p. 12, IQ and ISC vs temperature at +/-15 V): IQ about 4.15 mA at -50 C, 4.05 at 25 C, 3.85 at 125 C, read
+#   by eye from graph. Table: IQ 4 typ, 5 max; supply +/-2.5..+/-18 V. Missing figure for the list: OPA2134 IQ against supply.
+#
+# OPA1612: TI SBOS450C (rev. August 2014), PDF p. 11, Figure 25 "Quiescent Current vs Supply Voltage"; read by eye from graph
+#   (Hanwell's copy of the sheet, rendered by UH-20). Dashed below the specified 4.5 V; the axis starts at
+#   3.0 mA and the curve leaves its bottom at about 3.5 V. Table: IQ 3.6 typ / 4.5 max per channel.
+XERR OPA1612 0.3   # 110 dpi, 7.7 px/V
+OPA1612  VS_total_V  3.5  3.0    mA  per_amp  25C   # bottom of the axis
+OPA1612  VS_total_V  3.8  3.3    mA  per_amp  25C
+OPA1612  VS_total_V  4.2  3.63   mA  per_amp  25C
+OPA1612  VS_total_V  5    3.59   mA  per_amp  25C
+OPA1612  VS_total_V  16   3.59   mA  per_amp  25C
+OPA1612  VS_total_V  24   3.60   mA  per_amp  25C
+OPA1612  VS_total_V  36   3.62   mA  per_amp  25C
+#
+# OPA1642: TI SBOS484D (rev. April 2016): its Figure 24 "Quiescent Current vs Supply Voltage" exists, but only the sheet's text is
+#   on disk, so no points. Missing: the OPA1642 sheet as a PDF (Figure 24).
+#
+# LM3886: TI SNAS091C (rev. March 2013), PDF p. 9, Figure 6 "Supply Current vs Supply Voltage"; read by eye from graph at 300 dpi
+#   (gridlines every 5 V and 10 mA). x is +/-V (per rail). Below about +/-8.3 V the chip is in its undervoltage mute; the step is
+#   its release. (2026-12-17) the family takes one reading of the step: Hanwell's re-read of Figure 6 at 600 dpi on
+#   the line centers, +/-0.1 V (knee 9.2 mA at +/-8.1 V, top 35.6 mA at +/-8.5 V) replaces UH-20's 8.2 / 9 and 8.5 / 35.5; its crop's
+#   path to follow. Table (V+ = +28, V- = -28 V): total quiescent 50 typ, 85 max. At +/-28 V the 25 C curve reads about 45 mA.
+XERR LM3886 0.2   # UH-20's own points: 300 dpi; the step's two points carry Hanwell's +/-0.1 V
+LM3886   VS_pm_V     4.0  0      mA  total    25C
+LM3886   VS_pm_V     8.1  9.2    mA  total    25C   xerr=0.1  # knee of the step: Hanwell, 600 dpi, line centers (SNAS091C p. 9)
+LM3886   VS_pm_V     8.5  35.6   mA  total    25C   xerr=0.1  # top of the step (the undervoltage release): Hanwell, 600 dpi
+LM3886   VS_pm_V     10   36     mA  total    25C
+LM3886   VS_pm_V     20   40.5   mA  total    25C
+LM3886   VS_pm_V     25   43     mA  total    25C
+LM3886   VS_pm_V     28   45     mA  total    25C
+LM3886   VS_pm_V     30   46     mA  total    25C
+LM3886   VS_pm_V     35   49     mA  total    25C
+LM3886   VS_pm_V     40   52     mA  total    25C
+LM3886   VS_pm_V     8.5  33.5   mA  total    75C   # 75 and 125 C share one curve
+LM3886   VS_pm_V     20   38     mA  total    75C
+LM3886   VS_pm_V     30   42.5   mA  total    75C
+LM3886   VS_pm_V     40   48     mA  total    75C

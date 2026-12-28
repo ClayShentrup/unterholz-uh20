@@ -1,5 +1,19 @@
 Unterholz UH-20 for Windows (64-bit)
 
+With the installer (Unterholz-UH-20-Setup.exe):
+
+1. Double-click Unterholz-UH-20-Setup.exe.
+2. If Windows says "Windows protected your PC", click "More info", then "Run anyway".
+3. Click through the installer.
+4. Open your DAW and rescan plug-ins if it asks. The UH-20 appears as an audio effect.
+
+The installer puts:
+  C:\Program Files\Common Files\VST3\Unterholz UH-20.vst3   (Reason, Ableton Live, Cubase, REAPER, ...)
+  C:\Program Files\Common Files\CLAP\Unterholz UH-20.clap   (Bitwig, REAPER)
+  Unterholz UH-20.exe in the Start menu                     (plays without any recording app)
+
+Without it (Unterholz-UH-20-Windows.zip), copy the same files yourself:
+
   VST3\Unterholz UH-20.vst3        ->  C:\Program Files\Common Files\VST3\
   CLAP\Unterholz UH-20.clap        ->  C:\Program Files\Common Files\CLAP\
   Standalone\Unterholz UH-20.exe   ->  anywhere you like

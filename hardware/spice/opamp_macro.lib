@@ -1,0 +1,151 @@
+* opamp_macro.lib: the family's op-amp macromodels OPAMP and OPAMPX (SPDX-License-Identifier: AGPL-3.0-or-later), self-contained:
+* the macros and the two diode cards they use. Part cards (gbw, slew, swing, noise, iq and the supply-span table) live in each
+* amp's own models file, which includes this one. Owner: Rickhouse (2026-12-17, the design review's ruling: one corrected macro for
+* the family). Its check: hardware/verify/macro_supply.py.
+* internal clamp of the macromodels' integrators (not a part)
+.model DCLAMP D(IS=1e-15 N=0.2)
+* ESDI: an op-amp's own input steering diodes to its supply pins (conducting about 0.6 V past a rail)
+.model ESDI D(IS=1e-14 N=1 RS=5)
+
+* ---------------------------------------------------------------- op-amp macromodel
+* OPAMP inp inn out vcc vee
+*   gbw   gain-bandwidth (Hz)         sr    slew rate (V/s)          a0   open-loop DC gain (V/V)
+*   p2    second pole (Hz)            dhi   swing short of V+ (V)     dlo  swing short of V- (V)
+*   ro    open-loop output resistance renn  input voltage noise as a resistor's Johnson noise (en^2 / 4kT)
+*   iq    quiescent current per amplifier (A)
+* Input stage: a transconductance gm, slew-limited at imax by tanh, into C1 || R1 (dominant pole); a second pole; an output
+* buffer that saturates smoothly (softplus, 0.15 V knee) inside the live supply pins. The integrator is clamped 1 V outside the
+* rails so the macro recovers from overdrive in microseconds, as the parts do.
+* (2026-12-17, the family's supply-pin check, after Hanwell's finding; revised the same day after Hanwell's cross-check) the supply pins
+*   follow the actual supplies. The macro drew iq (and its output current) from each supply pin as a fixed source whatever the rails
+*   were: with the rails dead it pulled the positive rail negative and the negative rail positive, so every figure taken with a rail
+*   dead, rising or collapsing rested on an artifact. Now:
+*   - g(s), the powered gate on the supply span s = V(vcc) - V(vee): a table (gt1..gt6 volts, gf1..gf6), 0 at a dead or crossed span,
+*     1 from the sheet's minimum supply up. It scales the output stage once (output resistance ro / g: high impedance unpowered).
+*   - q(s), the quiescent table (qt1..qt7 volts, qf1..qf7 the fraction of iq), run to the top of the supply range and anchored to 1 at
+*     the sheet's table condition, so iq is the sheet's typical there (its maximum on a named corner card). It flows vcc -> vee.
+*   - the output current is funded: the same current the output delivers is taken from the positive pin (sourcing) or given to
+*     the negative pin (sinking), never through ground; the output limits (o1 within [vee + dlo, vcc - dhi]) mean it is sourced
+*     only while vcc is above the output and sunk only while vee is below it.
+*   - the integrator's clamps are centered on the rails' midpoint, so crossed rails cannot invert them.
+*   - the output has its own steering diodes to the supply pins, as the inputs of OPAMPX do.
+*   Both tables are held at their end values outside their ranges (the span is clamped before the lookup: ngspice's pwl() extrapolates
+*   its end segments otherwise). A table read from the sheet's curves drops into the card; until then a card's table is a labeled
+*   assumption (0 up to two junction drops, a smoothstep to 1 at the sheet's minimum supply, flat above; the defaults here are for a
+*   4.5 V part). Output limits follow the actual rails. Powered, every term is the old one: verify/macro_equiv.py (within 2 mV of the
+*   2026-12-16 macro at nominal supply); verify/macro_supply.py (the family's checker) and verify/macro_rails.py (output funded by the
+*   rails; crossed by 3 V) hold the rest. Named part cards wrap the parameterized cores (X1 ... OPAMPX gbw=... iq=... gt1=... qt1=...);
+*   a design may also instance a core directly.
+.subckt OPAMP inp inn out vcc vee params: gbw=8e6 sr=20e6 a0=1e6 p2=30e6 dhi=1.2 dlo=0.5 ro=40 renn=3.86k iq=2.5m gt1=0 gt2=1.2 gt3=2.0 gt4=3.0 gt5=4.0 gt6=4.5 gf1=0 gf2=0 gf3=0.148 gf4=0.554 gf5=0.939 gf6=1 qt1=0 qt2=1.2 qt3=2.025 qt4=2.85 qt5=3.675 qt6=4.5 qt7=36 qf1=0 qf2=0 qf3=0.156 qf4=0.5 qf5=0.844 qf6=1 qf7=1
+Bg g 0 V=pwl(min(max(V(vcc)-V(vee),{gt1}),{gt6}), {gt1},{gf1}, {gt2},{gf2}, {gt3},{gf3}, {gt4},{gf4}, {gt5},{gf5}, {gt6},{gf6})
+Ren inp in1 {renn}
+.param c1=1n
+.param gm={2*3.14159265*gbw*c1}
+.param imax={sr*c1}
+B1 0 x I={imax}*tanh({gm}*(V(in1)-V(inn))/{imax})
+C1 x 0 {c1}
+R1 x 0 {a0/gm}
+* (2026-12-17) the integrator's clamps sit on the rails' midpoint with a half-window that cannot go negative (they inverted, and
+* conducted into each other, once the rails crossed by more than 2 V); with the rails the right way round they are vcc + 1 and vee - 1
+Bxh xh 0 V=0.5*(V(vcc)+V(vee)) + 1 + 0.5*(max(V(vcc)-V(vee),0) + 0.02*ln(1+exp(-abs(V(vcc)-V(vee))/0.02)))
+Bxl xl 0 V=0.5*(V(vcc)+V(vee)) - 1 - 0.5*(max(V(vcc)-V(vee),0) + 0.02*ln(1+exp(-abs(V(vcc)-V(vee))/0.02)))
+Dxh x xh DCLAMP
+Dxl xl x DCLAMP
+G2 0 y x 0 1
+R2 y 0 1
+C2 y 0 {1/(2*3.14159265*p2)}
+* (2026-12-15) the limits held on their own side of mid-supply, as in OPAMPX (they crossed below dhi + dlo of supply span)
+Bt t 0 V=0.5*(V(vcc)+V(vee)) + max(V(vcc)-{dhi}-0.5*(V(vcc)+V(vee)),0) + 0.02*ln(1+exp(-abs(V(vcc)-{dhi}-0.5*(V(vcc)+V(vee)))/0.02))
+Bb b 0 V=0.5*(V(vcc)+V(vee)) - max(0.5*(V(vcc)+V(vee))-V(vee)-{dlo},0) - 0.02*ln(1+exp(-abs(0.5*(V(vcc)+V(vee))-V(vee)-{dlo})/0.02))
+Bo o1 0 V=V(y) - 0.15*ln(1+exp((V(y)-V(t))/0.15)) + 0.15*ln(1+exp((V(b)-V(y))/0.15))
+* (2026-12-17) the output current is funded by the rails, all of it: Bo (ground-referenced) only sets the output's open-circuit
+* voltage, and exactly the current the output delivers is taken from the positive pin (sourcing) or given to the negative pin
+* (sinking), so none reaches the output from ground. It is sourced only while the positive pin is above the output and sunk only
+* while the negative pin is below it, by construction: o1 never exceeds t <= vcc - dhi nor falls below b >= vee + dlo (with the
+* rails crossed g = 0 and the stage carries nothing), so a sourcing current needs vcc > o1 > out. The gate g scales it once
+* (high output impedance while unpowered). The quiescent current flows from the positive pin to the negative pin (never through
+* ground), iq times the card's quiescent table q(span), anchored to 1 at the sheet's table condition and run to the top of the range.
+Bro o1 o2 I=V(o1,o2)*max(V(g),1e-6)/{ro}
+Vis o2 out 0
+* (2026-12-17) the output's own steering diodes to the supply pins (ESDI, as at the inputs): reverse-biased while powered; they give
+* the output a path to its rails when the part is dead or its rails crossed (the plain core had no operating point there)
+DOP out vcc ESDI
+DON vee out ESDI
+Bq q 0 V=pwl(min(max(V(vcc)-V(vee),{qt1}),{qt7}), {qt1},{qf1}, {qt2},{qf2}, {qt3},{qf3}, {qt4},{qf4}, {qt5},{qf5}, {qt6},{qf6}, {qt7},{qf7})
+Biq vcc vee I=V(q)*{iq}
+Bsp vcc 0 I=0.5*(i(Vis)+abs(i(Vis)))
+Bsn 0 vee I=0.5*(abs(i(Vis))-i(Vis))
+.ends
+
+* (2026-12-15) OPAMPX: OPAMP plus three things the parts' sheets guarantee and the plain macro did not hold (the op-amp range audit,
+* work/inblock/oprange.py):
+*   - the input common-mode range: (V-) + vcml to (V+) - vcmh. Past it the input stage gives up the + input: the integrator is
+*     driven toward the rail on that side (2 x imax at full, a 20 mV tanh edge, so it outweighs the loop), as TI describes for its phase-reversal-protected
+*     parts ("the appropriate rail limits the output voltage", SBOS901C 7.3.2). A stage the fit relied on beyond its range now
+*     shows it, instead of following its input as an ideal part would.
+*     The term is gated on the supplies being up (above 8 V across them): with it live at zero supply, ngspice's operating point
+*     needs source stepping and falls to a transient start (2026-12-15).
+*   - the input steering diodes from each input pin to each supply pin (ESDI, about 0.6 V past a rail): an input pushed past a
+*     rail now draws current from whatever drives it, and charges the caps in that path, as the part does.
+*   - an output swing that depends on the load: the swing short of each rail is dhi (dlo) plus ro times the output current
+*     (the open-loop output resistance, as before) plus rhx (rlx) times the current on that side, fitted so that the sheet's
+*     guaranteed swing holds at both of its load points (10k and 2k for the OPA2134; the OPA1655 gives one point, 2k).
+*     Done as clamps on the output stage's internal voltage (Bt, Bb) that are explicit functions of the output pin's voltage:
+*     out <= vcc - dhi - (ro + rhx) I  <=>  o1 <= (vcc - dhi + (rhx/ro) out) / (1 + rhx/ro), and the same below.
+*   - the output current limit (isrc sourcing, isnk sinking: the sheet's short-circuit current), as the real part does it: past
+*     the limit the output current (sensed across ro) steals the gain stage's drive (4 x imax, a 1 mA edge), so the loop holds
+*     the current at the limit; gated on the supplies like the range term, and off in the operating point (time 0): there it
+*     gave ngspice false solutions (a follower into 10 ohm at 2.5 V with 0 V in). No output is near its limit at rest
+*     (oprange.py checks the operating point's currents). (2026-12-15: a series drop controlled by its own current, a tanh-limited output current and a
+*     clamp of o1 to out +- ro x the limit all stalled ngspice in the full amp; the old macro had no current limit at all.)
+.subckt OPAMPX inp inn out vcc vee params: gbw=8e6 sr=20e6 a0=1e6 p2=30e6 dhi=1.2 dlo=0.5 ro=40 renn=3.86k iq=2.5m vcml=2.5 vcmh=3.5 rhx=0 rlx=0 isrc=36m isnk=30m gt1=0 gt2=1.2 gt3=2.0 gt4=3.0 gt5=4.0 gt6=4.5 gf1=0 gf2=0 gf3=0.148 gf4=0.554 gf5=0.939 gf6=1 qt1=0 qt2=1.2 qt3=2.025 qt4=2.85 qt5=3.675 qt6=4.5 qt7=36 qf1=0 qf2=0 qf3=0.156 qf4=0.5 qf5=0.844 qf6=1 qf7=1
+Bg g 0 V=pwl(min(max(V(vcc)-V(vee),{gt1}),{gt6}), {gt1},{gf1}, {gt2},{gf2}, {gt3},{gf3}, {gt4},{gf4}, {gt5},{gf5}, {gt6},{gf6})
+DIP1 inp vcc ESDI
+DIN1 vee inp ESDI
+DIP2 inn vcc ESDI
+DIN2 vee inn ESDI
+Ren inp in1 {renn}
+.param c1=1n
+.param gm={2*3.14159265*gbw*c1}
+.param imax={sr*c1}
+B1 0 x I={imax}*tanh({gm}*(V(in1)-V(inn))/{imax}) + {imax}*(1+tanh((V(vcc)-V(vee)-8)/0.5))*(0.5*(1+tanh((V(in1)-V(vcc)+{vcmh})/0.02)) - 0.5*(1+tanh((V(vee)+{vcml}-V(in1))/0.02))) + {imax}*(1+tanh((V(vcc)-V(vee)-8)/0.5))*(0.5*(1+tanh((time-5e-9)/1e-9)))*((1+tanh((-i(Vis)-{isnk})/0.001)) - (1+tanh((i(Vis)-{isrc})/0.001)))
+C1 x 0 {c1}
+R1 x 0 {a0/gm}
+* (2026-12-17) the integrator's clamps sit on the rails' midpoint with a half-window that cannot go negative (they inverted, and
+* conducted into each other, once the rails crossed by more than 2 V); with the rails the right way round they are vcc + 1 and vee - 1
+Bxh xh 0 V=0.5*(V(vcc)+V(vee)) + 1 + 0.5*(max(V(vcc)-V(vee),0) + 0.02*ln(1+exp(-abs(V(vcc)-V(vee))/0.02)))
+Bxl xl 0 V=0.5*(V(vcc)+V(vee)) - 1 - 0.5*(max(V(vcc)-V(vee),0) + 0.02*ln(1+exp(-abs(V(vcc)-V(vee))/0.02)))
+Dxh x xh DCLAMP
+Dxl xl x DCLAMP
+G2 0 y x 0 1
+R2 y 0 1
+C2 y 0 {1/(2*3.14159265*p2)}
+.param kh={rhx/ro}
+.param kl={rlx/ro}
+* (2026-12-15) the swing limits may not cross: while the supplies span less than dhi + dlo (switch-on, switch-off) t fell below b,
+* Bo's slope turned negative between them and ngspice's timestep collapsed (a power-on run, B3, 25.7 ms: rails at +-0.18 V). Each limit
+* is now held on its own side of mid-supply by a smooth max / min (k = 20 mV), so with the supplies down the output sits at mid-supply.
+Bt0 t0 0 V=(V(vcc)-{dhi}+{kh}*V(out))/(1+{kh})
+Bb0 b0 0 V=(V(vee)+{dlo}+{kl}*V(out))/(1+{kl})
+Bt t 0 V=0.5*(V(vcc)+V(vee)) + max(V(t0)-0.5*(V(vcc)+V(vee)),0) + 0.02*ln(1+exp(-abs(V(t0)-0.5*(V(vcc)+V(vee)))/0.02))
+Bb b 0 V=0.5*(V(vcc)+V(vee)) - max(0.5*(V(vcc)+V(vee))-V(b0),0) - 0.02*ln(1+exp(-abs(0.5*(V(vcc)+V(vee))-V(b0))/0.02))
+Bo o1 0 V=V(y) - 0.15*ln(1+exp((V(y)-V(t))/0.15)) + 0.15*ln(1+exp((V(b)-V(y))/0.15))
+* (2026-12-17) the output current is funded by the rails, all of it: Bo (ground-referenced) only sets the output's open-circuit
+* voltage, and exactly the current the output delivers is taken from the positive pin (sourcing) or given to the negative pin
+* (sinking), so none reaches the output from ground. It is sourced only while the positive pin is above the output and sunk only
+* while the negative pin is below it, by construction: o1 never exceeds t <= vcc - dhi nor falls below b >= vee + dlo (with the
+* rails crossed g = 0 and the stage carries nothing), so a sourcing current needs vcc > o1 > out. The gate g scales it once
+* (high output impedance while unpowered). The quiescent current flows from the positive pin to the negative pin (never through
+* ground), iq times the card's quiescent table q(span), anchored to 1 at the sheet's table condition and run to the top of the range.
+Bro o1 o3 I=V(o1,o3)*max(V(g),1e-6)/{ro}
+Vis o3 out 0
+* (2026-12-17) the output's own steering diodes to the supply pins (ESDI, as at the inputs): reverse-biased while powered; they give
+* the output a path to its rails when the part is dead or its rails crossed (the plain core had no operating point there)
+DOP out vcc ESDI
+DON vee out ESDI
+Bq q 0 V=pwl(min(max(V(vcc)-V(vee),{qt1}),{qt7}), {qt1},{qf1}, {qt2},{qf2}, {qt3},{qf3}, {qt4},{qf4}, {qt5},{qf5}, {qt6},{qf6}, {qt7},{qf7})
+Biq vcc vee I=V(q)*{iq}
+Bsp vcc 0 I=0.5*(i(Vis)+abs(i(Vis)))
+Bsn 0 vee I=0.5*(abs(i(Vis))-i(Vis))
+.ends
+
