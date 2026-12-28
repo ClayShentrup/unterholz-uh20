@@ -369,7 +369,7 @@ public:
         built = false; brightPos = tgt.bright ? 1.0 : 0.0; shiftPos = tgt.shift ? 1.0 : 0.0; gm1 = tgt.master; gv1 = tgt.volume; g1 = tgt; update(tgt, true); reset(); gliding = false;
     }
     void reset() {
-        mainUp.reset(); mainDn.reset(); inUp.reset(); inDn.reset(); if (firOn) fir.reset(); ig3 = igL = 0;
+        mainUp.reset(); mainDn.reset(); inUp.reset(); inDn.reset(); if (firOn) fir.reset(); ig3 = igL = 0; vt2 = vt3 = 0;
 #if UH20_POWER_OS > 1
         prUp.reset(); prDn.reset();
 #endif
@@ -377,12 +377,12 @@ public:
         ledU1 = 0; ledH1 = ledTable().Hv(0); ledFresh = true; biasFresh = true; led.reset();
         // (v0.5 final, NaN poisoning) the supply and Sag first: the pair settles on its rails (a poisoned droop left them NaN through the
         // settle, and every sample after a reset diverged again)
-        vout = 0; ofade = 0; vposR = railRestP(); vnegR = railRestN(); ichP = ichN = 0; ph = 0; psin = 0; pcos = 1; isense = 0; dsag = 0; dsagF = 0; ltp.iinj = 0; ltp.Vp = LTP_V; ltp.Vn = -LTP_V;
+        vout = 0; ofade = 0; vposR = railRestP(); vnegR = railRestN(); ichP = ichN = 0; ph = 0; psin = 0; pcos = 1; isense = 0; dsag = 0; dsagF = 0; ltp.iinj = 0;
         // DC operating point of every stage, then each network charged to it
-        q1.settle(); qd.settle(); q2.settle(); q3.settle(); ltp.settle(); limReset();
+        settleStages(); limReset();
         c3m = q3.vd0; c3vC2 = 0; c3i2 = 0; rN0.initDC(0); rN1.initDC(q1.vd0); bref = q3.vd0; rN2.initDC(q2.vd0); rN3.initDC(q3.vd0); rN4.initDC(0); dN.initDC(LM_REST + limDC()); dL.initDC(qd.vd0);
         rf1 = q1.vd0; rfd = qd.vd0;
-        cpl.initDC(ltp.d20); fb.initDC(0); spk.initDC(0); vtap = 0; sks1 = sks2 = 0; lmx = lmx1 = lmx2 = 0; lmc = 0;
+        cpl.initDC(ltp.d20); fb.initDC(0); spk.initDC(0); vtap = 0; sks1 = sks2 = 0; lmx = lmx1 = lmx2 = 0; lmc = lmn = lmi = 0;
 #if UH20_REFCM
         dref.initDC(ltp.d1, ltp.d20);
 #else
@@ -592,7 +592,7 @@ public:
     //          wiper of a 10k divider across the 9 V reference (its reference lug) and ground: vth = Rf (Vp / Rg + (Vp - Vx) / (Rx + Rth)),
     //          ratiometric to the 18 V supply as the old stage was. It replaces the third gang (AD5292 + 330k) and the MCU's raise /
     //          hold (the AD5292 in the feedback) in one track
-    //   BT-AN  the bass trim's module (bassTrimR, a 1M rheostat), unchanged
+    //   BT-AN  the bass trim's module (bassTrimRD, a 1M rheostat), unchanged
     //   PAD-D  the Q2 -> Q3 pad's leg (padLegR): a 2.2M rheostat in series with LAUT's PAD-V (2.2M) and its fixed 3.57k, PAD_R0 across
     // Each module's share is its law read back through its own network, so the nominal amp is the law; at the knob's stops every
     // wiper sits on its termination (or its land). The Drive switch at knob 0.05 and its 85 ms fade are gone (they were controller
@@ -875,23 +875,22 @@ public:
     // (2026-12-16, R1) the LM3886 at 1 + RLF 2.74k / RLG 1.24k = 3.21 through the band, so the divider is RKA 1.00k / RKB 34.8k (ratio x
     // gain within 0.002 dB of the 4.02k / 1.27k at 13 it replaces; its Thevenin 972 ohm, the Sallen-Key's 20.1 Hz unchanged), and its
     // noise gain rises above the band through Rc 820 + Cc 5.6n between its inputs (rhythm.py's l_chain; TI SNOA486B, input lead-lag).
-    // Not modelled here: RLP (4.7k in series with the + input, the sheet's RB) and Rc / Cc carry no signal current while the chip holds
-    // its inputs together (the model has no input capacitance or bias current); their effect on the closed loop's response, through the
-    // chip's finite loop gain, is in DESIGN (the netlist's real against ideal and the laws to 20 kHz)
-    static constexpr double A_RKA = 1.00e3, A_RKB = 34.8e3, A_RLF = 2.74e3, A_RLG = 1.24e3, A_SKC = 0.33e-6, A_SKR1 = 16.5e3, A_SKR2 = 34.0e3, A_CLG = 100e-6;
+    // (2026-12-26) RLP (2.7k in series with the + input, the sheet's RB) and Rc 634 / Cc 8.2n between the inputs are modelled: the chip's finite
+    // loop gain leaves a voltage across them, and without them the engine was 0.12 dB under the netlist at 16 kHz (0.04 at 10 kHz), more when it clips
+    static constexpr double A_RKA = 1.00e3, A_RKB = 34.8e3, A_RLF = 2.74e3, A_RLG = 1.24e3, A_SKC = 0.33e-6, A_SKR1 = 16.5e3, A_SKR2 = 34.0e3, A_CLG = 100e-6, A_RLP = 2.7e3, A_RNC = 634, A_CNC = 8.2e-9;
     static constexpr double A_DIV = A_RKB / (A_RKA + A_RKB), A_RTH = A_RKA * A_RKB / (A_RKA + A_RKB), A_NG = 1 + A_RLF / A_RLG;
     static constexpr double OPL_GBW = 10e6, OPL_SR = 20e6, OPL_LO = -14.98, OPL_HI = 17.98, OPL_K = 0.25;   // the OPA2197 (rhythm.OPA), its +18 / -15 V limits
     static constexpr double LMP_GBW = 8e6, LMP_SR = 19e6, LMP_W = 1e9;
     // (2026-12-17, the ngrun singular audit) each macro's open-loop DC gain, the netlist's (hardware/spice/aol.py: the sheet's typical
     // at RL 2k): OPA2197 134 dB (TI SBOS737C p. 7), LM3886 115 dB (TI SNAS091C p. 4); the integrators leak at 2 pi GBW / a0
     static constexpr double A0_OPA2197 = 5011872.336272722, A0_LM3886 = 562341.3251903491;
-    double vtap = 0, skb0 = 1, skb1 = 0, skb2 = 0, ska1 = 0, ska2 = 0, sks1 = 0, sks2 = 0, lmx = 0, lmc = 0, lmx1 = 0, lmx2 = 0;   // (lmx1, lmx2: the integrator's last samples, for the start)
+    double vtap = 0, skb0 = 1, skb1 = 0, skb2 = 0, ska1 = 0, ska2 = 0, sks1 = 0, sks2 = 0, lmx = 0, lmc = 0, lmx1 = 0, lmx2 = 0, lmn = 0, lmi = 0;   // (lmx1, lmx2: the integrator's last samples, for the start; lmn, lmi: Cc's voltage and current)
     // the Sallen-Key from the divider's Thevenin (A_DIV v, A_RTH): s^2 C1 C2 R1 R2 / (s^2 C1 C2 R1 (R2 + Rth) + s (C1 R1 + C2 R1 + C1 Rth) + 1)
     static void skPoly(double b[3], double a[3]) {
         const double C = A_SKC; b[0] = C * C * A_SKR1 * A_SKR2; b[1] = b[2] = 0; a[0] = C * C * A_SKR1 * (A_SKR2 + A_RTH); a[1] = C * A_SKR1 + C * A_SKR1 + C * A_RTH; a[2] = 1;
     }
     inline double lmPost(double u) {
-        if (!(jk::fin(u) && jk::fin(lmx) && jk::fin(lmc))) { lmx = lmx1 = lmx2 = lmc = jk::kNaN; return jk::kNaN; }   // (2026-12-23) as opRail
+        if (!(jk::fin(u) && jk::fin(lmx) && jk::fin(lmc) && jk::fin(lmn))) { lmx = lmx1 = lmx2 = lmc = lmn = jk::kNaN; return jk::kNaN; }   // (2026-12-23) as opRail
         const double lo = -(vnegR - DROP), hi = vposR - DROP, k = LMK;
         auto rail = [&](double v, double& d) {
             if (v > hi - k) { const double e = std::exp(-(v - (hi - k)) / k); d = e; return hi - k * e; }
@@ -902,17 +901,20 @@ public:
         const double T = ltp.lm.T, ac = T / (A_CLG * (A_RLF + A_RLG)), ic = 1 / (1 + ac), kg = A_RLG / (A_RLF + A_RLG), kc = A_RLF / (A_RLF + A_RLG);
         const double bm = kg + kc * ac * ic, cm = kc * lmc * ic;
         if (!UH20_LM_MACRO) { const double vo = rail((u - cm) / bm, d); lmc = (lmc + ac * vo) * ic; return vo; }
+        // between the inputs: w = u less the feedback network's open-circuit voltage; Rc + Cc draw i = (w - vE) gn through RLP and the network's own
+        // resistance bm RLF, and the chip sees w - i (RLP + bm RLF). Cc by the trapezoidal rule, vE its voltage less this sample's current
+        const double hn = 0.5 * T / A_CNC, rn = A_RLP + bm * A_RLF, gn = 1 / (rn + A_RNC + hn), an = rn * gn, vE = lmn + hn * lmi, un = (u - cm) * (1 - an) + an * vE, bn = bm * (1 - an);
         const double ta = 2 * kPi * LMP_GBW / LMP_SR, tS = T * LMP_SR, tW = T * LMP_W, tL = T * 2 * kPi * LMP_GBW / A0_LM3886;
         double xl = lo - 2, xh = hi + 2, x = std::clamp(3 * (lmx - lmx1) + lmx2, xl, xh);   // (2026-12-24, speed) from the quadratic extrapolation
         for (int it = 0; it < 80; ++it) {
-            const double vo = rail(x, d), th = jk::LongTailPair::tanhExact(ta * (u - bm * vo - cm));
-            const double F = x - lmx - tS * th + tW * (x - vo) + tL * x, dF = 1 + tS * ta * (1 - th * th) * d * bm + tW * (1 - d) + tL;
+            const double vo = rail(x, d), th = jk::LongTailPair::tanhExact(ta * (un - bn * vo));
+            const double F = x - lmx - tS * th + tW * (x - vo) + tL * x, dF = 1 + tS * ta * (1 - th * th) * d * bn + tW * (1 - d) + tL;
             if (F > 0) xh = x; else xl = x;
             double xn = x - F / dF;
             // (2026-12-24, speed) the error left after a Newton step s is |F''| s^2 / (2 F') to first order: off the knees F'' is the tanh's,
-            // under 2 tS (ta bm)^2 (|th| + ta bm |s|), and a step it puts within 1e-10 V of the root is final (at an edge of the bracket too).
+            // under 2 tS (ta bn)^2 (|th| + ta bn |s|), and a step it puts within 1e-10 V of the root is final (at an edge of the bracket too).
             // On a knee, as before
-            const double sn = std::abs(xn - x), q = ta * bm;
+            const double sn = std::abs(xn - x), q = ta * bn;
             const bool lin = d == 1 && xn <= hi - k && xn >= lo + k && tS * q * q * (std::abs(th) + q * sn) * sn * sn < 1e-10 * dF;
             if (!lin && !(xn > xl && xn < xh)) xn = 0.5 * (xl + xh);
             const double st = std::abs(xn - x);
@@ -920,7 +922,7 @@ public:
             if (done) break;
             if (it == 79) ++missed;
         }
-        lmx2 = lmx1; lmx1 = lmx; lmx = x; const double vo = rail(x, d); lmc = (lmc + ac * vo) * ic; return vo;
+        lmx2 = lmx1; lmx1 = lmx; lmx = x; const double vo = rail(x, d), in = (u - cm - bm * vo - vE) * gn; lmn = vE + hn * in; lmi = in; lmc = (lmc + ac * (vo + in * A_RLF)) * ic; return vo;
     }
     static constexpr double KREC = 1.0 / 20;   // speaker output to the cab simulator's input (19.1k/1k divider)
     // The output's calibration, not a part of the circuit: the plug-in reads the REC or AMP jack as an interface would, 2.4 V peak
@@ -966,6 +968,25 @@ public:
     static constexpr bool kLedExact = UH20_LED_EXACT;
     static int osFor(double sr) { return kRef || sr < 80000 ? UH20_OS : std::max(1, sr < 160000 ? UH20_OS / 2 : UH20_OS / 4); }
     int OS = UH20_OS;
+    // (0.5.0) Q2's and Q3's gates return to their calibration trimmers' nodes, not to ground: 2.49k beside 57.6k and the trimmer's 25k, with
+    // 10 uF at Q2 and 100 uF at Q3. A gate that conducts charges that capacitor too, and it takes 24 ms and 0.24 s to come back. vt2, vt3:
+    // the two nodes' voltages about their rest (1 / R3's bottom leg is gPad); integrated with this sample's gate voltage
+    static constexpr double TQ_R = 1 / (1 / 2490.0 + 1 / 82600.0), TQ2_C = 10e-6, TQ3_C = 100e-6, Q2_RG = 100e3;
+    double vt2 = 0, vt3 = 0, gPad = 0, kt2 = 0, kt3 = 0;
+    // (0.5.0) every preamp stage and both of the pair's rails run through 100 ohm into 220 uF (22 ms): Q1 with the Drive stage and the
+    // limiter's rest divider, Q2, Q3, the pair's plus and minus. dp1 .. dpn: what each 100 ohm drops, at rest and as the current moves
+    static constexpr double DD_R = 100, RLMR = 118.2e3;
+    double dp1 = 0, dp2 = 0, dp3 = 0, dpp = 0, dpn = 0, kdd = 0;
+    double iDd1() const { return (q1.Vdd - q1.vd) / q1.Rd + (qd.Vdd - qd.vd) / qd.Rd + q1.Vdd / RLMR; }
+    void settleStages() {   // the operating point with its supply filters: each supply at what its own current leaves it
+        dp1 = dp2 = dp3 = dpp = dpn = 0;
+        for (int it = 0; it < 12; ++it) {
+            q1.Vdd = qd.Vdd = VPRE - dp1; q2.Vdd = VPRE - dp2; q3.Vdd = VPRE - dp3; ltp.Vp = LTP_V - dpp; ltp.Vn = -LTP_V + dpn;
+            q1.settle(); qd.settle(); q2.settle(); q3.settle(); ltp.settle();
+            dp1 = DD_R * iDd1(); dp2 = DD_R * (q2.Vdd - q2.vd) / q2.Rd; dp3 = DD_R * (q3.Vdd - q3.vd) / q3.Rd;
+            dpp = DD_R * (2 * ltp.Vp - ltp.d1 - ltp.d2) / ltp.Rd; dpn = DD_R * (ltp.vt - ltp.Vn) / ltp.Rt;
+        }
+    }
     double ig3 = 0, igL = 0;   // Q3's and the pair's first gate's currents (junction and capacitances), injected back into their gate networks
     // (v0.5, the onset fold) the input: the jack's 1.8M bleeder (RJK, netlist and BOM only: an ideal source holds the node), a 47 nF
     // film capacitor (CIN0) into the input follower's 2.2M (1.5 Hz, -0.03 dB at 20 Hz; the hardware's input is AC-coupled, so a DC
@@ -1003,7 +1024,7 @@ public:
     static constexpr double C3_GI = C3_RINF / C3_RINV;
     double c3Beta = 0, c3m = 0, c3kInv = 0, c3vC2 = 0, c3i2 = 0, c3g2 = 1;   // beta; the inverter's coupling (its input's DC); its rate; the summer's R2 / C2 state
     jk::LongTailPair ltp;
-    jk::Network<12> rN1;  // Q1 drain's follower -> 6.8k -> 470 -> A -> Mark III stack -> LAUT (bright) -> its mute -> the bass trim -> Q2's gate (100k)
+    jk::Network<13> rN1;  // Q1 drain's follower -> 6.8k -> 470 -> A -> Mark III stack -> LAUT (bright) -> its mute -> the bass trim -> Q2's gate (100k)
     jk::Network<3> rN2;
     // (round 8, 2026-11-29) the MCU sets a digital pot from LAUT and ANTRIEB (the Volume pot's and the Drive pot's second gangs, read by
     // its ADC): the Q2 -> Q3 pad's bottom leg, 1k plus a 100k digital pot, resting at 5.8k (6.8k: the pad as before, so the clean
@@ -1015,8 +1036,8 @@ public:
     // 'Full 20s', which the circuit meets at Volume 7.5 / Master 7.5 with the pad at rest (THD within 2 dB at -36..-6 dBFS, compression
     // within 0.7 dB), so Volume has no pad term of its own any more: round 8's Volume term was for a JTM45 crunch, now withdrawn)
     // (2026-12-15, topology B: no controller, no digital pots, no follower) the trim's r is two specific-taper 1M rheostat modules (see
-    // bassTrimR), unscaled: 15n || (205n + r) into Q2's 100k gate leak, as round 9 built it
-    static constexpr double BT_CA = 15e-9, BT_CB = 205e-9;
+    // bassTrimRV, bassTrimRD), unscaled, into Q2's 100k gate leak; since 2026-12-26 each module behind its own capacitor: 15n || (205n + rv) || (68n + rd)
+    static constexpr double BT_CA = 15e-9, BT_CB = 205e-9, BT_CD = 68e-9;
 #if UH20_TUNE
     static inline double DW_K = std::getenv("DWK") ? std::atof(std::getenv("DWK")) : 2.5;
 #else
@@ -1110,14 +1131,17 @@ public:
                                          0.0479941, 0.0337243, 0.0330923, 0.0263062, 0.0207825, 0.0105302, 0.00377889, 0.00374677, 0.00297744, 0};
     static constexpr double BT_RT = 1e6, BT_RS = 249, BT_RQ = 1.74e6;   // the modules' track, ANTRIEB's series resistor and the one across
     static double btTab(const double* T, double x) { x = clampd(x, 0, 1) * 20; const int i = std::min(19, (int)x); return T[i] + (T[i + 1] - T[i]) * (x - i); }
-    static double bassTrimR(double volume, double drive) {   // drive: the circuit position (p.drive); the module sits on ANTRIEB's shaft
-        const double rv = Pots::RE + BT_RT * btTab(BT_LA, volume / 10), rd0 = BT_RS + Pots::RE + BT_RT * btTab(BT_AN, driveKnobFor(drive) / 10),
-                     rd = rd0 * BT_RQ / (rd0 + BT_RQ);
-        return rv * rd / (rv + rd);
+    // (2026-12-26) each module has its own capacitor: 15n || (205n + rv) || (68n + rd). With one capacitor behind both, Volume 10 and Drive 10 put
+    // 220n on Q2's gate, whose 100k took a loud passage's grid charge back in 22 ms and left the next note weak; now 83n
+    static double bassTrimRV(double volume) { return Pots::RE + BT_RT * btTab(BT_LA, volume / 10); }
+    static double bassTrimRD(double drive) {   // drive: the circuit position (p.drive); the module sits on ANTRIEB's shaft
+        const double rd0 = BT_RS + Pots::RE + BT_RT * btTab(BT_AN, driveKnobFor(drive) / 10);
+        return rd0 * BT_RQ / (rd0 + BT_RQ);
     }
-    // the same, kept while its two knobs stay (a tone knob rebuilds the stack without them)
-    double bassTrimAt(double volume, double drive) const { if (!(volume == btV && drive == btD)) { btR = bassTrimR(volume, drive); btV = volume; btD = drive; } return btR; }
-    mutable double btV = -1, btD = -1, btR = 0;
+    // the same, kept while its knob stays (a tone knob rebuilds the stack without them)
+    double bassTrimV(double volume) const { if (volume != btV) { btRV = bassTrimRV(volume); btV = volume; } return btRV; }
+    double bassTrimD(double drive) const { if (drive != btD) { btRD = bassTrimRD(drive); btD = drive; } return btRD; }
+    mutable double btV = -1, btD = -1, btRV = 0, btRD = 0;
 #if UH20_TUNE
     static inline double DOP_K = std::getenv("DOPK") ? std::atof(std::getenv("DOPK")) : 0.5;
     static inline double DOP_LEAD = std::getenv("DOPX") ? std::atof(std::getenv("DOPX")) : -3.4, DOP_BASE = std::getenv("DOPB") ? std::atof(std::getenv("DOPB")) : 1.25, DOP_LO = std::getenv("DOPLO") ? std::atof(std::getenv("DOPLO")) : 6.0, DOP_HI = std::getenv("DOPHI") ? std::atof(std::getenv("DOPHI")) : 10.0;
@@ -1438,10 +1462,10 @@ public:
     struct ClipParts { double Rs = 4.7e3, Vsat = 13.5, VK = 2.61, G0 = UH20_G0, Gmax = 37.58; } cp;   // (v0.5) Gmax: the PGA2311PA's +31.5 dB (its range -95.5..+31.5 dB in 0.5 dB steps; the 1/4 and x4 around it cancel); the model moves it continuously, which is the limit of the controller ramping it in 0.5 dB steps at zero crossings (no zipper)
 #endif
 #if UH20_TUNE
-    static constexpr double CLIP_CIN = 1e-6, CLIP_GMIN = 0.035;
+    static constexpr double CLIP_CIN = 0.62e-6, CLIP_GMIN = 0.035;
     static inline const double CLIP_EASE = std::getenv("CEASE") ? std::atof(std::getenv("CEASE")) : 0.5;
 #else
-    static constexpr double CLIP_CIN = 1e-6, CLIP_GMIN = 0.035, CLIP_EASE = 0.5;
+    static constexpr double CLIP_CIN = 0.62e-6, CLIP_GMIN = 0.035, CLIP_EASE = 0.5;
 #endif   // (round 9) CLIP_GMIN: the PGA2311's -29 dB with the x1/4 and x4 (the return at +29 dB)
     // (v0.5, the held-out check, 2026-12-03) CLIP'S ESTIMATE OF THE DISTORTION: a playing table. The controller used to read a table of
     // the 196 Hz sine's -35 dB THD onset; that misses the Drive branch's limiter and every stage that stays clean on a sine until late
@@ -2316,24 +2340,26 @@ public:
             vnegR += (ichN - in) / (CRES * FSI * PR);
             // Sag: the speaker current, full-wave rectified and smoothed, sets the current the transconductor pulls from the regulator's
             // adjust node (limited); the rail falls by that current times R2, through R2 || Cadj
+            dpp += kdd * (DD_R * (2 * ltp.Vp - ltp.d1 - ltp.d2) / ltp.Rd - dpp); dpn += kdd * (DD_R * (ltp.vt - ltp.Vn) / ltp.Rt - dpn); ltp.Vp = LTP_V - dpp; ltp.Vn = -LTP_V + dpn;
             if (son) {
                 isense += (std::abs(il) - isense) / (SAG_TS * FSI * PR);
                 const double tg = xsag * sp.Dmax * std::tanh(sp.Reff * isense / sp.Dmax);
                 dsag += (tg - dsag) * (1 / (sp.Rr * sp.C) + (tg > dsag ? 1 / (sp.Ra * sp.C) : 0)) / (FSI * PR);
                 dsagF += (dsag - dsagF) / (RAILF_T * FSI * PR);
-                ltp.Vn = -LTP_V + sp.kL * dsagF; ltp.Vp = LTP_V - sp.kP * sp.kL * dsagF;
+                ltp.Vn += sp.kL * dsagF; ltp.Vp -= sp.kP * sp.kL * dsagF;
             }
         } else {   // the same with the divisions as precomputed reciprocals
             const double il = spkI(vout), ip = (il > 0 ? il : 0) + IQP, in = (il < 0 ? -il : 0) + IQN;
             chargePair(vsec, vposR, vnegR, ichP, ichN);
             vposR += (ichP - ip) * kres;
             vnegR += (ichN - in) * kres;
+            dpp += kdd * (DD_R * (2 * ltp.Vp - ltp.d1 - ltp.d2) / ltp.Rd - dpp); dpn += kdd * (DD_R * (ltp.vt - ltp.Vn) / ltp.Rt - dpn); ltp.Vp = LTP_V - dpp; ltp.Vn = -LTP_V + dpn;
             if (son) {
                 isense += (std::abs(il) - isense) * ksense;
                 const double tg = xsag * sp.Dmax * std::tanh(sp.Reff * isense / sp.Dmax);
                 dsag += (tg - dsag) * (tg > dsag ? kat : krt);
                 dsagF += (dsag - dsagF) * krail;
-                ltp.Vn = -LTP_V + sp.kL * dsagF; ltp.Vp = LTP_V - sp.kP * sp.kL * dsagF;
+                ltp.Vn += sp.kL * dsagF; ltp.Vp -= sp.kP * sp.kL * dsagF;
             }
         }
         UH20_LAP(10);
@@ -2449,6 +2475,7 @@ public:
     inline double ampF3(Front& F) {
         double b1;
         {
+            dp1 += kdd * (DD_R * iDd1() - dp1); q1.Vdd = qd.Vdd = VPRE - dp1;
             const double bi = F.b1, bcl0 = F.bcl0, bs = buf(qd.vd);
 #if UH20_PROBE
             pr[8] = bs; pr[9] = bi;
@@ -2484,15 +2511,15 @@ public:
         // sits about 1 V low at Volume 10 / Master 10). Before, Q2's, Q3's and the pair's clamps held the gate without the current
         // reaching the capacitors. Q2's drain load sees Q3's gate current from the sample before (it reaches Q2's drain only through 22 nF)
         // (2026-12-15, topology B) one network from the drain follower to Q2's gate: the gate current goes back into the stack, the trim and LAUT
-        const double w = (upShare() > 0 && upAt() == 1) ? rN1.injV(b1) * upA : rN1.injV(b1), r2 = rN1.Zi;   // (probe) the upstream hold at Q2's gate
+        const double r2 = rN1.Zi, w = ((upShare() > 0 && upAt() == 1) ? rN1.injV(b1) * upA : rN1.injV(b1)) + r2 * vt2 / Q2_RG;   // (probe) the upstream hold at Q2's gate
         UH20_LAP(5);
-        B.b1 = b1; B.in = {w, r2, rN2.portG(), rN2.portJi(-ig3)};
+        B.b1 = b1; B.in = {w, r2, rN2.portG(), rN2.portJi(vt3 * gPad - ig3)};
     }
     inline void ampB2(Back& B) {
-        const double d2 = q2.vd;
-        rN1.process(B.b1, -q2.igate);
+        const double d2 = q2.vd; dp2 += kdd * (DD_R * (q2.Vdd - d2) / q2.Rd - dp2); q2.Vdd = VPRE - dp2;
+        const double i2 = vt2 / Q2_RG - q2.igate, vg2 = rN1.injV(B.b1) + rN1.Zi * i2; rN1.process(B.b1, i2); vt2 += kt2 * ((vg2 - vt2) / Q2_RG - vt2 / TQ_R);
         UH20_LAP(6);
-        double g3 = rN2.injV(d2), r3 = rN2.Zi;
+        double r3 = rN2.Zi, g3 = rN2.injV(d2) + r3 * vt3 * gPad;
 #if UH20_PROBE
         pr[0] = d2; pr[1] = g3;
 #endif
@@ -2503,7 +2530,7 @@ public:
         B.in = {g3, r3, 0, 0};
     }
     inline double ampB3([[maybe_unused]] Back& B) {
-        const double vd3 = q3.vd, d2 = q2.vd; ig3 = q3.igate;
+        const double vd3 = q3.vd, d2 = q2.vd; ig3 = q3.igate; dp3 += kdd * (DD_R * (q3.Vdd - vd3) / q3.Rd - dp3); q3.Vdd = VPRE - dp3;
         double b3;
         {   // (C3) the inverter, the summer (its rails: an OPA2197 half on +18 / -15 V, about 0 V)
             const double w = -C3_GI * (vd3 - c3m), vcm = q3.fbC + q3.fbK * vd3;
@@ -2511,7 +2538,7 @@ public:
             c3vC2 += (i2 + c3i2) / c3g2; c3i2 = i2; c3m += c3kInv * (vd3 - c3m);
             b3 = q3.vd0 + softRail(-C3_RF * (w / C3_R1 + i2), -14.98, 17.98, 0.25);
         }
-        rN2.process(d2, -ig3);
+        { const double i3 = vt3 * gPad - ig3, vg3 = rN2.injV(d2) + rN2.Zi * i3; rN2.process(d2, i3); vt3 += kt3 * ((vg3 - vt3) * gPad - vt3 / TQ_R); }
 #if UH20_PROBE
         pr[2] = B.in.vth; pr[3] = q3.vd;
 #endif
@@ -2626,10 +2653,10 @@ public:
             // (2026-12-15, topology B) LAUT's mute module (MUTE_RV), its CW lug on the level wiper (7), its wiper (8) driving the trim
             n.R(7, 8, Pots::LAUT_RSER + g.mTop); n.R(8, -1, g.mBot);   // LAUT_RSER (0) in series with its CW lug
             // (round 9) the crunch's bass trim, ahead of Q2 and Q3 (where the crunch's low E broke up as early as the high one: P3): Q2's
-            // coupling is 15n alone in parallel with 205n through r (bassTrimR: LAUT's and ANTRIEB's trim modules), into Q2's 100k gate
+            // coupling is 15n alone in parallel with 205n through LAUT's trim module and 68n through ANTRIEB's, into Q2's 100k gate
             // leak: a shelf that takes about 4 dB off the low E against the high E; r at its 2 ohm end below Volume 5 (the clean keeps its 220n).
             // (2026-12-15, topology B) unscaled and unbuffered again, as round 9 built it: no follower, no replica
-            n.C(8, 11, BT_CA); n.C(8, 10, BT_CB); n.R(10, 11, bassTrimAt(p.volume, p.drive)); n.R(11, -1, 100e3);     // 11 = Q2 gate
+            n.C(8, 11, BT_CA); n.C(8, 10, BT_CB); n.R(10, 11, bassTrimV(p.volume)); n.C(8, 12, BT_CD); n.R(12, 11, bassTrimD(p.drive)); n.R(11, -1, 100e3);     // 11 = Q2 gate
             n.out = 11;
     }
     // (probe) a TUNE build's env override of a part value; the release build uses the value as written
@@ -2910,7 +2937,7 @@ public:
         const double fs = FSI;
         if (first) { netIn(rN0); rN0.build(fs); }
         // ---- rhythm Q1: J201, Rd 68k; source 3.3k then 1.5k || 0.68u (Shift: + 22u)
-        q1.Vdd = VPRE; q1.Rd = 68e3;
+        q1.Vdd = VPRE - dp1; q1.Rd = 68e3;
         // (v0.5, the knob walks) TIEF's 22u joins through its contact, in its ground leg with a 100k bleed across the contact (so, open,
         // the capacitor sits charged to the source's DC), and the contact glides with TIEF's others (shiftPos): switched at once, the
         // 22u took the source's AC voltage in one sample (the engine kept the combined capacitor's voltage and scaled its current 33x)
@@ -2918,9 +2945,9 @@ public:
         if (bfQ1.moved(fresh, {shiftPos})) { netQ1Src(q1.src, shiftPos); q1.build(fs); }
         // Q1 drain -> 4.7k -> A; Mark III stack from A (250p, 250k treble, 100k slope, 0.1u, 0.047u, 250k bass, 25k mid); w -> Volume
         if (bfStack.moved(fresh, {p.volume, p.drive, p.treble, p.middle, p.bass, brightPos})) { rebuild(rN1, fs, fresh, [&](auto& n) { netStack(n, p, brightPos); }); gc2.vOff = go2.at(rN1.rOut); }
-        if (fresh) { q2.Vdd = VPRE; q2.Rd = 47e3; netQ23Src(q2.src); q2.build(fs); }
-        if (bfPad.moved(fresh, {p.volume, p.drive})) { const double r = padR(p, 0); rebuild(rN2, fs, fresh, [&](auto& n) { netPad(n, r); }); gc3.vOff = go3.at(rN2.rOut); }   // (C3) the pad holds nothing: Clip's hold is Q3's feedback
-        if (fresh) { q3.Vdd = VPRE; q3.Rd = 47e3; netQ3SrcC3(q3.src); q3.srcRs = C3_RS; q3.srcNode = 1; q3.build(fs); }
+        if (fresh) { q2.Vdd = VPRE - dp2; q2.Rd = 47e3; netQ23Src(q2.src); q2.build(fs); }
+        if (bfPad.moved(fresh, {p.volume, p.drive})) { const double r = padR(p, 0); rebuild(rN2, fs, fresh, [&](auto& n) { netPad(n, r); }); gPad = 1 / r; gc3.vOff = go3.at(rN2.rOut); }   // (C3) the pad holds nothing: Clip's hold is Q3's feedback
+        if (fresh) { q3.Vdd = VPRE - dp3; q3.Rd = 47e3; netQ3SrcC3(q3.src); q3.srcRs = C3_RS; q3.srcNode = 1; q3.build(fs); }
         // Clip's settings: the knob, SUMME (the bias) and the test hooks (a NaN cap, the shipped one, reads as 1e9)
         const bool clipMoved = bfClip.moved(fresh, {p.clip, p.master, std::isnan(clipCapTestDb) ? 1e9 : clipCapTestDb, biasZeroTest ? 1.0 : 0.0});
         if (clipMoved) { ctl = clipController(p); c3Beta = c3BetaFor(p); }
@@ -2955,7 +2982,7 @@ public:
               gDrvT = ctl.gDrv; gMkT = ctl.gMk; kXT = ctl.kX; postGT = 1.0;   /* (C3) the summer and MK's x2 make the hold up */ upA = std::pow(10.0, upShare() * clipTrimDb(p) / 20);
               if (clipSnap || !con || snap) { clipSnap = false; gDrv = gDrvT; gMk = gMkT; gProd = gDrvT * gMkT; kX = kXT; } if (biasSnapPost || snap) { biasSnapPost = false; postG = postGT; } }
             if (fresh) { const double tx = ClipPots::CX * (ClipPots::XR + 2 * ClipPots::RE); cxc.firstOrder(0, tx, 1, tx, K); }   // CLIP-X's clean lug: CX into the track
-            if (fresh) ccin.firstOrder(0, CLIP_CIN * 22.05e3, 1, CLIP_CIN * 22.05e3, K); // (R156, R164) 1 uF into the block's divider (6.65k + 15.4k): 7.2 Hz, over in 22 ms (2.2 uF into 100k kept a loud note's mean for 0.2 s, and with it the LEDs' bias)
+            if (fresh) ccin.firstOrder(0, CLIP_CIN * 22.05e3, 1, CLIP_CIN * 22.05e3, K); // (R156, R164) 0.62 uF into the block's divider (6.65k + 15.4k): 11.6 Hz, over in 14 ms (1 uF until 2026-12-26; 2.2 uF into 100k kept a loud note's mean for 0.2 s, and with it the LEDs' bias)
         }
         if (fresh) bfMaster.any = false;
         masterNet(p.master, fs);
@@ -2996,7 +3023,7 @@ public:
             if (std::getenv("DSHOW")) std::fprintf(stderr, "Drive J201: Vb %.4f, rest drain %.4f V\n", dp.Vb, restVd(dp.Vb));
         }
 #endif
-        if (fresh) { qd.Vdd = VPRE; qd.Rd = dp.Rd; qd.vgBias = dp.Vb; netDriveSrc(qd.src); qd.build(fs); }
+        if (fresh) { qd.Vdd = VPRE - dp1; qd.Rd = dp.Rd; qd.vgBias = dp.Vb; netDriveSrc(qd.src); qd.build(fs); }
         if (fresh && dp.Cs == 0) {   // the rest drain voltage at this bias (the blend reads the stage about it, as its coupling would), states untouched
             double lo = 0, hi = VPRE / dp.Rd; for (int it = 0; it < 60; ++it) { const double m = 0.5 * (lo + hi), sv = m * dp.Rs; if (qd.jxid(dp.Vb - sv, VPRE - dp.Rd * m - sv) > m) lo = m; else hi = m; }
             qd.vd0 = VPRE - dp.Rd * 0.5 * (lo + hi);
@@ -3059,7 +3086,7 @@ public:
         // (v0.5 final, the review) switched off while still drooping, the circuit keeps running (its target at 0) until the droop has
         // recovered at its own rate: snapping the pair's rails back stepped the output (Sag 10 -> 0 on a note at lead2: -31 dBFS above 3 kHz)
         son = p.sag > 0 || std::abs(dsag) > 1e-5 || std::abs(dsagF) > 1e-5; xsag = Pots::sagFrac(p.sag, sp.law); ksag = sp.Reff * xsag;
-        if (!son) { isense = 0; dsag = 0; dsagF = 0; ltp.Vp = LTP_V; ltp.Vn = -LTP_V; }
+        if (!son) { isense = 0; dsag = 0; dsagF = 0; ltp.Vp = LTP_V - dpp; ltp.Vn = -LTP_V + dpn; }
         // cab simulator: Sallen-Key high-pass, two MFB band-passes summed in, two Sallen-Key low-passes (active filters on E96 values),
         // fitted through this circuit at Volume 5, Treble 3, Middle 7, Bass 5, Presence 5, Master 6.5 to the measured studio clean
         // tone: 1.39 dB rms, 60 Hz - 12.5 kHz
@@ -3068,7 +3095,7 @@ public:
         cp1.bp2(276.845, 1.4134, fs); a1 = std::pow(10.0, 10.5098 / 20) - 1;
         cp2.bp2(2791.552, 2.7093, fs); a2 = std::pow(10.0, 9.8481 / 20) - 1;
         clp1.lp2(4855.70, 1.1474, fs); clp2.lp2(4855.70, 1.1474, fs);
-        kgain = 1 - std::exp(-1 / (GLIDE_TAU * srate)); gc1.vOff = jk::gateOff(IN_STOP); gcL.vOff = jk::gateOff(rN4.rOut);
+        kdd = 1 / (DD_R * 220e-6 * fs); kt2 = 1 / (TQ2_C * fs); kt3 = 1 / (TQ3_C * fs); kgain = 1 - std::exp(-1 / (GLIDE_TAU * srate)); gc1.vOff = jk::gateOff(IN_STOP); gcL.vOff = jk::gateOff(rN4.rOut);
         }
         if (bfTrim.moved(fresh, {p.trimDb})) gout = std::pow(10.0, p.trimDb / 20) / VFS;   // REC and AMP read with the same calibration (v0.4.0: 0.5 V and 2 V)
         if (first) { ivs = ivs1 = p.inputVolts; gcur = gcur1 = gout; }

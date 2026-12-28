@@ -381,17 +381,17 @@ DRIVE = dict(dcc=5.6e-9, dcc2=0.68e-9, drtop=0.0, drbot=82e3, drstop=47e3, drs=6
 # defaults are the card's part, trimmed. kn may set lim_voff alone: lim_vcmin follows it unless given.
 LIM = dict(cin=13.3e-9, lsh=82.5e3, ra=88.7e3, rb=10e3, g=1 + 13.7e3 / 1.30e3, rg=1e6, ratt=150e3, rrel=100e3, ca=1e-6, rsm=100.0, csm=1e-6, k=0.7, voff=1.6, thr=1.35, vcmin=-2.5, vcmax=0.0, rgain=1.30e3, cgain=47e-6, rbott=330e3, lo_db=8.0, detg=38.3 / 20.0, rtopt=165e3,
            lm_lo=-15.0, lm_hi=18.0, lm_rest=18.0 * 18.2e3 / (100e3 + 18.2e3), lm_rb=1e6, lm_cc=1e-6)   # the +18 / -15 V pair, the rest 2.77 V (100k / 18.2k from 18 V; R164: it centers BLMK's swing on a pulse train)
-# (round 9) the crunch's bass trim at Q2's coupling (the engine's BT_*): 15n || (205n + r from LAUT's gang)
+# the crunch's bass trim at Q2's coupling (the engine's BT_*): 15n || (205n + rv, LAUT's module) || (68n + rd, ANTRIEB's)
 # (round 9) the Drive branch in the blend summer: +2 dB (an op-amp summer), and the MCU's digital pot from ANTRIEB easing in -5 dB over 6..10
 DOP = dict(base=1.25, k=0.5, lo=6.0)   # (round 10b) +1.25 dB, less half the Drive pot's own gain into the stage above Drive 6: the law DRV-O's
 # table is made to (pots.dop_law); the netlist takes DRV-O's own gain (pots.dop)
-# (2026-12-15, topology B) r = rv || rd, two 1M specific-taper rheostat modules: LAUT's (a third module on its shaft) and ANTRIEB's (249 ohm
-# in series, 1.74M across the pair), unscaled, with no follower and no replica (the engine's bassTrimR, its tables BT_LA / BT_AN)
-BT = dict(ca=15e-9, cb=205e-9)
+# (2026-12-15, topology B; since 2026-12-26 each behind its own capacitor) two 1M specific-taper rheostat modules: LAUT's (a third module on its shaft) and ANTRIEB's (249 ohm
+# in series, 1.74M across the pair), unscaled, with no follower and no replica (the engine's bassTrimRV and bassTrimRD, their tables BT_LA / BT_AN)
+BT = dict(ca=15e-9, cb=205e-9, cd=68e-9)
 OPA2134 = dict(gbw=8e6, sr=20e6, part="OPA2134")   # OPA2134 on +/-15 V: 8 MHz, 20 V/us, output within about 1.5 V of its rails
 def bass_trim_r(kn):
-    """the crunch trim's r (ohms): LAUT's and ANTRIEB's trim modules (Engine::bassTrimR, their tables), read from the engine via clip_ctl"""
-    return kn["_ctl"]["bt_r"]
+    """the crunch trim's two modules (ohms): LAUT's and ANTRIEB's (Engine::bassTrimRV, bassTrimRD, their tables), read from the engine via clip_ctl"""
+    return kn["_ctl"]["bt_rv"], kn["_ctl"]["bt_rd"]
 # SAG parts (v0.5), as SagParts in the engine
 SAG = dict(reff=42.35, ra=33e3, rr=100e3, c=1e-6, kl=1.0, kp=22e3 / (2 * 30e3), dmax=8.47)   # (v0.5 final, 2026-12-16) Sag 10's brown-out up to 6 dB (the rulings)
 # CLIP parts (v0.5, the character Clip): the LED string's series resistor and the drive op-amp's swing (the engine's ClipParts). The
@@ -414,7 +414,7 @@ def clip_ctl(panel):
 # CLW, CLR and CLX pass a pulse train's swing about ground, and CO and the blend keep a pulse train inside +18 / -15 V. The LEDs see
 # the voltage they saw (CLIP-D's and CLIP-R's networks carry the ratio). It replaces the +3.0 V rest (R108 item 2: it centered a one-sided
 # swing at full level; a pulse of the other polarity ran into the upper limit)
-CK_A, CK_B, CK_C = 6.65e3, 15.4e3, 1e-6
+CK_A, CK_B, CK_C = 6.65e3, 15.4e3, 0.62e-6
 CK_G, CK_F = 10.0e3, 16.5e3
 CK = CK_B / (CK_A + CK_B)
 RCS_NET = 3880.0   # E192 (0.1 %): with CLIP-D's summing node's Thevenin (821.2 ohm, option b's network) the engine's Rs, 4.7k, to +0.026 %
@@ -880,11 +880,13 @@ RV2 vw 0 {vb:.6g}
 *   that lug from knob {pots.MUTE_KM:g} up and down its track to ground below (pots.laut_mute_share); its wiper drives the trim. No op-amp touches it
 RVM1 vw vwk {vmt:.6g}
 RVM2 vwk 0 {vmb:.6g}
-* (round 9) the bass trim: 15n || (205n + r) into Q2's 100k gate leak; r is LAUT's and ANTRIEB's trim modules (bass_trim_r). (2026-12-15,
+* the bass trim: 15n || (205n + rv) || (68n + rd) into Q2's 100k gate leak; rv is LAUT's trim module, rd ANTRIEB's (bass_trim_r). (2026-12-15,
 *   topology B) unscaled and unbuffered, as round 9 built it: the follower, its replica and their digital pots are gone
 {up_stage(kn)}C2A {up_node(kn)} g2 {BT['ca']:.6g}
 C2B {up_node(kn)} nbt {BT['cb']:.6g}
-RBT nbt g2 {bass_trim_r(kn):.6g}
+RBT nbt g2 {bass_trim_r(kn)[0]:.6g}
+C2D {up_node(kn)} ntd {BT['cd']:.6g}
+RBTD ntd g2 {bass_trim_r(kn)[1]:.6g}
 RG2 g2 trq2 100k
 {jfet_trim(2, kn)}
 * (combo-ss, the mute's depth, 2026-12-15) JB3C: a third PN4393 on B3's gate node, Q2's gate to ground while B3 is engaged, so the front
@@ -1026,6 +1028,21 @@ def netlist_run(amp, kn, out, seed=None):
 # (2026-12-16) the tree stamp: what netlist() builds is registered with ngrun, so a deck edited after it (an element changed,
 # added or removed) reads as an override and its figures as a study result (ngrun.register, treestamp.py)
 _netlist_unregistered = netlist
+# (2026-12-26, R184) every op-amp stage has 45 degrees of phase margin or more, with the part's own input capacitance and 5 pF of board at its - input (20 pF more where
+# wires go to a switch or a pot) and 100 pF at its output (verify/stageloop.py). These stages need a C0G capacitor for it: across the feedback, or, at the end of
+# RRFD, for the capacitance the inverter's input would see alone (CMG18, a pair with CMG1 matched to 0.1 pF). name: (node, node, farads, the op-amp)
+MARGIN_CAPS = {
+    "CMG1": ("bns", "bn2", 1e-12, "BN2"), "CMG2": ("bli", "bbx0", 4.7e-12, "LTI"), "CMG3": ("btn", "lthsrc", 4.7e-12, "TH"), "CMG4": ("bnpn", "bvcp", 10e-12, "INP"),
+    "CMG5": ("pvg", "pbx", 10e-12, "SHP"), "CMG6": ("bcn", "bco", 10e-12, "CT"), "CMG7": ("btdn", "bcl", 22e-12, "TRD"), "CMG8": ("pvi", "b3s", 22e-12, "SHQ"),
+    "CMG9": ("bnnn", "bvcn", 22e-12, "INN"), "CMG10": ("con", "b1c", 15e-12, "CO"), "CMG11": ("k3ninv", "k3w", 47e-12, "K3INV"), "CMG12": ("pinm", "lpo", 22e-12, "LPO"),
+    "CMG13": ("mkn", "mko", 22e-12, "MK"), "CMG14": ("bdts", "lrc", 10e-12, "DTB"), "CMG15": ("bsn", "b3b", 10e-12, "SHB"), "CMG16": ("cr", "crn", 47e-12, "CLR"),
+    "CMG17": ("bdtn", "bdto", 4.7e-12, "DTA"), "CMG18": ("bnd", "bns", 1e-12, "BN2")}
+def margin_caps(n, kn):
+    """the cards of MARGIN_CAPS whose stage is in this netlist as parts (discrete=1: all of them)"""
+    have = {x for l in n.split("\n.control\n")[0].splitlines() if l[:1].upper() in "RCJQDXEBG" for x in l.split()[1:4]}
+    c = [f"{k} {a} {b} {v:.4g}" for k, (a, b, v, _) in MARGIN_CAPS.items() if a in have and b in have]
+    assert kn.get("discrete", 0) <= 0.5 or len(c) == len(MARGIN_CAPS), sorted(set(MARGIN_CAPS) - {x.split()[0] for x in c})
+    return n.replace("\n.options ", "\n* the op-amp stages' margin capacitors (MARGIN_CAPS)\n" + "\n".join(c) + "\n.options ", 1) if c else n
 def netlist(amp, kn, out):
     """(2026-12-17, s13 corner design) the builder takes the tolerance corner and the power events as its own arguments, so the deck it
     registers is the deck that runs: kn["corner"] (supply.TOL_CORNERS names, comma-separated) and kn["lm3886q"] (typ / max / low) are
@@ -1035,7 +1052,7 @@ def netlist(amp, kn, out):
     T0, clamped 3 V inside the live main reservoirs and muted by pin 8 (the level stage's tree_S full-power drive, t3_rows.py v4). Each
     event is stated as a "* stimulus" line (treestamp: stim=, not an override)"""
     with supply.corner(kn.get("corner"), kn.get("lm3886q")) as lines:
-        n = _netlist_unregistered(amp, kn, out)
+        n = margin_caps(_netlist_unregistered(amp, kn, out), kn)
         lv = kn.get("live")
         if lv is not None:
             n, st = supply.live(n, **lv); lines += st

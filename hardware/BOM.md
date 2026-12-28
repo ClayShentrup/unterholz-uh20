@@ -33,7 +33,7 @@ are listed under "Model elements" with the parts they stand for, and everything 
 | DC2 | vsn, cl2 | LED | Vishay | TLHR5400 | red 5 mm LED (GaAsP on GaP), 2.0 V typ at 20 mA | Clip strings: DC1 + DC2 in series on the negative swing, DC3 + DB1 + DB2 on the positive |
 | DC3 | cl, cb1 | LED | Vishay | TLHR5400 | red 5 mm LED (GaAsP on GaP), 2.0 V typ at 20 mA | Clip strings: DC1 + DC2 in series on the negative swing, DC3 + DB1 + DB2 on the positive |
 
-## Resistors (165)
+## Resistors (166)
 
 | ref | nodes | value | manufacturer | part number | rating | note |
 |---|---|---|---|---|---|---|
@@ -56,7 +56,8 @@ are listed under "Model elements" with the parts they stand for, and everything 
 | RBRC | bw, vbf | 10 kΩ | Yageo | MFR-25FBF52-10K | 1%, 1/4 W, 250 V | the bias glide, 10 ms (with CLIP-B's source resistance, to 10.25 ms) |
 | RBSA | dd, vrbl | 75 kΩ | Yageo | MFR-25FBF52-75K | 1%, 1/4 W, 250 V | the blend's rest (vrbl): 2.12 V, as CO's |
 | RBSB | vrbl, 0 | 10 kΩ | Yageo | MFR-25FBF52-10K | 1%, 1/4 W, 250 V |  |
-| RBT | nbt, g2 | variable, 1.999 Ω to 79.28 kΩ across the settings (a pot) | Vishay Sfernice | P11S module on LAUT's shaft, specific taper, 1M, as a rheostat (wiper to terminal 1) (DESIGN table bass trim, LA) | cermet, 12.5 mm modular (P11S non-linear tapers 100 ohm-2.2M, data sheet 51031; P11A's stop at 250k), total +/-5 %, code J, 0.5 W, 2 ohm ends | the bass trim's r is this in parallel with ANTRIEB's trim network (Bass trim, below): r = rv // rd, rv = 2 + 1M LA(LAUT / 10) (Engine::bassTrimR) |
+| RBT | nbt, g2 | variable, 2 Ω to 1 MΩ across the settings (a pot) | Vishay Sfernice | P11S module on LAUT's shaft, specific taper, 1M, as a rheostat (wiper to terminal 1) (DESIGN table bass trim, LA) | cermet, 12.5 mm modular (P11S non-linear tapers 100 ohm-2.2M, data sheet 51031; P11A's stop at 250k), total +/-5 %, code J, 0.5 W, 2 ohm ends | behind C2B: rv = 2 + 1M LA(LAUT / 10) (Engine::bassTrimRV) |
+| RBTD | ntd, g2 | variable, 251 Ω to 86.17 kΩ across the settings (a pot) | Vishay Sfernice | P11S module on ANTRIEB's shaft, specific taper, 1M, as a rheostat (wiper to terminal 1) (DESIGN table bass trim, AN) | cermet, 12.5 mm modular (P11S non-linear tapers 100 ohm-2.2M, data sheet 51031; P11A's stop at 250k), total +/-5 %, code J, 0.5 W, 2 ohm ends | behind C2D: rd = (249 ohm + 2 + 1M AN(ANTRIEB / 10)) // 1.74M (Engine::bassTrimRD); the two resistors under "Bass trim", below |
 | RCDA | cda, cdw | variable, 2 Ω to 8.223 kΩ across the settings (a pot) | Vishay Sfernice | P11A module on the Clip shaft, specific taper with a land at the CCW stop to 5 % (BOM table CLIP-D), 10k | conductive plastic, 12.5 mm modular (up to 7 on one shaft), total +/-10 % (required, measured at incoming inspection; the standard grade is +/-20 %), taper conformity +/-3 % of the local value, 0.25 W, 2 ohm ends | CLIP-D: a divider across CLA's output (CW lug) to ground (CCW lug); RCDA its CW lug to the wiper (buffered by CLW) |
 | RCDB | cdw, 0 | variable, 1.781 kΩ to 10 kΩ across the settings (a pot) | Vishay Sfernice | (the same module) |  | CLIP-D's wiper to its CCW lug |
 | RCIA | cin1, cip | 6.65 kΩ | TE Connectivity (Neohm) | YR1B6K65CC | 6.65k, 0.1%, 15 ppm, 1/4 W | (R164) the Clip block's level, 0.698 of the follower's: the divider's top |
@@ -203,12 +204,13 @@ are listed under "Model elements" with the parts they stand for, and everything 
 | RVPF | vp, vpf | 100 Ω | Yageo | MFR-25FBF52-100R | 1%, 1/4 W, 250 V | the pair's + rail filter (RDA / RDB feed) |
 | RVS | w, vwt | 21.3 kΩ | TE Connectivity (Neohm) + Yageo | YR1B21KCC + MFR-25FBF52-301R | 21.0k, 0.1%, 15 ppm + 301 ohm, 1%, both 1/4 W, in series; or one 21.3k, 0.1% | ahead of LAUT's level module's top lug (2026-12-15, topology B, laut0: 28.7k, E96 and E192, with SUMME's 71.3k module and no series resistor at its wiper (RVSR, 1.30k, removed: its noise into Q2's gate); the fit's worst 0.053 dB, at knob 0.05) |
 
-## Capacitors (65)
+## Capacitors (74)
 
 | ref | nodes | value | manufacturer | part number | rating | note |
 |---|---|---|---|---|---|---|
 | C2A | vwk, g2 | 15 nF | KEMET | R82EC2150AA50J | PET film, 5%, 100 V, 5 mm |  |
 | C2B | vwk, nbt | 205 nF | KEMET | R82DC3150AA60J + R82EC2560DQ60J | PET film, 5%, 63 V | 205 nF as 150 nF + 56 nF in parallel (206 nF, +0.5%) |
+| C2D | vwk, ntd | 68 nF | KEMET | R82EC2680AA60J | PET film, 5%, 100 V, 5 mm | ANTRIEB's own capacitor in the bass trim (2026-12-26): with one capacitor behind both modules, full Volume and full Drive put 220 nF on Q2's gate and a loud passage left the next note weak |
 | C3 | d2, a3 | 22 nF | WIMA | MKP4D022202B00 | polypropylene film (MKP 4), 5%, 100 V, 3 x 8.5 x 10 mm, 7.5 mm pitch | 11.9 V DC; polypropylene for its leakage (2026-12-15) |
 | C4 | d3b, a4 | 1 µF | KEMET | R82DC4100AA60J | PET film, 5%, 63 V, 5 mm | 11.9 V DC |
 | C6 | pb, p6 | 1 µF | KEMET | R82DC4100AA60J | PET film, 5%, 63 V, 5 mm | 9.4 V DC |
@@ -218,7 +220,7 @@ are listed under "Model elements" with the parts they stand for, and everything 
 | CBR * | w, nbr | 390 pF | Murata | RDE5C2A391J0K1H03B | C0G, 5%, 100 V, 5 mm | HELL (bright), through its switch (every TDK 390 pF C0G is NRND) |
 | CBRC | vbf, 0 | 1 µF | KEMET | R82DC4100AA60J | PET film, 5%, 63 V, 5 mm |  |
 | CBSD | vrbl, 0 | 100 µF | Panasonic | EEU-FR1E101 | 100 uF, 25 V, 105 C, 20 %; leakage 25 uA max at 25 V after 2 min (0.01CV) | the blend's rest filter (2.1 V DC), as CCSD |
-| CCIN | b1, cin1 | 1 µF | KEMET | R82DC4100AA60J | PET film, 5%, 63 V, 5 mm | Clip's input coupling (12.9 V DC): 7.2 Hz into RCIA + RCIB |
+| CCIN | b1, cin1 | 620 nF | KEMET | R82DC3470AA60J + R82DC3150AA60J | PET film, 5%, 63 V, 5 mm | Clip's input coupling (12.9 V DC): 0.62 uF as 0.47 uF + 0.15 uF in parallel, 11.6 Hz into RCIA + RCIB |
 | CCMP | pb, 0 | 220 pF | TDK | FG28C0G2A221JNT06 | C0G, 5%, 100 V, 5 mm | loop compensation (9.4 V DC) |
 | CCSD | vrco, 0 | 100 µF | Panasonic | EEU-FR1E101 | 100 uF, 25 V, 105 C, 20 %; leakage 25 uA max at 25 V after 2 min (0.01CV) | CO's rest filter (1.5 V DC: its divider is loaded by CO's return; CO's output rests at 1.9): the leakage at its rating through the 8.8k Thevenin would move the rest 0.22 V, at 2 V of its 25 far less (the 18 V and 1 % resistors: 1.99 to 2.26 V) |
 | CCX | cda, cxa | 100 µF | Nichicon | UES1H101MHM | bipolar (non-polar) electrolytic, 20%, 50 V | CLIP-X's clean lug from CLA (0.16 Hz with the track); its far side floats at CLR's DC through the track, so the track carries no DC and the pan never steps it; at most the OPA2197s' few hundred uV across it. Nichicon UES catalogue CAT.8100K: bi-polarized (the nichicon MUSE acoustic series), 50 V, 100 uF +/-20 %, 12.5 x 25 mm, -40..+85 C, leakage at most 0.03 C V = 150 uA after 1 min at the rated 50 V and 20 C (tens of nA at the few hundred uV here) |
@@ -248,6 +250,14 @@ are listed under "Model elements" with the parts they stand for, and everything 
 | CLMR | lmrd, 0 | 10 µF | Nichicon | UES1H100MPM | bipolar (non-polar) electrolytic, 20%, 50 V | the rest divider's filter (0.23 s; 2.77 V DC) |
 | CLRD | lrd, 0 | 47 µF | Panasonic | EEU-FR1H470 | 47 uF, 50 V, 105 C, 20 % (polar: + at the divider, 9 V DC) | the 9 V reference's filter, 0.68 Hz: the 18 V regulator's noise and hum stay off the limiter's input |
 | CM | x, mt | 470 nF | KEMET | R82DC3470AA60J | PET film, 5%, 63 V, 5 mm | 12.9 V DC |
+| CMG10 | con, b1c | 15 pF | KEMET | C317C150J1G5TA | 15 pF, C0G (GoldMax 300), 5%, 100 V, 5.08 mm (sheet C1049) | CO's phase margin |
+| CMG11 | k3ninv, k3w | 47 pF | KEMET | C317C470J1G5TA | 47 pF, C0G (GoldMax 300), 5%, 100 V, 5.08 mm (sheet C1049) | K3INV's phase margin |
+| CMG12 | pinm, lpo | 22 pF | KEMET | C317C220J1G5TA | 22 pF, C0G (GoldMax 300), 5%, 100 V, 5.08 mm (sheet C1049) | LPO's phase margin |
+| CMG13 | mkn, mko | 22 pF | KEMET | C317C220J1G5TA | 22 pF, C0G (GoldMax 300), 5%, 100 V, 5.08 mm (sheet C1049) | MK's phase margin |
+| CMG15 | bsn, b3b | 10 pF | KEMET | C317C100J1G5TA | 10 pF, C0G (GoldMax 300), 5%, 100 V, 5.08 mm (sheet C1049) | SHB's phase margin |
+| CMG16 | cr, crn | 47 pF | KEMET | C317C470J1G5TA | 47 pF, C0G (GoldMax 300), 5%, 100 V, 5.08 mm (sheet C1049) | CLR's phase margin |
+| CMG5 | pvg, pbx | 10 pF | KEMET | C317C100J1G5TA | 10 pF, C0G (GoldMax 300), 5%, 100 V, 5.08 mm (sheet C1049) | SHP's phase margin |
+| CMG8 | pvi, b3s | 22 pF | KEMET | C317C220J1G5TA | 22 pF, C0G (GoldMax 300), 5%, 100 V, 5.08 mm (sheet C1049) | SHQ's phase margin |
 | CNC | nca, lfm | 8.2 nF | KEMET | C317C822F2G5TA | C0G (GoldMax 300), 1%, 200 V, 5.08 mm | (L) input lead-lag, 8.2 nF, with RNC (KEMET C1049 GoldMax C0G): lm3886_stability.py has the phase margins |
 | CP | pwc, pvg | 1.2 nF | KEMET | C317C122F2G5TA | C0G (GoldMax 300), 1%, 200 V, 5.08 mm (sheet C1049) | the treble capacitor, 1.2 nF, to the inverting input |
 | CPBK | b3b, b3c | 22 µF | KEMET | R60DR52205040J | PET film, 5%, 63 V, 27.5 mm | the Presence stage's DC block (about 0 V DC across it) |
@@ -568,9 +578,18 @@ the panel, the REC path's cab simulator (designed from the engine's filter targe
 | Drive limiter | 2 | TE Connectivity (Neohm) | YR1B17K8CC | 17.8k, 0.1%, 15 ppm, 1/4 W | the lower clamp's difference amp: the + side's leg to 0 and the reference's input [RTDY, RTDI] |
 | Drive limiter | 1 | Yageo | MFR-25FBF52-1K | 1%, 1/4 W | the control amp's output to the gate network (the clamps act behind it) [RCLO] |
 | Drive limiter | 2 | Vishay | 1N4148-TAP | 75 V, 300 mA, DO-35 | the two precision clamps' diodes (inside their op-amps' loops) [DCLL, DCLH] |
-| Bass trim | 1 | Vishay Sfernice | P11S module on ANTRIEB's shaft, specific taper, 1M, as a rheostat (wiper to terminal 1) (DESIGN table bass trim, AN) | cermet, 12.5 mm modular (P11S non-linear tapers 100 ohm-2.2M, data sheet 51031; P11A's stop at 250k), total +/-10 % (required, measured at incoming inspection), 0.5 W, 2 ohm ends | ANTRIEB's half of the bass trim's r (topology B, 2026-12-15): rd0 = 249 ohm + 2 + 1M AN(ANTRIEB / 10), with 1.74M across, in parallel with RBT (rhythm.py's RBT is the whole r) [in RBT] |
-| Bass trim | 1 | Yageo | MFR-25FBF52-249R | 1%, 1/4 W, 250 V | in series with ANTRIEB's trim module [in RBT] |
-| Bass trim | 1 | Yageo | MFR-25FBF52-1M74 | 1%, 1/4 W, 250 V | across ANTRIEB's trim module and its 249 ohm [in RBT] |
+| Op-amp margins | 1 | KEMET | C317C109D1G5TA | 1 pF, C0G (GoldMax 300), 0.5 pF, 100 V, 5.08 mm (sheet C1049) | BN2's phase margin, the pair CMG1 / CMG18 picked by meter from ten to within 0.1 pF of each other (rhythm.MARGIN_CAPS) [CMG1] |
+| Op-amp margins | 1 | KEMET | C317C479D1G5TA | 4.7 pF, C0G (GoldMax 300), 0.5 pF, 100 V, 5.08 mm (sheet C1049) | LTI's phase margin (rhythm.MARGIN_CAPS) [CMG2] |
+| Op-amp margins | 1 | KEMET | C317C479D1G5TA | 4.7 pF, C0G (GoldMax 300), 0.5 pF, 100 V, 5.08 mm (sheet C1049) | TH's phase margin (rhythm.MARGIN_CAPS) [CMG3] |
+| Op-amp margins | 1 | KEMET | C317C100J1G5TA | 10 pF, C0G (GoldMax 300), 5%, 100 V, 5.08 mm (sheet C1049) | INP's phase margin (rhythm.MARGIN_CAPS) [CMG4] |
+| Op-amp margins | 1 | KEMET | C317C100J1G5TA | 10 pF, C0G (GoldMax 300), 5%, 100 V, 5.08 mm (sheet C1049) | CT's phase margin (rhythm.MARGIN_CAPS) [CMG6] |
+| Op-amp margins | 1 | KEMET | C317C220J1G5TA | 22 pF, C0G (GoldMax 300), 5%, 100 V, 5.08 mm (sheet C1049) | TRD's phase margin (rhythm.MARGIN_CAPS) [CMG7] |
+| Op-amp margins | 1 | KEMET | C317C220J1G5TA | 22 pF, C0G (GoldMax 300), 5%, 100 V, 5.08 mm (sheet C1049) | INN's phase margin (rhythm.MARGIN_CAPS) [CMG9] |
+| Op-amp margins | 1 | KEMET | C317C100J1G5TA | 10 pF, C0G (GoldMax 300), 5%, 100 V, 5.08 mm (sheet C1049) | DTB's phase margin (rhythm.MARGIN_CAPS) [CMG14] |
+| Op-amp margins | 1 | KEMET | C317C479D1G5TA | 4.7 pF, C0G (GoldMax 300), 0.5 pF, 100 V, 5.08 mm (sheet C1049) | DTA's phase margin (rhythm.MARGIN_CAPS) [CMG17] |
+| Op-amp margins | 1 | KEMET | C317C109D1G5TA | 1 pF, C0G (GoldMax 300), 0.5 pF, 100 V, 5.08 mm (sheet C1049) | BN2's phase margin, the pair CMG1 / CMG18 picked by meter from ten to within 0.1 pF of each other (rhythm.MARGIN_CAPS) [CMG18] |
+| Bass trim | 1 | Yageo | MFR-25FBF52-249R | 1%, 1/4 W, 250 V | in series with ANTRIEB's trim module [in RBTD] |
+| Bass trim | 1 | Yageo | MFR-25FBF52-1M74 | 1%, 1/4 W, 250 V | across ANTRIEB's trim module and its 249 ohm [in RBTD] |
 | Sag | 1 | Vishay Sfernice | P11A module, specific taper (DESIGN table DURCHHANG), 100k | conductive plastic, 12.5 mm modular (up to 7 on one shaft), total +/-10 % (required, measured at incoming inspection; the standard grade is +/-20 %), taper conformity +/-3 % of the local value, 0.25 W, 2 ohm ends | DURCHHANG: the divider that sets the soft limiter's tail (its v0.5-final table, no switch), RDHA / RDHB in blocks.py [RDHA, RDHB] |
 | Sag | 1 | Yageo | MFR-25FBF52-33K | 1%, 1/4 W | the reservoir's 33k charge resistor (BAS) [RAS] |
 | Sag | 3 | Vishay | 1N4148-TAP | 75 V, 300 mA, DO-35 | the sense rectifier (2) and the ideal diode (1) [DSR1, DSR2, DAS] |

@@ -98,6 +98,7 @@ SHOWS = {
     "R181": [(SU, r"^RVA dd prvr 100k"), (VE + "dropouts.py", r"UN-MUTED WITH THE SWITCH MOVING"), (VE + "dropouts.py", r"RVA prb3a prvr"), (DE, r"The switch could open during an un-mute")],
     "R182": [(SP + "power.py", r"CAP_KIND = "), (SP + "power.py", r"a capacitor without a kind at the hot corner"), (SP + "leak.py", r"PET-MKS2"), (DE, r"The corner had a list of capacitors")],
     "R183": [(SU, r"267e3 \* VETO_K"), (BP, r"MFR-25FBF52-267K"), (VE + "dropouts.py", r"^VETO = 267e3"), (VE + "dropouts.py", r"^LATEST = ")],
+    "R184": [(RH, r"cd=68e-9"), (RH, r"0\.62e-6"), (RH, r'"CMG18": '), (BP, r"R82EC2680AA60J"), ("source/dsp/UH20Engine.h", r"BT_CD = 68e-9"), ("source/dsp/UH20Engine.h", r"CLIP_CIN = 0\.62e-6"), (DE, r"## Every op-amp stage's phase margin")],
     "R058": [(DE, r"The crest at the top of Master.*20 Hz corner stays")],
     "R060": [(SP + "blocks.py", r"vrbl"), (BP, r"RCSA"), (RH, r"RREF 100k / CREF 2\.2u.*is gone"), (DE, r"100 uF holds vrbl")],
     "R062": [(DE, r"\*\*No bootstrap\*\* \(R062\)")],

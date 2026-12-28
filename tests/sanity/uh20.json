@@ -1922,6 +1922,8 @@
    "margin_db": 0.5
   }
  },
+ "after_loud": {"grid": {"volume": [5, 10], "drive": [0, 5, 10], "treble": [0, 10], "bass": [5, 10], "clip": [0, 10]}, "set": {"master": 7.8, "middle": 5, "presence": 5, "sag": 0}},
+ "_after_loud_note": "Every knob ahead of or beside a grid that a loud passage can charge: Q2 (Volume, Drive, Bass, Treble) and Clip's coupling. Sag is left at 0: its own recovery is a sound of its own and has its own checks.",
  "touch_contexts": [
   {
    "name": "drive=8.876",

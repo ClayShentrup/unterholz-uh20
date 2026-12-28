@@ -18,9 +18,9 @@ H = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(
 BASE = dict(volume=5, treble=4.4, middle=8.2, bass=5.1, presence=5, jubilee=0, master=7.8, drive=0, sag=0)
 RAIL18 = (0.02, 17.98)
 SHELF = {"b3b", "b3s", "nbf", "bsn", "nbg", "pvg", "pbx", "pw", "pwc", "pvi"}   # (2026-12-13) Presence gang B's nodes: the treble stage and its inverter
-POTS = ["RV1", "RV2", "RBT", "R3B", "RPW1", "RPW2", "RM1", "RM2", "RP1", "RP2", "RPR"]   # (2026-12-13) HÖHEN, MITTEN, TIEFEN (RT1 / RT2, RM, RB, RTBB / RTBC) are plain modules, not here; PRÄSENZ's modules (RPW1 / RPW2, RPR) kept for their ratings; (2026-12-14) LAUT's and SUMME's level modules (RV1 / RV2, RM1 / RM2) likewise
+POTS = ["RV1", "RV2", "RBT", "RBTD", "R3B", "RPW1", "RPW2", "RM1", "RM2", "RP1", "RP2", "RPR"]   # (2026-12-13) HÖHEN, MITTEN, TIEFEN (RT1 / RT2, RM, RB, RTBB / RTBC) are plain modules, not here; PRÄSENZ's modules (RPW1 / RPW2, RPR) kept for their ratings; (2026-12-14) LAUT's and SUMME's level modules (RV1 / RV2, RM1 / RM2) likewise
 def driver_for(name, kn):
-    if name in ("RV1", "RV2", "RBT"): return ("bdx" if kn["drive"] >= rhythm.drive_taper(0.05) else "b1c"), RAIL18
+    if name in ("RV1", "RV2", "RBT", "RBTD"): return ("bdx" if kn["drive"] >= rhythm.drive_taper(0.05) else "b1c"), RAIL18
     if name == "R3B": return "d2", (0.0, 18.0)
     if name in ("RPW1", "RPW2", "RM1", "RM2"): return "b3", RAIL18
     if name in ("RP1", "RP2"): return "lm", RAIL18

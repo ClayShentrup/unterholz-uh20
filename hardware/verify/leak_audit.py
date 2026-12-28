@@ -45,7 +45,7 @@ T85 = {"PET": 1 / 25, "PP": 1 / 20, "C0G": 1 / 10}
 LIMIT_MV = 3.0
 W = scratch.folder(prefix="leak_audit_")
 BASE = dict(volume=5, treble=4.4, middle=8.2, bass=5.1, presence=5, jubilee=0.0, master=7.8, drive=0, sag=0, bright=0, shift=0)
-POTS = ["RT1", "RT2", "RM", "RB", "RTBB", "RTBC", "RPW1", "RPW2", "RPR", "RV1", "RV2", "RVM1", "RVM2", "RBT", "RM1", "RM2", "RMM1",
+POTS = ["RT1", "RT2", "RM", "RB", "RTBB", "RTBC", "RPW1", "RPW2", "RPR", "RV1", "RV2", "RVM1", "RVM2", "RBT", "RBTD", "RM1", "RM2", "RMM1",
         "RMM2", "RP1", "RP2", "R3B"]
 CTX = [("defaults", {}), ("Drive 8", dict(drive=8)), ("Clip 10", dict(jubilee=10)), ("Drive 8, Clip 10", dict(drive=8, jubilee=10)),
        ("Sag 10", dict(sag=10)), ("hot", dict(drive=9.47, master=9.5)), ("Bright, TIEF", dict(bright=1, shift=1))]

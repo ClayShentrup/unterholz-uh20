@@ -30,7 +30,7 @@ took the runs' difference while playing, which is the difference between two not
 usage: mute_tail.py EVENT NOTE f=1000 after=T deck=EVENT.cir [cols=NAMES ncols=NAMES] [nafter=T] [node=mw] [t1=0.25] [out=ENVELOPES.npz]
 EVENT, NOTE: ngspice wrdata with wr_singlescale (time, then the columns named; spk and the node must be there, and out, g, s for the replay); after: the event's own start in
 EVENT (the mains loss), and NOTE's end is looked for from the same instant on, or from nafter. SPDX-License-Identifier: AGPL-3.0-or-later"""
-import io, os, re, subprocess, sys
+import io, os, re, shutil, subprocess, sys
 import scratch
 import numpy as np
 from scipy import signal
@@ -76,7 +76,8 @@ def replay(deck, t, out, vgs, t0):
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../spice")); import ngrun, power
     open(d + "/r.cir", "w").write(power.switch_replay(n, f"{d}/a.txt", f"{d}/g.txt")
         + f".control\nsave v(spk)\ntran 5u {t[-1] - t[0] - 1e-5:.6g} 0 5u\nset wr_singlescale\nwrdata {d}/r.txt v(spk)\n.endc\n.end\n")
-    ngrun.run(d + "/r.cir", nice=10, quiet=True); r = np.loadtxt(d + "/r.txt"); return np.r_[pre, np.interp(t - t[0], r[:, 0], r[:, 1])]
+    ngrun.run(d + "/r.cir", nice=10, quiet=True); r = np.loadtxt(d + "/r.txt"); os.environ.get("KEEP_TMP") or shutil.rmtree(d, ignore_errors=True)      # here, not at exit: a worker of a pool never runs its exit handlers
+    return np.r_[pre, np.interp(t - t[0], r[:, 0], r[:, 1])]
 
 
 def bars():
