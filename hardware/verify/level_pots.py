@@ -198,7 +198,7 @@ def mutefallback():
     retaper cannot know: the mute's tolerances (total +/-20 % standard, the track's share +/-10 % of its local value since stock
     tapers' conformity is not specified, Rp +/-1 %) and the load it now sees changing with frequency.
     LAUT (2026-12-15, topology B): from the level wiper (its Thevenin left out: under 25k against the mute's input) to the CW lug; the
-    wiper into the bass trim (RG2 100k in series with C2A 15 nF || (C2B 205 nF + RBT)); 82 Hz, 1 kHz, 5 kHz, RBT at its ends (2 ohm, 1M);
+    wiper into the bass trim (RG2 100k in series with C2A 15 nF || (C2B 205 nF + RBT) || (C2D 68 nF + RBTD)); 82 Hz, 1 kHz, 5 kHz, RBT at its ends (2 ohm, 1M);
     nominal 1 kHz, RBT 2. SUMME: the level module (behind 9.4k)
     straight to the CW lug, the wiper into BMKF (no load): the mute's input resistance is the level module's load (the land's
     is 100k), 82 Hz and 1 kHz; nominal 1 kHz. Kept: the mute's stop at least 54 dB (with the level module's 94 dB, 148 dB at the CCW
@@ -207,7 +207,7 @@ def mutefallback():
     out = {}; ks = np.round(np.arange(0.2, 10.0001, 0.05), 4); show = (0.2, 0.3, 0.5, 1.0, 2.5, 5.0, 10.0)
     rps = sorted(set(e96(10 ** x) for x in np.arange(np.log10(10), np.log10(100e3) + 1e-9, 1 / 48)))
     lt, lb = module(ks)
-    def z_trim(f, rbt): w = 2j * np.pi * f; c2a = 1 / (w * 15e-9); c2b = 1 / (w * 205e-9) + rbt; return 100e3 + c2a * c2b / (c2a + c2b)
+    def z_trim(f, rbt): w = 2j * np.pi * f; return 100e3 + 1 / (w * 15e-9 + 1 / (1 / (w * 205e-9) + rbt) + 1 / (1 / (w * 68e-9) + 6.3e5))   # RBTD at ANTRIEB 0; its other end only lowers this by C2D
     def h(name, tp, rm, rp, f, rbt=2.0, dl=1.0, ds=1.0, dp=1.0, land=False):
         w = 2j * np.pi * f
         if land: rt, rb = P.RE + 0 * ks, P.RE + (P.R_MUTE_V if name == "LAUT" else P.R_MUTE_M) + 0 * ks; top = rt

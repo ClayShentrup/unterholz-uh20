@@ -12,7 +12,7 @@ int main() {
         std::printf("{\"x\": %.4f, \"d\": %.12g, \"dv\": %.12g, \"dw\": %.12g, \"dop\": %.12g, \"vth\": %.12g", x, q.drive, e.drivePot(q),
                     Engine::driveBlend(q), e.drivePad(q), e.limThreshold(q));
         std::printf(", \"bt\": [");
-        for (int v = 0; v <= 20; ++v) std::printf("%s%.9g", v ? ", " : "", Engine::bassTrimR(v * 0.5, q.drive));
+        for (int v = 0; v <= 20; ++v) std::printf("%s%.9g", v ? ", " : "", Engine::bassTrimRV(v * 0.5) * Engine::bassTrimRD(q.drive) / (Engine::bassTrimRV(v * 0.5) + Engine::bassTrimRD(q.drive)));
         std::printf("], \"pad\": [");
         for (int v = 0; v <= 20; ++v) { Params r = q; r.volume = v * 0.5; std::printf("%s%.9g", v ? ", " : "", Engine::padDb(r)); }
         std::printf("]}\n");

@@ -90,8 +90,8 @@ def blend(kr, b1c="b1c", bd="bd", rest="vrbl", out="bdx", ref="vrbo"):
     of that day kept 3.8 V inside +18 / -15 V's range; +2.1 V since R164, for pulses of either polarity (opamp_headroom.py). The rest does not move with ANTRIEB (both pot ends sit at it)."""
     (pa, pb), (oa, ob) = pots.blend_legs(kr), pots.dop_legs(kr)
     re_, rt = pots.RE, pots.R_BLD + 2 * pots.RE
-    pan = (f"RPNA bn1 bpw {pa:.9g}\nRPNB bpw bn2 {pb:.9g}" if pa is not None else
-           f"RPNT bn1 bn2 {rt:.9g}\nRPNL bn2 bpw {re_:g}\n* (DRV-B on its land: the wiper joined to the CW lug)")
+    pan = (f"RPNA bn1 bpw {pa:.9g}\nRPNB bpw bpc {pb:.9g}\nRPNM bpc bn2 {pots.R_BLD_TOP:.9g}" if pa is not None else
+           f"RPNT bn1 bpc {rt:.9g}\nRPNL bpc bpw {re_:g}\nRPNM bpc bn2 {pots.R_BLD_TOP:.9g}\n* (DRV-B on its land: the wiper joined to the CW lug, capped by RPNM)")
     dopn = (f"RDOA {ref} bdw {oa:.9g}\nRDOB bdw bn2 {ob:.9g}" if oa is not None else
             f"RDOT {ref} bn2 {pots.R_DOP + 2 * pots.RE:.9g}\nRDOL {ref} bdw {re_:g}\n* (DRV-O on its land: the wiper joined to the reference lug)")
     return f"""* (discrete=1) the Drive blend in parts (blocks.blend): ANTRIEB {kr:.6g}: pan {pots.blend_frac(kr):.6f}, DOP x{pots.dop(kr):.6f}
@@ -100,7 +100,7 @@ def blend(kr, b1c="b1c", bd="bd", rest="vrbl", out="bdx", ref="vrbo"):
 CRF1 {b1c} bnc 0.33u
 RRF1 bnc {ref} 1Meg
 {_op('BN1', 'bnc', 'V(bn1)', 'bn1', RPM, REST_V)}
-CRFD {bd} bnd 0.33u
+CRFD {bd} bnd 10n
 RRFD bnd bns {pots.O_RIN:.6g}
 {_op('BN2', ref, 'V(bns)', 'bn2', RPM, REST_V)}
 RDF1 bn2 bns {pots.O_RF1:.9g}
@@ -151,14 +151,15 @@ RDT5 {out} bdts {DT_RF:.6g}
 RDTR {vdd} bdts {DT_RR:.6g}
 {_op('DTB', ref, 'V(bdts)', out, RPM, 0)}
 .nodeset v(bdtn)=2.77 v(bdts)=2.77 v(bdth)=2.77"""
-# TR-D (DESIGN, Calibration): a 10k trimmer between 48.7k to +15 V and 53.6k to -15 V sets the Drive stage's gate return; its Thevenin
-# (28.0k at +0.7 V) is part of the pot's 82k bottom leg, so the resistor itself is 53.6k (81.6k in all, -0.5 %: under 0.02 dB)
-TRD_T, TRD_P, TRD_B, TRD_R = 48.7e3, 10e3, 53.6e3, 53.6e3
+# TR-D (DESIGN, Calibration): a 10k trimmer between 48.7k to +15 V and 53.6k to -15 V sets the Drive stage's gate return (+0.5955 V for
+# 4.00 V drain rest with RDQ 100k). CDVB (22 uF bipolar) bypasses the wiper to ground (0.26 Hz with the 28k Thevenin), removing the
+# +/-15 V regulators' noise from the Drive gate and leaving RBOT (36.5k) independent of the trimmer's position.
+TRD_T, TRD_P, TRD_B, TRD_R = 48.7e3, 10e3, 53.6e3, 36.5e3
 def drive_return(v, rbot):
     tot = TRD_T + TRD_P + TRD_B; low = (v + 15.0) / 30.0 * tot; rth = low * (tot - low) / tot
     if not TRD_B <= low <= TRD_B + TRD_P: raise SystemExit(f"TR-D cannot reach {v} V")
-    if abs(TRD_R + rth - rbot) > 0.01 * rbot: raise SystemExit(f"the pot's bottom: {TRD_R + rth:.0f} ohm for {rbot:.0f}")
-    return f"* TR-D at {(low - TRD_B) / TRD_P:.4f}: {v:g} V behind {rth:.6g} ohm\nRBOT dbot dvb {TRD_R:.6g}\nRTD1 vcc15 dvb {tot - low:.8g}\nRTD2 dvb vee15 {low:.8g}"
+    if abs(TRD_R - rbot) > 0.01 * rbot: raise SystemExit(f"the pot's bottom: {TRD_R:.0f} ohm for {rbot:.0f}")
+    return f"* TR-D at {(low - TRD_B) / TRD_P:.4f}: {v:g} V behind {rth:.6g} ohm, bypassed by CDVB 22u\nRBOT dbot dvb {TRD_R:.6g}\nCDVB dvb 0 22u\nRTD1 vcc15 dvb {tot - low:.8g}\nRTD2 dvb vee15 {low:.8g}"
 
 # the control amp: out = 0.7 lsm - 0.7 lthr + Vq (lthr = Vp + vth), Vq = 9 + 0.7 Vp - 1.6 = 15.039 V; all 0.1%
 CT_R3, CT_R4, CT_RQ = 28.0e3, 19.6e3, 19.6e3   # the difference amp's inputs, feedback (0.700), and the + side's return from the trim

@@ -153,9 +153,9 @@ def _ib(model, corner):
 
 
 # every capacitor's kind (BOM): the hot corner walks through the whole netlist, and one without an entry stops the build. Electrolytics: (the leakage rule, the rated voltage)
-CAP_KIND = {**{c: "PET" for c in "CIN CS1 CCIN CBRC CLIB CLMC CLA CTPF CTHA CRF1 CRFD CB CM C2A C2B CB3X CTBB CTBC C4 CB3G C6 CRFA CK1 CK2 CVD CSF CVRF CRS CFB".split()},
+CAP_KIND = {**{c: "PET" for c in "CIN CS1 CCIN CBRC CLIB CLMC CLA CTPF CTHA CRF1 CRFD CB CM C2A C2B C2D CB3X CTBB CTBC C4 CB3G C6 CRFA CK1 CK2 CVD CSF CVRF CRS CFB".split()},
             **{c: "PET-R60" for c in "CS3 CK3S2 CPBK CDDC".split()}, "CHH": "PET-MKS2", "CGX": "PET-MKS2", **{c: "PP" for c in "CDB C3 CTBR CTBG".split()},
-            **{c: "C0G" for c in "CJK CLIN CDR CDR2 CDQ CT CK3C CP CCMP CNC CPR CDTL CP1H CP1M CP1N CP1K CPL CLTF CLTR CDK".split()}, "CDTP": "X7R", "CDTN": "X7R",
+            **{c: "C0G" for c in "CJK CLIN CDR CDR2 CDQ CT CK3C CP CCMP CNC CPR CDTL CP1H CP1M CP1N CP1K CPL CLTF CLTR CDK".split() + list(rhythm.MARGIN_CAPS)}, "CDTP": "X7R", "CDTN": "X7R",
             **{c: ("FR", 50) for c in "CDDF1 CDDF2 CDDF3 CLRD CK3I CVPF CVNF CAC CTD".split()}, **{c: ("FR", 25) for c in "CCSD CBSD CVRN".split()},
             **{c: ("UES", 50) for c in "CTQ1 CTQ2 CTQ3 CS1T CCX CLMR CLMG CS2 CLG".split()}, "CRP": ("CDE", 63), "CRN": ("CDE", 63), "CHUP": ("CDE", 50), "CHUN": ("CDE", 50)}
 CAP_NONE = {"CLM": "the LM3886's own", "CMES": "the speaker's resonance"}      # and, in the sub-circuits, everything but CGX: the op-amp, comparator and optocoupler models' own

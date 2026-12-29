@@ -501,7 +501,8 @@ int main(int argc, char** argv) {
             {"the stack's network", [&](Engine& e) { e.rN1.st[0] = NaN; }}, {"the limiter's node", [&](Engine& e) { e.lv = NaN; }},
             {"Sag's droop", [&](Engine& e) { e.dsag = NaN; }}, {"Sag's droop at the pair", [&](Engine& e) { e.dsagF = NaN; }}, {"Clip's bias", [&](Engine& e) { e.cbias = NaN; }},
             {"the input gain", [&](Engine& e) { e.ivs = NaN; }}, {"the output gain", [&](Engine& e) { e.gcur = NaN; }},
-            {"the LM3886's integrator", [&](Engine& e) { e.lmx = NaN; }}, {"the LM3886's DC block", [&](Engine& e) { e.lmc = NaN; }}, {"the Sallen-Key", [&](Engine& e) { e.sks1 = NaN; }},
+            {"the LM3886's integrator", [&](Engine& e) { e.lmx = NaN; }}, {"the LM3886's DC block", [&](Engine& e) { e.lmc = NaN; }}, {"the LM3886's noise-gain capacitor", [&](Engine& e) { e.lmn = NaN; }}, {"Q2's trimmer node", [&](Engine& e) { e.vt2 = NaN; }}, {"Q3's trimmer node", [&](Engine& e) { e.vt3 = NaN; }}, {"a preamp supply filter", [&](Engine& e) { e.dp1 = NaN; }}, {"the pair's supply filter", [&](Engine& e) { e.dpp = NaN; }},
+            {"the Sallen-Key", [&](Engine& e) { e.sks1 = NaN; }},
             {"the reference", [&](Engine& e) { e.dref.hist = NaN; }}, {"Clip's drain reference", [&](Engine& e) { e.c3m = NaN; }}, {"the summer's capacitor", [&](Engine& e) { e.c3vC2 = NaN; }}};
         double worst = -300; int silent = 0, nonfinite = 0;
         for (auto& [name, f] : pokes) {
@@ -514,6 +515,32 @@ int main(int argc, char** argv) {
         check(silent == 0, "NaN in any state reaches the guard (counted)", "%.0f state(s) did not (limit %.0f)", silent, 0);
         check(nonfinite == 0, "NaN in any state never reaches the host", "%.0f non-finite output samples (limit %.0f)", nonfinite, 0);
         check(worst < -30, "the engine recovers from a NaN within a second", "%.1f dB residual 0.9-1.2 s after (limit %.0f)", worst, -30);
+    }
+    // a network's voltage read ahead of its step (injV, outV: what a stage's solver works from) counts every state: K = 1 .. KMAX capacitors in a ladder, the
+    // output read ahead against the step's own (2026-12-26: a seventh state, added to run(), was missing from dot(), and Q2 was solved without one capacitor's charge)
+    {
+        using Net = jk::Network<9>; double worst = -300;
+        for (int k = 1; k <= Net::KMAX; ++k) {
+            Net n; n.rs = 1e3; n.inj = 1;
+            for (int i = 0; i < 8; ++i) n.R(i, i + 1, 1e3 * (i + 1));
+            n.R(8, -1, 1e5); for (int i = 0; i < k; ++i) n.C(8 - i, -1, 1e-9 * (i + 1));
+            n.out = 8; n.build(FS);
+            double e = 0, r = 0;
+            for (int i = 0; i < 2000; ++i) { const double v = std::sin(0.3 * i), c = 1e-5 * std::cos(0.11 * i), ahead = n.outV(v, c), y = n.process(v, c); e += (ahead - y) * (ahead - y); r += y * y; }
+            worst = std::max(worst, db(e / r));
+        }
+        check(worst < -200, "a network read ahead of its step counts every state", "%.1f dB off the step's own output (limit %.0f)", worst, -200);
+    }
+    // the slow parts behind the stages (2026-12-26): the 100 ohm + 220 uF supply filters and the trimmers' nodes the gates of Q2 and Q3 return to. At rest every filter
+    // drops its own stage's current x 100 ohm; driven hard, Q3's gate charges its trimmer's 100 uF, which comes back with 2.42k x 100 uF = 0.24 s once the coupling capacitor has settled
+    {
+        static uh20::Engine e; uh20::Params p; p.volume = 10; p.drive = 10; p.master = 10; e.setParams(p); e.prepare(48000);
+        const double rest = std::max({std::abs(18 - e.q1.Vdd - 100 * e.iDd1()), std::abs(18 - e.q2.Vdd - 100 * (e.q2.Vdd - e.q2.vd) / e.q2.Rd), std::abs(18 - e.q3.Vdd - 100 * (e.q3.Vdd - e.q3.vd) / e.q3.Rd)});
+        check(rest < 1e-6 && e.dp1 > 0.03, "each preamp supply rests at what its filter leaves it", "%.1e V off (limit %.0e)", rest, 1e-6);
+        const int n = (int)(0.1 * e.FSI); for (int i = 0; i < n; ++i) e.amp(0.8 * std::sin(2 * uh20::kPi * 196 * i / e.FSI));
+        const double hard = e.vt3; for (int i = 0; i < (int)(0.2 * e.FSI); ++i) e.amp(0);      // first the coupling capacitor gives its charge back through the pad, the other way: 0.33 mV down becomes 0.27 up. After 0.2 s the node is alone
+        const double v0 = e.vt3; for (int i = 0; i < (int)(0.2417 * e.FSI); ++i) e.amp(0);
+        check(hard < -1e-4 && v0 > 3e-5 && std::abs(e.vt3 / v0 - std::exp(-1.0)) < 0.05, "Q3's trimmer node charges with a hard note and lets go in 0.24 s", "%.3f of its charge left after one time constant (e^-1 = %.3f)", e.vt3 / v0, std::exp(-1.0));
     }
     return failures ? 1 : 0;
 }

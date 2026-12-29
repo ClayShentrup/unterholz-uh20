@@ -21,6 +21,7 @@ Y = "Yageo"
 def mfr(code, note=""): return (Y, f"MFR-25FBF52-{code}", "1%, 1/4 W, 250 V", note)
 def yr1(code, v, note=""): return ("TE Connectivity (Neohm)", f"YR1B{code}CC", f"{v}, 0.1%, 15 ppm, 1/4 W", note)
 def c0g2(pn, v, note=""): return ("KEMET", pn, f"C0G (GoldMax 300), 2%, {v} V, 5.08 mm (sheet C1049)", note)   # (2026-12-24) Presence's capacitors: DESIGN "Unit to unit"
+def c0g3(code, v, tol, note=""): return ("KEMET", f"C317C{code}1G5TA", f"{v}, C0G (GoldMax 300), {tol}, 100 V, 5.08 mm (sheet C1049)", note)
 def r82(pn, v, note=""): return ("KEMET", pn, f"PET film, 5%, {v} V, 5 mm", note)
 def mkp4(pn, dims, note=""): return ("WIMA", pn, f"polypropylene film (MKP 4), 5%, 100 V, {dims}", note)   # (2026-12-15) WIMA MKP 4 data sheet: 100 VDC column; the order code's last four characters (tolerance, packing) are chosen at order
 def fg(pn, note=""): return ("TDK", pn, "C0G, 5%, 100 V, 5 mm", note)
@@ -60,7 +61,7 @@ PARTS = {
     "CS1T": UES("UES1H220MPM", "TIEF's 22 uF, through TIEF's first contact; bipolar: 0.11 V of DC and the source's swing reverse a polar part"),
     "RS1T": mfr("100K", "the bleed across TIEF's first contact (the netlist's 1 ohm when TIEF is in is the closed contact)"),
     # ---- Q1's follower, the Clip stage
-    "CCIN": r82("R82DC4100AA60J", 63, "Clip's input coupling (12.9 V DC): 7.2 Hz into RCIA + RCIB"),
+    "CCIN": ("KEMET", "R82DC3470AA60J + R82DC3150AA60J", "PET film, 5%, 63 V, 5 mm", "Clip's input coupling (12.9 V DC): 0.62 uF as 0.47 uF + 0.15 uF in parallel, 11.6 Hz into RCIA + RCIB"),
     "RCIA": ("TE Connectivity (Neohm)", "YR1B6K65CC", "6.65k, 0.1%, 15 ppm, 1/4 W", "(R164) the Clip block's level, 0.698 of the follower's: the divider's top"),
     "RCIB": ("TE Connectivity (Neohm)", "YR1B15K4CC", "15.4k, 0.1%, 15 ppm, 1/4 W", "the divider's bottom, to ground"),
     # (2026-12-14, the design rule 2026-12-09: no MCU, no digital pots, no PGA or DAC) Clip on plain pots: six P11A modules on the Clip
@@ -118,11 +119,12 @@ PARTS = {
     "RP1": (P11, "P11S module on ANTRIEB's shaft, specific taper (DESIGN \"ANTRIEB on plain pots\", DRV-P), 100k", P11S_5,
             "DRV-P: the Drive pot, a divider (2026-12-16, was an AD5292 on the firmware law): RP1 its top lug to the wiper; the share below the wiper is the law levelLaw(driveTaper(knob) / 10), 2 ohm ends, one of the matched set P / O / T (DESIGN: tracking and its incoming test)"),
     "RP2": (P11, "(the same module)", "", "DRV-P's wiper to its bottom lug"),
-    "RBOT": mfr("53K6", "with TR-D's Thevenin (28.0k at +0.7 V, RTD1 / RTD2) the pot's 82k bottom leg"),
+    "RBOT": mfr("36K5", "DRV-P's 36.5k bottom leg into TR-D's bypassed wiper (CDVB 22 uF)"),
+    "CDVB": UES("UES1H220MPM", "TR-D's wiper bypass to ground (0.26 Hz with the 28k Thevenin; 0.6 V DC, bipolar: keeps +/-15 V regulator noise off the Drive gate and holds RBOT at 36.5k across trim)"),
     "RSTOP": mfr("47K", "gate stopper"),
-    "RDQ": mfr("68K"), "CDQ": fg("FG28C0G2A102JNT06"), "RSQ": (Y, "MFR-25FRF52-6K2", "1%, 1/4 W, 250 V", "degeneration, no bypass"),
+    "RDQ": mfr("100K", "Drive stage drain resistor (4.00 V rest with TR-D)"), "CDQ": fg("FG28C0G2A102JNT06"), "RSQ": (Y, "MFR-25FRF52-6K2", "1%, 1/4 W, 250 V", "degeneration, no bypass"),
     "RRF1": mfr("1M", "the blend's clean reference; as built (blocks.blend) the 0.33 uF is in series from b1c and this 1M returns to the blend's +2.1 V rest (vrbl): the same 0.33 s high-pass"), "CRF1": r82("R82DC3330AA60J", 63, "film: an electrolytic's microamps through 1M would shift the reference by volts (about 0 V DC as built); 0.33 uF since 2026-12-24 (10 uF held the DC that clipping leaves for 10 s, and a Drive move after loud playing popped)"),
-    "RRFD": ("Yageo", "MFR-25FBF52-1M + MFR-25FBF52-80K6", "1%, 1/4 W, two in series (1.0806M)", "the Drive inverter's input resistor (its summing node at the blend's rest) behind the 0.33 uF; (R164) 1.0806M, the clean branch's level"), "CRFD": r82("R82DC3330AA60J", 63, "film (leakage through 1M); 5.4 V DC as built (bd 7.5 V, the rest 2.1 V)"),
+    "RRFD": ("Yageo", "MFR-25FBF52-1M + MFR-25FBF52-80K6", "1%, 1/4 W, two in series (1.0806M)", "the Drive inverter's input resistor (its summing node at the blend's rest) behind the 10 nF; (R164) 1.0806M, the clean branch's level"), "CRFD": ("TDK", "FG28C0G1H103JNT06", "C0G, 5%, 50 V, 5 mm", "10 nF C0G (10.8 ms with RRFD): clears the 4.00 V Drive stage's asymmetric-clipping DC shift within 10 ms so a loud pluck attack does not duck; 1.9 V DC as built (bd 4.0 V, the rest 2.1 V)"),
     "RTH1": mfr("6K8", "the stack's feed (68k / 10)"),
     # ---- the tone stack (2026-12-13: plain pot modules made to their laws, hardware/spice/pots.py; DESIGN "The tone pots as built")
     "R47": mfr("470R"), "CT": ("TDK", "FG28C0G2A222JNT00 + FG28C0G2A331JNT06", "C0G, 5%, 100 V", "2.5 nF as 2.2 nF + 330 pF in parallel (2.53 nF, +1.2%)"),
@@ -142,8 +144,19 @@ PARTS = {
     # ---- the crunch's bass trim (2026-12-15, topology B: unscaled, no follower, no replica, no digital pots)
     "C2A": r82("R82EC2150AA50J", 100),
     "C2B": ("KEMET", "R82DC3150AA60J + R82EC2560DQ60J", "PET film, 5%, 63 V", "205 nF as 150 nF + 56 nF in parallel (206 nF, +0.5%)"),
-    "RBT": (P11, "P11S module on LAUT's shaft, specific taper, 1M, as a rheostat (wiper to terminal 1) (DESIGN table bass trim, LA)", P11S_5, "the bass trim's r is this in parallel with ANTRIEB's trim network (Bass trim, below): r = rv || rd, rv = 2 + 1M LA(LAUT / 10) (Engine::bassTrimR)"),
+    "C2D": r82("R82EC2680AA60J", 100, "ANTRIEB's own capacitor in the bass trim (2026-12-26): with one capacitor behind both modules, full Volume and full Drive put 220 nF on Q2's gate and a loud passage left the next note weak"),
+    "RBTD": (P11, "P11S module on ANTRIEB's shaft, specific taper, 1M, as a rheostat (wiper to terminal 1) (DESIGN table bass trim, AN)", P11S_5, "behind C2D: rd = (249 ohm + 2 + 1M AN(ANTRIEB / 10)) || 1.74M (Engine::bassTrimRD); the two resistors under \"Bass trim\", below"),
+    "RBT": (P11, "P11S module on LAUT's shaft, specific taper, 1M, as a rheostat (wiper to terminal 1) (DESIGN table bass trim, LA)", P11S_5, "behind C2B: rv = 2 + 1M LA(LAUT / 10) (Engine::bassTrimRV)"),
     "RG2": mfr("100K", "Q2's gate leak"),
+    # ---- (2026-12-26, R184) the op-amp stages' margin capacitors (rhythm.MARGIN_CAPS); the blocks' own are off-netlist parts, below
+    "CMG5": c0g3("100J", "10 pF", "5%", "SHP's phase margin"),
+    "CMG8": c0g3("220J", "22 pF", "5%", "SHQ's phase margin"),
+    "CMG10": c0g3("150J", "15 pF", "5%", "CO's phase margin"),
+    "CMG11": c0g3("470J", "47 pF", "5%", "K3INV's phase margin"),
+    "CMG12": c0g3("220J", "22 pF", "5%", "LPO's phase margin"),
+    "CMG13": c0g3("220J", "22 pF", "5%", "MK's phase margin"),
+    "CMG15": c0g3("100J", "10 pF", "5%", "SHB's phase margin"),
+    "CMG16": c0g3("470J", "47 pF", "5%", "CLR's phase margin"),
     "RLR1": mfr("10K", "the 9 V reference's divider, top"), "RLR2": mfr("10K", "the 9 V reference's divider, bottom"),
     "CLRD": ("Panasonic", "EEU-FR1H470", "47 uF, 50 V, 105 C, 20 % (polar: + at the divider, 9 V DC)", "the 9 V reference's filter, 0.68 Hz: the 18 V regulator's noise and hum stay off the limiter's input"),
     "RTQ1S": mfr("57K6", "TR-Q1's wiper onto its divider (+/-0.62 V at Q1's gate return)"), "RTQ1G": mfr("2K49", "TR-Q1's divider, bottom"),
@@ -510,7 +523,7 @@ EXTRA = [
     # (2026-12-16, ANTRIEB on plain pots) VDVB, the Drive stage's gate return, is TR-D (DESIGN, Calibration: "Each trim's circuit"), not a digital pot
     ("JFET rests", 3, "Bourns", "3296W-1-104LF", "100k, 25-turn cermet trimmer, +/-10%, 100 ppm/C", "TR-Q1, TR-Q2, TR-Q3: the DC return of Q1's, Q2's and Q3's gates, set per unit (DESIGN, Calibration): Q1's drain to 12.89 V, the drops across RD2 and RD3 to 7.99 V / beta [not in the netlist]"),
     ("Output", 1, "Bourns", "3296W-1-104LF", "100k, 25-turn cermet trimmer, +/-10%, 100 ppm/C", "TR-OUT: the LM3886's standing DC, set per unit to 0 at the speaker (DESIGN, Calibration) [ROTA, ROTB]"),
-    ("Drive", 1, "Bourns", "3296W-1-103LF", "10k, 25-turn cermet trimmer, +/-10%, 100 ppm/C", "TR-D: the Drive stage's gate-return divider (VDVB), set per unit so its drain reads 7.52 V (DESIGN, Calibration): -0.68 to +1.99 V, mid 0.65 V [RTD1, RTD2 with the next two rows]"),
+    ("Drive", 1, "Bourns", "3296W-1-103LF", "10k, 25-turn cermet trimmer, +/-10%, 100 ppm/C", "TR-D: the Drive stage's gate-return divider (VDVB, bypassed by CDVB 22 uF), set per unit so its drain reads 4.00 V (DESIGN, Calibration): -0.68 to +1.99 V, mid 0.65 V [RTD1, RTD2 with the next two rows]"),
     ("Drive", 1, Y, "MFR-25FBF52-48K7", "1%, 1/4 W", "TR-D's top, to +15 V [in RTD1]"),
     ("Drive", 1, Y, "MFR-25FBF52-53K6", "1%, 1/4 W", "TR-D's bottom, to -15 V [in RTD2]"),
     ("Drive", 3, Y, "MFR-25FBF52-10K", "1%, 1/4 W", "the precision rectifier: its half-wave stage and the summer's half-wave input [RDT1, RDT2, RDT4]"),
@@ -520,10 +533,11 @@ EXTRA = [
     ("Drive", 2, "Vishay", "1N4148-TAP", "75 V, 300 mA, DO-35", "the precision rectifier's diodes [DDT1, DDT2]"),
     # (2026-12-03) the blend, the threshold amp and the control amp in parts: hardware/spice/blocks.py, checked by hardware/verify/blocks_check.py
     # (2026-12-16) ANTRIEB on plain pots: DRV-B and DRV-O (DESIGN "ANTRIEB on plain pots"); blocks.py blend()
-    ("Drive blend", 1, P11, "P11A module on ANTRIEB's shaft, specific taper (DESIGN table DRV-B), 10k", P11_RATING, "DRV-B: the pan, a divider between the clean follower (CCW lug) and the Drive inverter (CW lug), its wiper into the pan follower; a land joined to the CW lug from ANTRIEB 6.70 (blocks.py RPNA / RPNB) [RPNA, RPNB]"),
+    ("Drive blend", 1, P11, "P11A module on ANTRIEB's shaft, specific taper (DESIGN table DRV-B), 10k", P11_RATING, "DRV-B: the pan, a divider between the clean follower (CCW lug) and RPNM (CW lug to BN2), its wiper into the pan follower; a land joined to the CW lug from ANTRIEB 6.70 (blocks.py RPNA / RPNB; RPNM caps the Drive share at 0.470) [RPNA, RPNB]"),
+    ("Drive blend", 1, "TE Connectivity (Neohm)", "YR1B11K3CC", "11.3k, 0.1%, 15 ppm, 1/4 W", "RPNM: in series between DRV-B's CW lug and BN2, capping the Drive share at 10.004k / 21.304k = 0.4696 (2026-12-29, 4 V Drive stage) [RPNM]"),
     ("Drive blend", 1, P11, "P11A module on ANTRIEB's shaft, specific taper (DESIGN table DRV-O), 10k", P11_RATING, "DRV-O: the Drive output pad, a divider between the Drive inverter's output (CW lug) and the 9 V reference (CCW lug); a land joined to the CCW lug below ANTRIEB 7.13 (RDOA / RDOB); one of the matched set P / O / T [RDOT, RDOL]"),
     ("Drive blend", 1, "TE Connectivity (Neohm)", "YR1B1M0CC + YR1B154KCC + YR1B787RCC", "1.0M + 154k + 787 ohm, 0.1%, 15 ppm, 1/4 W, in series (the series stops at 1M)", "RDF1, the inverter's feedback from its output, 1.1548M"),
-    ("Drive blend", 1, "TE Connectivity (Neohm)", "YR1B1M0CC + YR1B1M0CC + YR1B1M0CC + YR1B174KCC + YR1B1K0CC", "3 x 1.0M + 174k + 1.0k, 0.1%, 15 ppm, 1/4 W, in series (the series stops at 1M)", "RDF2, from DRV-O's wiper to the inverter's input, 3.175M (gain 1 / (Rin (1/Rf1 + w / (Rf2 + Rth))), x0.847-1.155)"),
+    ("Drive blend", 1, "TE Connectivity (Neohm)", "YR1B1M0CC + YR1B866KCC + YR1B13K0CC", "1.0M + 866k + 13.0k, 0.1%, 15 ppm, 1/4 W, in series (the series stops at 1M)", "RDF2, from DRV-O's wiper to the inverter's input, 1.879M (gain 1 / (Rin (1/Rf1 + w / (Rf2 + Rth))), x0.662-1.069)"),
     # (2026-12-16) ANTRIEB on plain pots: DRV-T, the threshold with its low-Drive raise and its hold in one track (blocks.py threshold_amp())
     ("Drive limiter", 1, P11, "P11A module on ANTRIEB's shaft, specific taper (DESIGN table DRV-T), 10k", P11_RATING, "DRV-T: a divider across the 9 V reference (its reference lug) and ground, its wiper into Rx; one of the matched set P / O / T (RTMA / RTMB) [RTMA, RTMB]"),
     ("Drive limiter", 1, "TE Connectivity (Neohm)", "YR1B100KCC", "100k, 0.1%, 15 ppm, 1/4 W", "RTF, the threshold amp's feedback"),
@@ -545,9 +559,18 @@ EXTRA = [
     ("Drive limiter", 2, "Vishay", "1N4148-TAP", "75 V, 300 mA, DO-35", "the two precision clamps' diodes (inside their op-amps' loops) [DCLL, DCLH]"),
     # ---- (2026-12-16) the Q2 -> Q3 pad's V / D leg (DESIGN "The pad's V / D leg"): the engine's padDb; in the netlist with conv-clip's merge (R3VD, with CLIP-H's track)
     # ---- Sag off-netlist parts
-    ("Bass trim", 1, P11, "P11S module on ANTRIEB's shaft, specific taper, 1M, as a rheostat (wiper to terminal 1) (DESIGN table bass trim, AN)", P11S_RATING, "ANTRIEB's half of the bass trim's r (topology B, 2026-12-15): rd0 = 249 ohm + 2 + 1M AN(ANTRIEB / 10), with 1.74M across, in parallel with RBT (rhythm.py's RBT is the whole r) [in RBT]"),
-    ("Bass trim", 1, Y, "MFR-25FBF52-249R", "1%, 1/4 W, 250 V", "in series with ANTRIEB's trim module [in RBT]"),
-    ("Bass trim", 1, Y, "MFR-25FBF52-1M74", "1%, 1/4 W, 250 V", "across ANTRIEB's trim module and its 249 ohm [in RBT]"),
+    ("Op-amp margins", 1, "KEMET", "C317C109D1G5TA", "1 pF, C0G (GoldMax 300), 0.5 pF, 100 V, 5.08 mm (sheet C1049)", "BN2's phase margin, the pair CMG1 / CMG18 picked by meter from ten to within 0.1 pF of each other (rhythm.MARGIN_CAPS) [CMG1]"),
+    ("Op-amp margins", 1, "KEMET", "C317C479D1G5TA", "4.7 pF, C0G (GoldMax 300), 0.5 pF, 100 V, 5.08 mm (sheet C1049)", "LTI's phase margin (rhythm.MARGIN_CAPS) [CMG2]"),
+    ("Op-amp margins", 1, "KEMET", "C317C479D1G5TA", "4.7 pF, C0G (GoldMax 300), 0.5 pF, 100 V, 5.08 mm (sheet C1049)", "TH's phase margin (rhythm.MARGIN_CAPS) [CMG3]"),
+    ("Op-amp margins", 1, "KEMET", "C317C100J1G5TA", "10 pF, C0G (GoldMax 300), 5%, 100 V, 5.08 mm (sheet C1049)", "INP's phase margin (rhythm.MARGIN_CAPS) [CMG4]"),
+    ("Op-amp margins", 1, "KEMET", "C317C100J1G5TA", "10 pF, C0G (GoldMax 300), 5%, 100 V, 5.08 mm (sheet C1049)", "CT's phase margin (rhythm.MARGIN_CAPS) [CMG6]"),
+    ("Op-amp margins", 1, "KEMET", "C317C220J1G5TA", "22 pF, C0G (GoldMax 300), 5%, 100 V, 5.08 mm (sheet C1049)", "TRD's phase margin (rhythm.MARGIN_CAPS) [CMG7]"),
+    ("Op-amp margins", 1, "KEMET", "C317C220J1G5TA", "22 pF, C0G (GoldMax 300), 5%, 100 V, 5.08 mm (sheet C1049)", "INN's phase margin (rhythm.MARGIN_CAPS) [CMG9]"),
+    ("Op-amp margins", 1, "KEMET", "C317C100J1G5TA", "10 pF, C0G (GoldMax 300), 5%, 100 V, 5.08 mm (sheet C1049)", "DTB's phase margin (rhythm.MARGIN_CAPS) [CMG14]"),
+    ("Op-amp margins", 1, "KEMET", "C317C479D1G5TA", "4.7 pF, C0G (GoldMax 300), 0.5 pF, 100 V, 5.08 mm (sheet C1049)", "DTA's phase margin (rhythm.MARGIN_CAPS) [CMG17]"),
+    ("Op-amp margins", 1, "KEMET", "C317C109D1G5TA", "1 pF, C0G (GoldMax 300), 0.5 pF, 100 V, 5.08 mm (sheet C1049)", "BN2's phase margin, the pair CMG1 / CMG18 picked by meter from ten to within 0.1 pF of each other (rhythm.MARGIN_CAPS) [CMG18]"),
+    ("Bass trim", 1, Y, "MFR-25FBF52-249R", "1%, 1/4 W, 250 V", "in series with ANTRIEB's trim module [in RBTD]"),
+    ("Bass trim", 1, Y, "MFR-25FBF52-1M74", "1%, 1/4 W, 250 V", "across ANTRIEB's trim module and its 249 ohm [in RBTD]"),
     ("Sag", 1, P11, "P11A module, specific taper (DESIGN table DURCHHANG), 100k", P11_RATING, "DURCHHANG: the divider that sets the soft limiter's tail (its v0.5-final table, no switch), RDHA / RDHB in blocks.py [RDHA, RDHB]"),
     ("Sag", 1, Y, "MFR-25FBF52-33K", "1%, 1/4 W", "the reservoir's 33k charge resistor (BAS) [RAS]"),
     ("Sag", 3, "Vishay", "1N4148-TAP", "75 V, 300 mA, DO-35", "the sense rectifier (2) and the ideal diode (1) [DSR1, DSR2, DAS]"),

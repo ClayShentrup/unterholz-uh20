@@ -214,13 +214,13 @@ def drive_knob_for(d):
 def _pot_pos(v): return min(math.sqrt(v * v + 0.0005 ** 2), 0.9995)   # the AD5292's floors: inside the DOP and threshold laws only (the firmware wrote them so)
 def _cap_c1(h, w): return h if h < 1 - w else (1.0 if h > 1 + w else h - (h - (1 - w)) ** 2 / (4 * w))
 def _ramp_c1(x, w): return 0.0 if x < -w else (x if x > w else (x + w) ** 2 / (4 * w))
-R_DRV, R_BLD, R_DOP, R_THR, R_DRV_BOT = 100e3, 10e3, 10e3, 10e3, 82e3
-O_RIN, O_RF1, O_RF2 = 1e6 + 80.6e3, 1.15e6 + 4.78e3, 3.16e6 + 15.0e3
+R_DRV, R_BLD, R_BLD_TOP, R_DOP, R_THR, R_DRV_BOT = 100e3, 10e3, 11.3e3, 10e3, 10e3, 36.5e3
+O_RIN, O_RF1, O_RF2 = 1e6 + 80.6e3, 1.15e6 + 4.78e3, 1e6 + 866e3 + 13.0e3
 T_RF, T_RX, T_RG = 100e3, 249e3 + 1.24e3, 1.21e6 + 143e3
 T_VP, T_VL = 18.0 * 15.4e3 / 25.4e3, 9.0
 LIM_LAW = dict(thr=1.35, rtopt=165e3, rbott=330e3, lo_db=8.0, da=-3.0, db=8.0, hi_db=-1.5, ha=7.5, hb=10.0)   # the round 9-10b threshold law (DRV-T's table)
-DOP_LAW = dict(base=1.25, k=0.5, lo=6.0)   # the round 10b pad law (DRV-O's table)
-BLEND_LAW = dict(k=2.5, span=0.5)          # the round 10 pan law (DRV-B's table)
+DOP_LAW = dict(base=1.25, k=0.5, lo=6.0)   # (2026-12-29, 4 V Drive stage) k=0.5 with R_DRV_BOT=36.5k and O_RF2=1.879M (dop(10)=0.6619)
+BLEND_LAW = dict(k=2.5, span=0.5)          # (2026-12-29, 4 V Drive stage) round-10 pan law capped by R_BLD_TOP (11.3k) at 0.470
 def _thev(s, R): a, b = RE + R * s, RE + R * (1 - s); return a / (a + b), a * b / (a + b)
 def _invert(f, t, up):
     lo, hi = 0.0, 1.0
@@ -233,13 +233,15 @@ def _invert(f, t, up):
 def blend_law(d): u = min(max(d / 10 / BLEND_LAW["span"], 0), 1.2); return _cap_c1((BLEND_LAW["k"] ** u - 1) / (BLEND_LAW["k"] - 1), 0.05)
 def dop_law(d):
     g = lambda x: 20 * math.log10(100e3 * _pot_pos(level_law(x / 10)) + R_DRV_BOT)
-    return 10 ** ((DOP_LAW["base"] - DOP_LAW["k"] * _ramp_c1(g(d) - g(DOP_LAW["lo"]), 0.25)) / 20)
+    return 10 ** ((DOP_LAW["base"] - DOP_LAW["k"] * _ramp_c1(g(d) - g(DOP_LO := DOP_LAW["lo"]), 0.25)) / 20)
 def thr_law(d):
     L = LIM_LAW; dv = _pot_pos(level_law(d / 10)); v = L["thr"] * (L["rtopt"] + 100e3 + L["rbott"]) / (100e3 * dv + L["rbott"])
     t = min(max((d - L["da"]) / (L["db"] - L["da"]), 0), 1); v *= 10 ** (L["lo_db"] * (1 - t * t * (3 - 2 * t)) / 20)
     u = min(max((d - L["ha"]) / (L["hb"] - L["ha"]), 0), 1); return v * 10 ** (L["hi_db"] * u * u * (3 - 2 * u) / 20)
 # the networks
-def blend_ratio(s, land): return 1.0 if land else (RE + R_BLD * s) / (R_BLD + 2 * RE)
+def blend_ratio(s, land):
+    tot = R_BLD + 2 * RE + R_BLD_TOP
+    return (R_BLD + 2 * RE) / tot if land else (RE + R_BLD * s) / tot
 def dop_gain(s, land):
     w, rth = (0.0, RE) if land else _thev(s, R_DOP); return 1 / (O_RIN * (1 / O_RF1 + w / (O_RF2 + rth)))
 def thr_v(s):
@@ -251,8 +253,10 @@ def drv_legs(k):
     s = drv_share(k); return RE + R_DRV * (1 - s), RE + R_DRV * s
 def blend_share(k):
     """(share from the CCW lug, on the land)"""
-    t = blend_law(drive_taper(_k(k)))
-    return (1.0, True) if t >= 1 else (min(max((t * (R_BLD + 2 * RE) - RE) / R_BLD, 0.0), 1.0), False)
+    raw = blend_law(drive_taper(_k(k)))
+    tot = R_BLD + 2 * RE + R_BLD_TOP
+    tmax = (R_BLD + 2 * RE) / tot
+    return (1.0, True) if raw >= 1 else (min(max((tmax * raw * tot - RE) / R_BLD, 0.0), 1.0), False)
 def blend_frac(k): return blend_ratio(*blend_share(k))
 def dop_share(k):
     """(share from the CCW (reference) lug, on the land)"""
@@ -263,8 +267,8 @@ def dop(k): return dop_gain(*dop_share(k))
 def thr_share(k): return _invert(thr_v, thr_law(drive_taper(_k(k))), True)
 def thr(k): return thr_v(thr_share(k))
 def blend_legs(k):
-    """(BN1 (CCW lug) to the wiper, the wiper to BN2 (CW lug)), ohms; on the land the wiper is joined to the CW lug (2 ohm) and the track
-    (10k + both ends) runs from BN1 to BN2 on its own: (None, None)"""
+    """(BN1 (CCW lug) to the wiper, the wiper to DRV-B CW lug), ohms; R_BLD_TOP sits from DRV-B CW lug to BN2; on the land the wiper is joined to the CW lug (2 ohm) and the track
+    (10k + both ends) runs from BN1 to the CW lug on its own: (None, None)"""
     s, land = blend_share(k); return (None, None) if land else (RE + R_BLD * s, RE + R_BLD * (1 - s))
 def dop_legs(k):
     """(the reference (CCW lug) to the wiper, the wiper to the inverter's output (CW lug)), ohms; on the land (None, None): the wiper is

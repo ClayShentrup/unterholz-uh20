@@ -29,7 +29,7 @@ struct Network {
     // s' = A s + B vs and out = C s + D vs, so a sample costs K^2 + 2K multiplies (K reactive parts) instead of a full nodal solve.
     // The state survives a rebuild (a pot moving), matched part by part, so turning a knob does not discharge the capacitors.
     struct El { int a, b, type; double val, g = 0, s = 0; };   // type 0 R, 1 C, 2 L; s: history current
-    static constexpr int KMAX = 6;
+    static constexpr int KMAX = 7;
     std::vector<El> el, old;
     double rs = 1;
     int out = N - 1, K = 0, ri[KMAX] = {};
@@ -222,6 +222,7 @@ struct Network {
     inline double dot(double v, const double* c) const {
         if (K > 0) v += c[0] * st[0]; if (K > 1) v += c[1] * st[1]; if (K > 2) v += c[2] * st[2];
         if (K > 3) v += c[3] * st[3]; if (K > 4) v += c[4] * st[4]; if (K > 5) v += c[5] * st[5];
+        if (K > 6) v += c[6] * st[6]; static_assert(KMAX == 7, "dot() and run() name every state");
         return v;
     }
     // one sample. (2026-12-24, speed) K is fixed at compile time in each branch and the matrix runs down its columns, so the state's update
@@ -242,7 +243,8 @@ struct Network {
             case 3: return step<3, INJ>(vs, i);
             case 4: return step<4, INJ>(vs, i);
             case 5: return step<5, INJ>(vs, i);
-            default: return step<6, INJ>(vs, i);
+            case 6: return step<6, INJ>(vs, i);
+            default: return step<7, INJ>(vs, i);
         }
     }
     inline double process(double vs, double i) { return run<true>(vs, i); }

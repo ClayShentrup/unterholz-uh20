@@ -21,7 +21,7 @@ LAUT's sources (topology B): the leakage of the film and C0G capacitors next to 
 higher DC to the other (V the error-free DC across it; physical, so its sign is not chosen): CT (2.2 nF + 330 pF C0G, TDK FG28: IR at
 least 10,000 MOhm each, TDK's FG C0G sheets; the 12.9 V from the stack's input A onto HÖHEN's top), CB (1 uF) and CM (470 nF) (KEMET
 R82, F3101_R82 2026-10-29: IR at least 5,000 MOhm.uF for 0.33-1 uF, the same 12.9 V onto TIEFEN's and MITTEN's tracks), C2A (15 nF)
-and C2B (150 + 56 nF) (R82, at least 15,000 MOhm each below 0.33 uF; Q2's gate side). At 25 C the data sheets' minima; neither gives a
+C2B (150 + 56 nF) and C2D (68 nF) (R82, at least 15,000 MOhm each below 0.33 uF; Q2's gate side). At 25 C the data sheets' minima; neither gives a
 figure at 85 C, so 85 C and 0 C use the basis (2026-12-15, leak_audit.py): the 25 C minimum x 0.5 (endurance) x the
 dielectric's guaranteed 25 -> 85 C factor, PET 1/25 (Dearborn's metalized polyester), C0G 1/10 (Vishay's GA C0G at 125 C). (Before:
 R82's end-of-life criterion, 0.005 of the initial limit, for the C0G parts too.)
@@ -48,19 +48,19 @@ SPEC = {"OPA2134": {0: (3.5e-3 + 25 * 10e-6, 5e-9), 25: (3.5e-3, 100e-12), 70: (
         "OPA2140": {0: (220e-6, 3e-9), 25: (120e-6, 10e-12), 70: (220e-6, 3e-9), 85: (220e-6, 3e-9)}}
 AMPS = {"MK": ("mki", "OPA2197")}   # (2026-12-23) C3's make-up x2 (R122); until then BMKF, an OPA2140
 # (2026-12-15, topology B) the capacitor leaks next to LAUT's modules: name -> (the netlist's element, IR minimum at 25 C in ohms)
-LEAKS = {"CT": ("CT", 1 / (2 / 10e9)), "CB": ("CB", 5000e6 / 1.0), "CM": ("CM", 5000e6 / 0.47), "C2A": ("C2A", 15e9), "C2B": ("C2B", 15e9 / 2)}
+LEAKS = {"CT": ("CT", 1 / (2 / 10e9)), "CB": ("CB", 5000e6 / 1.0), "CM": ("CM", 5000e6 / 0.47), "C2A": ("C2A", 15e9), "C2B": ("C2B", 15e9 / 2), "C2D": ("C2D", 15e9)}
 # (2026-12-23) the mute's 4393s while they are off, the current (A) at 25, 70 and 85 C: IGSS max at 25 C and at 100 C (Central CMPF4393 R4, 0.5 nA and 0.2 uA,
 # the most of the parts considered; its PN4393 0.1 nA and 0.2 uA), a straight line in log between them; JB3A sits ahead of C4
 JLK = {t: 0.5e-9 * 400 ** ((t - 25) / 75) for t in (0, 25, 70, 85)}
 LEAKS.update({nm: (nm, 15 / JLK[25]) for nm in ("JB3B", "JB3C", "JB3D")})
 # (2026-12-15, the leakage ruling) the bound at 0 and 85 C: the 25 C minimum x the endurance fraction x the dielectric's guaranteed
 # 25 -> 85 C factor (leak_audit.py's basis: PET 0.5 / 25, C0G 0.5 / 10); until then R82's failure criterion, 0.005 (4x more leakage)
-LEAK_BOUND = {"CT": 0.5 / 10, "CB": 0.5 / 25, "CM": 0.5 / 25, "C2A": 0.5 / 25, "C2B": 0.5 / 25}
+LEAK_BOUND = {"CT": 0.5 / 10, "CB": 0.5 / 25, "CM": 0.5 / 25, "C2A": 0.5 / 25, "C2B": 0.5 / 25, "C2D": 0.5 / 25}
 def leak_ir(nm, temp): return 15 / JLK[temp] if nm.startswith("JB3") else LEAKS[nm][1] * (1.0 if temp == 25 else LEAK_BOUND[nm])
 WIPERS = {"LAUT level wiper (vw)": "vw", "LAUT mute wiper (vwk)": "vwk", "SUMME level wiper (mv)": "mv", "SUMME mute wiper (mki)": "mki"}
 MWT = "mwt" if pots.R_SUMME_TOP > 0 else "mw"   # (2026-12-15, Master (b)) SUMME's top lug: on R4 directly when RMS is gone
 TRACKS = {"LAUT level (vwt-0)": ("vwt", None), "LAUT mute (vw-0)": ("vw", None), f"SUMME level ({MWT}-0)": (MWT, None), "SUMME mute (mv-0)": ("mv", None)}
-CAPS = {"C2A (vwk-g2)": ("vwk", "g2"), "C2B (vwk-nbt)": ("vwk", "nbt"), "C4 (d3b-a4)": ("d3b", "a4")}
+CAPS = {"C2A (vwk-g2)": ("vwk", "g2"), "C2B (vwk-nbt)": ("vwk", "nbt"), "C2D (vwk-ntd)": ("vwk", "ntd"), "C4 (d3b-a4)": ("d3b", "a4")}
 BASE = dict(volume=10, treble=4.4, middle=8.2, bass=5.1, presence=5, jubilee=0, master=10, drive=0, sag=0)
 WORK = scratch.folder(prefix="level_pots_dc_")
 

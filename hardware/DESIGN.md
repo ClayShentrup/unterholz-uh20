@@ -139,34 +139,34 @@ Iq (4.3 mA) and the MCU (9.0 mA); Clip's +5 V loads (2.63 mA) stay counted from 
 
 | module | part | network | the law it carries |
 |---|---|---|---|
-| DRV-P | 100k P11S cermet, total +/-5 % | divider: the shelf to its CW lug, the wiper through 47k to the gate, its CCW lug through RBOT 82k to VDVB | its share below the wiper is levelLaw(d / 10) |
-| DRV-B | 10k P11A | divider between the clean follower (CCW lug) and the Drive inverter (CW lug), wiper into the pan follower; a land at the CW lug from knob 6.70 | the pan dw |
-| DRV-O | 10k P11A | the inverter sums Rin 1.0806M (1M + 80.6k, from the stage; 1M until R164), Rf1 1.15M + 4.78k (from its output) and Rf2 3.16M + 15.0k (from the wiper of the module across its output and the 9 V reference); a land at the reference lug below knob 7.13 | DOP, x1.155 (land) to x0.847 |
+| DRV-P | 100k P11S cermet, total +/-5 % | divider: the shelf to its CW lug, the wiper through 47k to the gate, its CCW lug through RBOT 36.5k to TR-D's bypassed wiper (CDVB 22 uF bipolar) | its share below the wiper is levelLaw(d / 10) |
+| DRV-B | 10k P11A | divider between the clean follower (CCW lug) and RPNM 11.3k 0.1 % (CW lug to the Drive inverter), wiper into the pan follower; a land at the CW lug from knob 6.70 (caps Drive share at 0.4696) | the pan dw |
+| DRV-O | 10k P11A | the inverter sums Rin 1.0806M (1M + 80.6k behind CRFD 10 nF C0G, 10.8 ms high-pass clearing the 4.00 V Drive stage's asymmetric-clipping DC shift within 10 ms), Rf1 1.15M + 4.78k (from its output) and Rf2 1.879M (1M + 866k + 13.0k, from the wiper of the module across its output and the 9 V reference); a land at the reference lug below knob 7.13 | DOP, x1.069 (land) to x0.662 |
 | DRV-T | 10k P11A | across the 9 V reference and ground; the threshold amp (+ input at Vp = 10.91 V) sums Rg 1.21M + 143k to ground, Rf 100k from its output, Rx 249k + 1.24k from the wiper: vth = Rf (Vp / Rg + (Vp - Vx) / (Rx + Rth)) | the round 9-10b threshold with its low-Drive raise and its hold, one track (ratiometric to the 18 V supply, as before) |
 | BT-AN | 1M P11S | the bass trim's ANTRIEB rheostat (unchanged; "Made-to-order trims") | |
 | PAD-D | 2.2M P11S | rheostat in the Q2 -> Q3 pad's leg, in series with PAD-V and 3.57k, R0 21.3k + 34.8 across | "The pad's V / D leg" below |
 
-The 0.1 % pairs are E96 / E192 sums; the law ends come out within 1e-4 dB. ANTRIEB carries six modules (DRV-P, DRV-B, DRV-O,
+The 0.1 % pairs are E96 / E192 sums; the law ends come out within 1e-3 dB. ANTRIEB carries six modules (DRV-P, DRV-B, DRV-O,
 DRV-T, BT-AN, PAD-D; seven allowed). PAD-V sits on LAUT, LAUT's fourth (level 71.3k, mute 2.2M, BT_LA 1M, PAD-V 2.2M); Volume = rotation / 10 for every LAUT module.
 
 Shares at the knob (fraction of the track from the CCW lug; L: on its land):
 
 | knob | DRV-P | DRV-B | DRV-O | DRV-T | PAD-D (ohm) | PAD-V + 3.57k (ohm, at Volume = knob) |
 |---|---|---|---|---|---|---|
-| 0 | 0.0000 | 0.0000 | L | 1.0000 | 2.2M | 2.204M |
+| 0 | 0.0000 | 0.0000 | L | 1.0000 | 2.20M | 2.204M |
 | 1 | 0.0132 | 0.0779 | L | 0.9098 | 83.7k | 2.204M |
 | 2 | 0.0177 | 0.1704 | L | 0.8153 | 33.2k | 2.204M |
 | 3 | 0.0243 | 0.2821 | L | 0.7148 | 17.3k | 2.204M |
 | 4 | 0.0342 | 0.4204 | L | 0.6103 | 9.77k | 2.204M |
 | 5 | 0.0499 | 0.5969 | L | 0.5047 | 5.40k | 2.204M |
 | 6 | 0.0763 | 0.8302 | L | 0.4014 | 2.61k | 50.7k |
-| 6.7 | 0.1066 | 1.0000 (L from here) | L | 0.3330 | 1.30k | 22.2k |
+| 6.70 | 0.1066 | 1.0000 (L from here) | L | 0.3330 | 1.30k | 22.2k |
 | 7 | 0.1244 | L | L | 0.3052 | 583 | 17.3k |
-| 7.5 | 0.1637 | L | 0.0137 | 0.2618 | L (2 ohm) | 12.1k |
-| 8 | 0.2205 | L | 0.0857 | 0.2228 | L | 9.00k |
-| 8.5 | 0.3054 | L | 0.1991 | 0.1895 | L | 6.92k |
-| 9 | 0.4365 | L | 0.3664 | 0.1430 | L | 5.57k |
-| 9.5 | 0.6470 | L | 0.6176 | 0.0669 | L | 4.45k |
+| 7.5 | 0.1637 | L | 0.0104 | 0.2618 | L (2 ohm) | 12.1k |
+| 8 | 0.2205 | L | 0.0936 | 0.2228 | L | 9.00k |
+| 8.5 | 0.3054 | L | 0.2143 | 0.1895 | L | 6.92k |
+| 9 | 0.4365 | L | 0.3866 | 0.1430 | L | 5.57k |
+| 9.5 | 0.6470 | L | 0.6360 | 0.0669 | L | 4.45k |
 | 10 | 1.0000 | L | 1.0000 | 0.0000 | L | 3.57k |
 
 The full tables at 2.5 % of rotation are `hardware/verify/antrieb_pots.py spec`; the pad's are the engine's padV / padD.
@@ -382,7 +382,7 @@ same swing on +18 / -15 V and had 0.4 to 0.7 V too little in one of them.
 
 | Where | Before | Now |
 |---|---|---|
-| Clip's input (CCIN, RCIA, RCIB) | 0.22 uF into 100k | 1 uF into 6.65k over 15.4k: x 0.698, still 7.2 Hz |
+| Clip's input (CCIN, RCIA, RCIB) | 0.22 uF into 100k | 1 uF into 6.65k over 15.4k: x 0.698, still 7.2 Hz (R184: 0.62 uF, 11.6 Hz) |
 | The block's rest | +3.0 V (49.9k, 10.0k, 100 uF, a follower) | ground; those parts are gone |
 | The LEDs' drive (CLIP-D: RCTA, RCTW, RCTG) | 3.83k, 1.87k, 2.37k | 2.67k, 1.30k, 13.2k: the LEDs see the voltage they saw |
 | The return (CLIP-R: RCRF, RCRW, RCRG) | 2.46k, 1.40k, 1.29k | 2.94k, 1.67k, 5.90k |
@@ -418,9 +418,94 @@ hearing. The largest sources there are the pots and the JFETs, which both versio
 1 kHz, an OPA140 5.8 and 5.1 (TI SBOS498F). With an OPA140 there it is 0.46 and 0.40 dB. The op-amps on +18 / -15 V had one spare half, so the number of packages stays the same.
 The OPA140's guaranteed swing at 2 kOhm is larger than the OPA2197's (0.35 against 0.6 V from each rail). Its supply limit is the same 36 V; the most here is 34.9.
 
+## Two capacitors behind the bass trim, and 0.62 uF into Clip (2026-12-26, R184)
+
+A soft note right after a loud passage came out up to 3.2 dB weak at Volume 10, Drive 10, Bass 10 (55 Hz, 50 ms after the stop; Clip 10). The loud
+passage's slow swing charges the crunch's coupling at Q2's gate, C3's 22 nF passes it on, and Q3 runs nearly shut until the charge has gone, 22 ms at a time.
+Two capacitors held it: C2B, 205 nF into the 100k gate leak, and Clip's 1 uF into 22.05k.
+
+- **The bass trim has a capacitor for each knob's module.** C2A 15 nF || (C2B 205 nF + rv, LAUT's module) || (C2D 68 nF + rd, ANTRIEB's). Before, one
+  205 nF fed both modules. At Volume 5 and below rv is near 0, so the clean voice keeps its 205 nF; at Volume 10 with Drive up only 15 + 68 nF are left, and
+  the gate's charge goes 2.6 times as fast. One film capacitor more.
+- **Clip's input coupling is 0.62 uF** (0.47 + 0.15 uF, film, 5 %) into the same 22.05k. 0.47 uF alone costs 0.24 dB at 80 Hz; 0.68 uF at +10 % is over the limit.
+
+| | before (suite 360d4ea) | now (suite 7013e28) | limit |
+|---|---|---|---|
+| tones, 1536 readings: over the limit / at worst | 70 / -3.21 dB | 0 / -0.75 dB | 1 dB from 50 ms, 0.5 dB from 200 ms |
+| recordings 6 dB up, 192 readings | 6 / -1.73 dB | 0 / +0.44 dB | the same |
+| capacitors at their ends (Volume 10, Bass 10) | | 0.82 dB at worst | the same |
+| the 26 presets' third octaves from 80 Hz up | | -0.12 to +0.13 dB | 0.15 dB |
+| the 26 presets at 63 Hz | | -0.18 dB | 0.4 dB |
+| the 26 presets' distortion | | 0.03 points | 0.2 points |
+| hiss, per audible band | | +0.03 dB | 0.5 dB |
+
+For information, not a pass: in the first 20 ms after the stop, which the suite does not read, the soft note is still up to 12.2 dB weak (18.7 dB before; Volume 10,
+Bass 10, Drive 10, Treble 0, Clip 10, after a full-scale 55 Hz tone). From 50 ms on it is inside the limit.
+
+## Every op-amp stage's phase margin (2026-12-26, R184)
+
+`verify/stageloop.py` breaks each stage's loop at its - input, with the part's own input capacitance, 5 pF of board (20 pF more where wires go to a switch or a
+pot) and 100 pF at the output, at the panel setting where the margin is least. The rule: 45 degrees or more, and 20 dB of loop at 10 kHz. 17 stages needed a
+C0G capacitor (MARGIN_CAPS in `rhythm.py`). The inverter of the Drive blend, BN2, takes a pair, CMG1 across its feedback and CMG18 across RRFD, picked by
+meter from ten to within 0.1 pF of each other: one alone unbalances the blend. The clean and the driven sound change by -73 dB at most, -68 dB with the pair at its worst mismatch
+(limit -60 dB). "Ends" is the worse of all 18 at their lowest and all at their highest value.
+
+| Stage | Part | Capacitor | Margin (deg) | At the ends | Crossover (MHz) | Loop at 10 kHz (dB) | Least at |
+|---|---|---|---|---|---|---|---|
+| DTA | OPA197 | CMG17 (4.7 pF) | 50.1 | 50.0 | 7.48 | 59 | a negative half-wave |
+| LTS | OPA197 |  | 50.3 | 50.3 | 1.38 | 43 | sag 1 |
+| CRW | OPA197 |  | 53.7 | 53.4 | 7.48 | 69 | jubilee 10 drive 10 |
+| BUFI | OPA1655 |  | 53.9 | 53.9 | 17.43 | 66 | all at 5 |
+| CLX | OPA197 |  | 54.2 | 54.2 | 8.73 | 60 | jubilee 10 drive 10 |
+| CLL | OPA197 |  | 54.6 | 54.6 | 6.93 | 58 | jubilee 10 drive 10 |
+| BLMR | OPA197 |  | 55.7 | 55.7 | 8.73 | 60 | jubilee 10 drive 10 |
+| VRB | OPA197 |  | 55.9 | 55.9 | 8.73 | 60 | volume 10 sag 10 |
+| BRB | OPA197 |  | 57.0 | 57.0 | 8.73 | 60 | all at 5 |
+| BN1 | OPA197 |  | 57.1 | 57.1 | 8.73 | 60 | all at 5 |
+| LREF | OPA197 |  | 57.2 | 57.2 | 8.73 | 60 | all at 5 |
+| CLA | OPA197 |  | 57.2 | 57.2 | 8.73 | 60 | jubilee 10 drive 10 |
+| CLH | OPA197 |  | 57.9 | 57.9 | 8.73 | 60 | clamping |
+| BUFD | OPA197 |  | 58.1 | 58.0 | 8.73 | 60 | drive 5 |
+| LSB | OPA197 |  | 58.2 | 58.2 | 8.73 | 60 | all at 5 |
+| THB | OPA197 |  | 58.2 | 58.2 | 8.73 | 60 | jubilee 10 drive 10 |
+| BN3 | OPA197 |  | 58.3 | 58.3 | 8.73 | 60 | treble 10 middle 10 bass 10 presence 10 |
+| BUF3 | OPA197 |  | 58.3 | 58.3 | 8.73 | 76 | jubilee 10 drive 10 |
+| TRB | OPA197 |  | 58.3 | 58.3 | 8.73 | 60 | all at 5 |
+| SRV | OPA197 |  | 58.3 | 58.3 | 8.73 | 60 | all at 5 |
+| BUF1 | OPA197 |  | 58.3 | 58.3 | 8.73 | 60 | jubilee 10 drive 10 |
+| BD2 | OPA197 |  | 58.3 | 58.3 | 8.73 | 60 | treble 10 middle 10 bass 10 presence 10 |
+| BRF | OPA197 |  | 58.4 | 58.4 | 8.73 | 60 | treble 10 middle 10 bass 10 presence 10 |
+| CLW | OPA197 |  | 58.5 | 58.5 | 8.73 | 60 | jubilee 10 drive 10 |
+| K3FOL | OPA197 |  | 59.6 | 59.6 | 8.08 | 58 | volume 0 master 0 |
+| LTT | OPA197 |  | 60.5 | 60.5 | 8.08 | 60 | drive 5 |
+| BSK | OPA197 |  | 61.1 | 61.1 | 8.73 | 59 | treble 0 bass 0 presence 0 |
+| CLR | OPA197 | CMG16 (47 pF) | 62.2 | 61.6 | 5.94 | 58 | jubilee 10 drive 10 |
+| SBV | OPA2134 |  | 62.5 | 62.5 | 7.48 | 58 | volume 0 master 0 |
+| K3INV | OPA197 | CMG11 (47 pF) | 63.5 | 63.4 | 6.93 | 59 | volume 0 master 0 |
+| SBF | OPA2134 |  | 64.4 | 64.4 | 6.93 | 58 | all at 5 |
+| SNA | OPA197 |  | 65.1 | 65.1 | 5.50 | 55 | a negative half-wave |
+| TRD | OPA197 | CMG7 (22 pF) | 69.2 | 68.9 | 5.94 | 54 | jubilee 10 drive 10 |
+| SHQ | OPA197 | CMG8 (22 pF) | 70.9 | 70.6 | 5.94 | 54 | volume 0 master 0 |
+| INN | OPA197 | CMG9 (22 pF) | 71.0 | 70.7 | 5.94 | 54 | all at 5 |
+| SHP | OPA197 | CMG5 (10 pF) | 71.7 | 70.9 | 2.36 | 56 | treble 0 bass 0 presence 0 |
+| SHB | OPA197 | CMG15 (10 pF) | 72.3 | 71.4 | 2.36 | 52 | treble 0 bass 0 presence 0 |
+| BN2 | OPA197 | CMG1, CMG18 (1 pF each) | 73.9 | 71.4 | 0.64 | 54 | jubilee 10 drive 10 |
+| INP | OPA197 | CMG4 (10 pF) | 73.1 | 72.9 | 4.04 | 57 | jubilee 10 drive 10 |
+| LPO | OPA197 | CMG12 (22 pF) | 73.5 | 73.1 | 5.50 | 52 | treble 10 middle 10 bass 10 presence 10 |
+| CT | OPA197 | CMG6 (10 pF) | 73.3 | 73.2 | 4.04 | 55 | all at 5 |
+| MK | OPA197 | CMG13 (22 pF) | 73.8 | 73.5 | 5.50 | 53 | treble 10 middle 10 bass 10 presence 10 |
+| CO | OPA197 | CMG10 (15 pF) | 74.4 | 74.0 | 5.09 | 52 | all at 5 |
+| LTI | OPA197 | CMG2 (4.7 pF) | 76.6 | 76.4 | 2.55 | 58 | volume 10 sag 10 |
+| TH | OPA197 | CMG3 (4.7 pF) | 76.6 | 76.4 | 2.55 | 57 | drive 5 |
+| DTB | OPA197 | CMG14 (10 pF) | 82.1 | 81.6 | 4.04 | 46 | all at 5 |
+| BLMK | OPA197 |  | 82.4 | 82.4 | 0.81 | 39 | jubilee 10 drive 10 |
+| SNB | OPA197 |  | 85.1 | 85.1 | 0.51 | 35 | jubilee 10 drive 10 |
+| K3SUM | OPA2140 |  | 88.2 | 88.2 | 0.43 | 33 | jubilee 10 drive 10 |
+| SAS | OPA197 |  | 102.4 | 102.4 | 0.43 | 30 | drive 5 |
+
 ## Clip's input coupling is 0.22 uF (2026-12-24, R156)
 
-(R164: now 1 uF into the 22.05k of the block's divider, the same 22 ms.)
+(R164: 1 uF into the 22.05k of the block's divider, the same 22 ms. R184: 0.62 uF, 14 ms.)
 
 
 CCIN into 100k (RCIB) was 2.2 uF, 0.22 s. It takes the mean of whatever the first follower plays, and a loud note's mean is not zero: after a burst 12 dB over the note, the LEDs' bias was still off by that
@@ -1277,7 +1362,7 @@ How the positions were judged:
 | position | untrimmed over the window | trim | trimmed over the window |
 |---|---|---|---|
 | Q1 | -2.5 / +0.7 dB, R 0.954 (at |Vp| 0.30) | drain to the card's rest (12.89 V) | -0.40 / +0.24 dB, R >= 0.9979 |
-| Drive stage | (rest drain 2.2-15 V across the window) | drain to 7.52 V (DTRIM) | +/-0.12 dB, R >= 0.9982 |
+| Drive stage | (rest drain 2.2-15 V across the window) | drain to 4.00 V (DTRIM, RDQ 100k) | +/-0.12 dB, R >= 0.9982 |
 | Q2, Q3 | -6.2 / +2.3 dB, R 0.888 | gain: drain current set from the part's beta | +/-0.04 dB (Q3 -0.10 at D10), R >= 0.9982 |
 | XL | as "The Drive limiter's VCR J201" above | TR-LIM | as above |
 | XA / XB (the pair) | speaker DC to -733 mV (opposite edges) | the Sallen-Key high-pass blocks the DC (R153); beta matched for the voice | DC 0; level +/-0.1 dB, H2 0.2 dB |
@@ -1300,7 +1385,7 @@ edge fails: IDSS 0.2 mA at 1.5 V (beta 0.09) reads -1.5 dB, R 0.941. So the Driv
 | trimmer | where | range | note |
 |---|---|---|---|
 | TR-Q1 | the input follower's 2.2M bias (RINB) returns to the trim point instead of ground; Q1's gate follows the follower's DC | +/-0.62 V | 10 uF at the trim point; the follower is DC-coupled to Q1's gate |
-| TR-D | the Drive stage's gate-return divider (VDVB: today a digital-pot divider from 18 V; now a trimmer between 48.7k to +15 V and 53.6k to -15 V) | -0.68 to +1.99 V nominal, mid 0.65 V | sets its drain to 7.52 V. The data-sheet bin needs 0.107-1.061 V for that drain; the old +0.7 +/-0.5 V missed the high-IDSS corner. At worst tolerance (rails +/-3 %, 1 % resistors, the trimmer's +/-10 %) the range still covers the bin; about 1.0 V of drain per turn (2026-12-16) |
+| TR-D | the Drive stage's gate-return divider (VDVB: a trimmer between 48.7k to +15 V and 53.6k to -15 V, wiper bypassed to ground by CDVB 22 uF bipolar) | -0.68 to +1.99 V nominal, mid 0.65 V | sets its drain to 4.00 V (RDQ 100k, RBOT 36.5k). The J201 bin needs 0.352-0.952 V for that drain (nominal card 0.5955 V), centered in the trimmer's range; CDVB removes +/-15 V regulator noise and decouples RBOT from the wiper's Thevenin resistance (2026-12-29) |
 | TR-Q2 | RG2's bottom (100k from Q2's gate) to the trim point | +/-0.62 V | 10 uF at the trim point |
 | TR-Q3 | the bottom of all three of the pad's legs (R3VR, PAD-V / PAD-D's string, R3H), so the trim does not move with the knobs | +/-0.62 V | 100 uF at the trim point (0.7 Hz) |
 
@@ -1319,7 +1404,7 @@ ground (`rhythm.jfet_trim`; built 2026-12-23: ruled in on 2026-12-15 and missing
 
 **On the board.** Power on and wait 2 minutes. Each step is a DC or AC meter reading:
 1. **TR-Q1:** Q1's drain to 12.89 V (against ground).
-2. **TR-D:** the Drive stage's drain to 7.52 V.
+2. **TR-D:** the Drive stage's drain to 4.00 V.
 3. **TR-Q2:** the drop across RD2 (47k, 0.1 %) to 7.99 / beta(Q2) V.
 4. **TR-Q3:** the drop across RD3 (47k, 0.1 %) to 7.99 / beta(Q3) V.
 5. **TR-LIM:** Drive 10, Clip 0, a 1 kHz sine of 70.0 mV rms into the input jack; TP-LIM to 2.32 V rms (steps above).
@@ -4208,7 +4293,7 @@ The suite reads it as clip_envelope, in the suite's version after 2444b3dd. That
 
 ## Made-to-order trims: LAUT and ANTRIEB (specific-taper P11S modules, 2026-12-10 / 12-11)
 
-**(B), 2026-12-15: the trim as built, unscaled.** r = rv || rd at Q2's coupling (C2A 15 nF || (C2B 205 nF + r), RG2 100k), with
+**(B), 2026-12-15: the trim as built, unscaled.** (R184, 2026-12-26: each module now has its own capacitor, 205 nF for rv and 68 nF for rd; the modules and their tables stand.) r = rv || rd at Q2's coupling (C2A 15 nF || (C2B 205 nF + r), RG2 100k), with
 rv = 2 + 1M x LA(LAUT) and rd = (251 + 1M x AN(ANTRIEB)) || 1.74M. LAUT's module is a 1M P11S specific-taper rheostat; ANTRIEB's is a
 1M P11S specific-taper rheostat with 249 ohm (MFR-25FBF52-249R) in series and 1.74M (MFR-25FBF52-1M74) across the pair; both wired
 wiper to terminal 1. LA and AN are 21 points at 5 % steps of rotation (fractions of 1M, linear between points; the engine's BT_LA /
@@ -5411,6 +5496,40 @@ followers stay ideal: at its 384 kHz an 18 V step in one sample is 7 V/us, under
 The Clip's PGA2311 and x4 op-amp have more than 1 MHz of bandwidth. Engine against the macro netlist: clean -48.5 dB at the speaker, Volume 10
 / Master 10 (1 kHz, 0.1 V) -44.3 dB, the hottest drive (0.8 V at 2637 Hz, Volume 10 / Master 10) -25.1 dB (-27.6 against the ideal
 netlist: the LM3886's slew on full-swing edges).
+
+### The LM3886's noise-gain network, in the engine (2026-12-26)
+
+RLP (2.7k) and RNC + CNC (634 ohm, 8.2 nF) between the chip's inputs raise its noise gain above the band. The engine left them out, on the ground that they carry
+no current while the chip holds its inputs together. Its loop gain is finite, so they do carry some, and the real circuit is a little brighter for it. Small signal, engine
+against the netlist's .ac, dB relative to 1 kHz:
+
+| | 5 kHz | 10 kHz | 16 kHz | 20 kHz |
+|---|---|---|---|---|
+| without, the released panel's defaults | -0.00 | -0.04 | -0.12 | -0.18 |
+| with, 384 kHz | +0.01 | +0.01 | -0.00 | -0.02 |
+| with, Volume and Drive 10 | +0.00 | -0.02 | -0.06 | -0.10 |
+
+At 768 kHz the last row is within 0.007 dB, so what is left there is the step's.
+
+### The slow parts behind the stages, in the engine (2026-12-26)
+
+With every gain knob at 10 the engine read up to 0.19 dB above its own circuit below 60 Hz (0.10 dB at 50 Hz, 0.19 at 25), and 0.12 dB at Sag 0, whatever the step and
+whatever the reservoirs. Stage by stage it was right up to the Drive stage's drain and wrong from Q3's drain on. Two groups of parts were in the netlist and not in the engine:
+
+- The calibration trimmers' nodes. Q2's and Q3's gates return through their leaks to a trimmer's divider (2.49k beside 57.6k and the trimmer's 25k, so 2.42k) with 10 uF at Q2 and
+  100 uF at Q3, not to ground. A gate that conducts charges that capacitor as well as its coupling capacitor, and Q3's takes 0.24 s to come back.
+- The supply filters. Q1 with the Drive stage, Q2, Q3 and both of the pair's rails each run through 100 ohm into 220 uF. They cost 25 to 40 mV at rest and move with the stage's
+  own current below about 7 Hz.
+
+Both are in the engine now, one state per capacitor. Four of the hardest recorded picks, Volume, Drive and Master 10, engine against netlist, level per third in dB:
+
+| at the speaker | 25 Hz | 31.5 | 40 | 50 | 63 | 80 | 100 |
+|---|---|---|---|---|---|---|---|
+| before | +0.153 | +0.140 | +0.094 | +0.106 | +0.018 | +0.035 | +0.033 |
+| with the trimmers' nodes | +0.065 | +0.032 | +0.050 | +0.058 | +0.026 | +0.034 | +0.029 |
+| with the supply filters too | +0.001 | +0.001 | +0.002 | +0.002 | +0.002 | +0.003 | +0.000 |
+
+The rest points agree as well: the Drive stage's drain 7.4981 V in both (the engine had 7.5361), Q3's 11.8621 (11.8749), the pair's 9.3658 against 9.3656 (9.3977).
 
 ### Open: the J201 junction capacitances (in the netlist, not yet in the engine; round 7 put them in)
 The netlist's `J201MX` carries the vendor card's depletion capacitances (Cgs0 3.0 pF, Cgd0 4.06 pF, M 0.3876); the engine does not

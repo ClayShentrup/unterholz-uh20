@@ -23,6 +23,9 @@ stage with its source network, source follower, a gain stage DC-coupled into a f
   protection and the switch alone, over temperature, gain, leakage, zener and mains corners; seconds a run.
 - `mute_tail.py EVENT NOTE f= after=` (R040 on the whole trace): what the speaker gets from the moment the drive stops, a mute against the
   ordinary end of the same note, in three bands at the cone; the alignment rule is in its docstring and is the same for every amp.
+- `caps_held.py [quick]`: every capacitor and inductor of the netlist, each with the place in the engine that holds it or, left out, its measured effect; then the
+  rest voltages stage by stage. A part in neither list is a FAIL. Run it after any change to a part, before the null. (2026-12-26: 59 held, 40 left out; small signal at most 0.020 dB
+  alone, 0.033 dB together; hard plucks with all 40 out at most 0.004 dB in any third; rest voltages within 0.05 mV.)
 - `hiss.py OUT.json [sets= base= panels= pickup=1]` (with `hiss_noise.py`, its noise models; R051, R052): the output noise of the whole netlist per setting, A-weighted, 1 to 10 kHz
   and by third octave, with the largest contributors; `hiss.py compare NEW REF [limit=0.5] [bands=audible]` holds two amps against each other at the same gain:
   every band against the tree before, the audible ones against the released version (R165); `hiss.py selftest REF` plants a rise in each kind.
