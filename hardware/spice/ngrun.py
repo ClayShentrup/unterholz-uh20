@@ -486,7 +486,7 @@ def instrument(text, base=".", settle=None):
             if settle:
                 out += _settle_lines(settle, pid, control=True)
         elif kind == "ac":
-            out.append("print frequency[length(frequency)-1]")
+            out.append("print vecmax(frequency)")
         elif kind == "noise":
             out.append("print onoise_total")
         pid += 1

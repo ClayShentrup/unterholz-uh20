@@ -103,7 +103,7 @@ PULSE = [[(0, l, "trip")] for l in (.001, .005, .02, .05, .1, .3, 1.)] + [[(0, .
 took = lambda rp0, fall: 0 if fall <= 50 else HLOAD4 if rp0 < 25 else HLOAD      # what the playing takes from the hold-up, and muting gives back: nothing in an idle amp, the most where a 4 ohm speaker has the reservoir down at 24 V
 
 
-SENSED = [1.5, 20., .2]      # level()'s answer for the case in hand
+SENSED = [1.5, 20., .2, 30., 0.]      # level()'s answer for the case in hand: (V, prt, dV/d(-prt), rp0, dV/drp)
 def wave(ev, rp0, fall, rel, quiet, leak, plays=()):      # plays: when the amp plays again after an earlier loss, as loudly as before
     end = ev[-1][0] + ev[-1][1]; DC = next((e for e in ev if e[2:] == ("dc",)), None); hush = [e[0] for e in ev if e[2:] == ("quiet",)]; loud = [e[0] for e in ev if e[2:] == ("loud",)]; ev = [e[:2] if e[2:] in (("quiet",), ("loud",)) else e for e in ev if e is not DC]
     gone = [e for e in ev if len(e) == 2]; sag = [e for e in ev if len(e) > 2 and e[2] != "trip"]; pul = [e for e in ev if len(e) > 2 and e[2] == "trip"]; inside = lambda x, L: [e for e in L if e[0] <= x < e[0] + e[1]]
@@ -292,15 +292,19 @@ def mutes(T, e, edge): return [(max([T[b]] + [z for z in edge if 0 < z - T[b] <=
 
 
 LEVELS = {}
-def level(text, corner):      # the mains sense's level, read from the deck itself in this corner: its rails standing, the sense falls with its own time constant, and the mute comes on. (V, the timing node then, what a volt less on that node adds: RQBF against RQB1)
+def level(text, corner):      # the mains sense's level, read from the deck itself in this corner: its rails standing, the sense falls with its own time constant, and the mute comes on. (V, the timing node then, what a volt less on that node adds: RQBF against RQB1, rp0, what a volt more on +rail adds: RQA -> QB collector current)
     key = hashlib.sha256((repr(corner) + text).encode()).hexdigest()
     if key not in LEVELS:
         _, deck, rp0, ctd, fall, _, rvd = corner[:7]; u = np.arange(-.05, .45, H); p = np.full(len(u), rp0 - (.6 if fall > 50 else 1.7)); one = np.ones(len(u)); leak = 0 if deck else LEAK
         for i in range(1, len(u)): p[i] = p[i - 1] if u[i] <= 0 else max(p[i - 1] * np.exp(-H / SENSE) - leak * np.tanh(p[i - 1] / .5) * H / SENSE, 0)
-        t, prt, mute, *_ = solve(text, u, dict(rp=rp0 * one, dd=18. * one, p1t=.0205 * rp0 * one, pracn=p, out=0 * u, rph=max(rp0, HOLDUP) * one), ctd, rvd); k = np.flatnonzero(mute & (t > 0))
-        if not len(k) or mute[(t > -.04) & (t < 0)].any(): raise Stopped("the mains sense never mutes this deck: no level")
         v = {w[0]: float(w[3].lower().replace("meg", "e6").replace("k", "e3")) for w in (l.split() for l in text.splitlines()) if w[:1] in (["RQB1"], ["RQBF"])}
-        LEVELS[key] = float(np.interp(t[k[0]], u, p)), float(prt[k[0]]), v["RQB1"] / v["RQBF"]
+        s_prt = v["RQB1"] / v["RQBF"]
+        def at_rp(rv):
+            t, prt, mute, *_ = solve(text, u, dict(rp=rv * one, dd=18. * one, p1t=.0205 * rp0 * one, pracn=p, out=0 * u, rph=max(rp0, HOLDUP) * one), ctd, rvd); k = np.flatnonzero(mute & (t > 0))
+            if not len(k) or mute[(t > -.04) & (t < 0)].any(): raise Stopped("the mains sense never mutes this deck: no level")
+            return float(np.interp(t[k[0]], u, p)), float(prt[k[0]])
+        p0, prt0 = at_rp(rp0); p1, prt1 = at_rp(rp0 + 6.0)
+        LEVELS[key] = p0, prt0, s_prt, rp0, ((p1 - p0) - s_prt * (prt0 - prt1)) / 6.0
     return LEVELS[key]
 
 
@@ -337,8 +341,8 @@ def judge(text, corner, ev, full):
             if low < LOW and o - b > LATE: late.append(f"{(o - b) * 1e3:.0f} ms after the mute's drive (limit {LATE * 1e3:.0f}), the rail down to {low:.1f} V")
             r = R[(R > b) & (R < c)]; pr = q["pracn"]
             for y, o2 in zip(r, r[1:]):       # the switch closes again while the mute holds, and opens once more: only for a loss that came since, that lasted long enough for the mains sense or the rail detector, and before the rails run out
-                def fell(a):      # the mains sense's own level reached since the loss at a, before the timing node turned: from there on the dump itself moves the level
-                    k = np.flatnonzero((u >= a) & (u <= o2)); n = np.interp(u[k], t, prt); k = k[:np.flatnonzero(n > n.max() - .2)[-1] + 2]; return (pr[k] < SENSED[0] + SENSED[2] * (SENSED[1] - np.interp(u[k], t, prt))).any()
+                def fell(a):      # the mains sense's own level reached since the loss at a, before the timing node turned: from there on the dump itself moves the level; includes QB's +rail shift (RQA -> rp)
+                    k = np.flatnonzero((u >= a) & (u <= o2)); n = np.interp(u[k], t, prt); k = k[:np.flatnonzero(n > n.max() - .2)[-1] + 2]; return (pr[k] < SENSED[0] + SENSED[2] * (SENSED[1] - np.interp(u[k], t, prt)) + SENSED[4] * (rp[k] - SENSED[3])).any()
                 own = [z for z in ev if y - H < z[0] < o2 and z[2:] != ("dc",) and (fell(z[0]) or any(z[0] < w <= o2 for w in tr))] or [(z,) for z in CAUSE if y < z < o2]
                 if not own: late.append(f"IT OPENS AGAIN BY ITSELF, {o2 - y:.2f} s after it opened, in one mute"); continue
                 v = float(np.interp(o2, u, rp)); AGAIN.append((v, o2 - own[0][0], corner[0], ev))
@@ -524,6 +528,9 @@ def main(decks, args):
     for k in (c, CORNERS[4]):      # a real loss just too short for the mains sense, as the driver's LED goes dark by itself: it didn't open the switch, and must not count as the cause. 3 ms longer than it takes, it does
         L = level(text[k[1]], k); p0 = k[2] - (.6 if k[4] > 50 else 1.7); lost = SENSE * math.log(LIGHT / (L[0] + SENSED[2] * (L[1] - 17.))); s = case(put(*CYCLES)(text[k[1]]), k, [(0, .13), (3.53 - lost + .03, lost - .012, "quiet")]); caught = "BY ITSELF" in s[2]; bad += not caught
         print(f"  {'PASS' if caught else 'FAIL'}  control, the {'cold' if k[1] else 'hot'} deck whose LED goes dark by itself just after a loss of {(lost - .012) * 1e3:.0f} ms, too short for its mains sense (level {L[0]:.2f} V at {L[1]:.1f} V on the timing node): {s[2]}", flush=True)
+    for k in (CORNERS[1],):      # hot, loud, low with muted +rail recharged (+5 V over rp0): a loss too short even at the recharged rail's level must still fail as BY ITSELF
+        L = level(text[k[1]], k); lost = SENSE * math.log(LIGHT / (L[0] + L[2] * (L[1] - 20.) + L[4] * 5.)); s = case(put(*CYCLES)(text[k[1]]), k, [(0, .13), (3.53 - lost + .03, lost - .015, "quiet")]); caught = "BY ITSELF" in s[2]; bad += not caught
+        print(f"  {'PASS' if caught else 'FAIL'}  control, hot loud low (recharged +rail) whose LED goes dark by itself just after a loss of {(lost - .015) * 1e3:.0f} ms, too short for its mains sense: {s[2]}", flush=True)
     late = phases(text[1], mid)[3] - .2      # and an event late in a mute, 0.2 s before it would end: a real loss opens the switch once more, and is the cause; the driver going dark just after a loss of 20 ms, which opens nothing, is not
     for t, l, want, say in ((text[1], .4, True, "one more opening for a loss of its own, the mains away for 400 ms late in a running mute"), (FLICK(text[1], 60, late + .03), .02, False, "a loss of 20 ms late in a running mute, and the driver dark by itself just after it")):
         s = tries(lambda d: case(t, mid, [(0, .3), (late + d / 1e3, l)])); caught = s[0] is want and ("opens 2 x" if want else "BY ITSELF") in s[2]; bad += not caught
