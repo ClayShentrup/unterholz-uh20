@@ -6,12 +6,18 @@
 //           joined linearly as ngspice's PWL, x 1.6 V at full scale (Params::inputVolts): prints time, the speaker (vout) from T0
 // Build: hardware/verify/build.sh. Used by playtable_check.py.
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <complex>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <limits>
+#include <vector>
 #define private public
 #include "../../source/dsp/UH20Engine.h"
 #undef private
-#include <cstdio>
-#include <cstdlib>
-#include <vector>
 using namespace uh20;
 int main(int argc, char** argv) {
     if (argc < 9) { std::fprintf(stderr, "usage: play_engine PHRASE DRIVE VOLUME MASTER GAIN T0 T1 MODE\n"); return 1; }
