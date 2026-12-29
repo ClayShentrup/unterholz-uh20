@@ -2843,10 +2843,11 @@ public:
                 const double tg = lp.Rgain * lp.Cgain; const Cx mk = 1.0 + (lp.G - 1) * s * tg / (1.0 + s * tg);
                 Cx yd; const Cx ad = csGain(od, sD.zin(w, 0), 1 / dp.Rd + s * dp.Cd, w, &yd);
                 const Cx hd = nLim.transfer(w, {{2, yv}}) * mk * nDrv.transfer(w, {{4, yd}}) * ad;
+                const double trd = AntPots::O_RIN * 10e-9; const Cx hcrfd = (s * trd) / (1.0 + s * trd);
 #if UH20_INV_AFTER
-                x = (1 - bw) * x - bw * bp * hd * x;
+                x = (1 - bw) * x - bw * bp * hd * hcrfd * x;
 #else
-                x = (1 - bw) * x + bw * hd * x;
+                x = (1 - bw) * x + bw * hd * hcrfd * x;
 #endif
             }
             const Cx hbs = (bn[0] + (bn[1] + bn[2] * s) * s) / (bd[0] + (bd[1] + bd[2] * s) * s) * (s * ctbrTau()) / (1.0 + s * ctbrTau());   // (2026-12-15) with CTBG, and CTBR's high-pass

@@ -49,25 +49,12 @@ def noisy(net):
         if m:   # an op-amp macro: its + input V(inp) gets the noise node
             nm, inp = m.group(1), m.group(4); t = opamp_type(nm, line)
             line = line.replace(f"*(V({inp})-", f"*(V({inp})+V(nz_{nm})-", 1); extra.append(f"RNZ_{nm} nz_{nm} 0 {rn(EN[t]):.6g}")
-        elif line.startswith("BCL "):   # Clip's drive: 1/4, PGA2311 channel 1, x4 (OPA2134): the PGA's and the x4's noise at its output
-            en = np.hypot(4 * EN["PGA2311"], 4 * EN["OPA2134"]); line = line.replace("V=(", "V=V(nz_CL)+(", 1); extra.append(f"RNZ_CL nz_CL 0 {rn(en):.6g}")
-        elif line.startswith("BREF "):  # Clip's return: the LED buffer (OPA2134) at its input; the PGA2311's channel 2, its x4 and the output stage (OPA2197, gain 2) at its output
-            m2 = re.match(r"^BREF (\w+) 0 V=\(V\(cl\)-V\(vbf\)\)\*([0-9.eE+-]+)\+V\(vref\)$", line)
-            g = m2.group(2); eo = np.sqrt((4 * EN["PGA2311"]) ** 2 + (4 * EN["OPA2134"]) ** 2 + (2 * EN["OPA2197"]) ** 2)
-            line = f"BREF {m2.group(1)} 0 V=(V(cl)+V(nz_RFi)-V(vbf))*{g}+V(vref)+V(nz_RFo)"
-            extra += [f"RNZ_RFi nz_RFi 0 {rn(EN['OPA2134']):.6g}", f"RNZ_RFo nz_RFo 0 {rn(eo):.6g}"]
-        elif line.startswith("BVR "):   # the return reference's buffer (OPA2197)
-            line = line.replace("V=V(vrf)", "V=V(vrf)+V(nz_VR)"); extra.append(f"RNZ_VR nz_VR 0 {rn(EN['OPA2197']):.6g}")
-        elif line.startswith("BMKF "):  # the makeup's follower (OPA2134)
-            line = line.replace("V(mki)", "(V(mki)+V(nz_MKF))"); extra.append(f"RNZ_MKF nz_MKF 0 {rn(EN['OPA2134']):.6g}")
-        elif line.startswith("BMK "):   # the makeup's gain stage (OPA2134, non-inverting: its noise times its gain, referred to its input)
-            line = line.replace("V(mkf)", "(V(mkf)+V(nz_MK))"); extra.append(f"RNZ_MK nz_MK 0 {rn(EN['OPA2134']):.6g}")
         elif line.startswith("BUPA "):  # (probe) the upstream hold's divider (5k Thevenin at most) and its follower (OPA2134), at its output
             line = line.replace("V=", "V=V(nz_UPA)+", 1); extra.append(f"RNZ_UPA nz_UPA 0 {rn(np.hypot(EN['OPA2134'], np.sqrt(KT4 * 5e3))):.6g}")
         elif line.startswith("BBLD "):  # the Drive blend (three OPA2197: two followers and the inverter): at its output
             line = line.replace("V=", "V=V(nz_BLD)+", 1); extra.append(f"RNZ_BLD nz_BLD 0 {rn(np.sqrt(3) * EN['OPA2197']):.6g}")
         out.append(line)
-    for nz in ("nz_CL", "nz_RFi", "nz_VR", "nz_MKF", "nz_MK"):
+    for nz in ("nz_CLA", "nz_CLW", "nz_CLR", "nz_CRW", "nz_CLX", "nz_CO", "nz_MK"):
         if not any(e.startswith(f"RNZ_{nz[3:]} ") for e in extra): raise SystemExit(f"clip_noise: the netlist's stage for {nz} was not found (rhythm.py changed?)")
     i = next(k for k, l in enumerate(out) if l.startswith(".tran"))
     return "\n".join(out[:i] + extra + out[i:]) + "\n"
