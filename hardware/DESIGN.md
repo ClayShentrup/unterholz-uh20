@@ -2118,10 +2118,10 @@ ambient, the insulator included (150 C rated, thermal shutdown at 165).
 
   The PR 163 of the same length (0.65 C/W) had the die at 149 C on that sine: at its rating, not under it. The next candidate was the PR 392 at 150 mm (198 x 106 mm, 139.5 C). The chassis needs about
   150 x 250 mm of rear-panel fin face, fins outside. Two brackets or feet carry its weight, not the panel alone.
-- **The package is the LM3886T, on mica (corrected 2026-12-24, R157).** The parts list had the isolated LM3886TF on bare compound and gave it the data sheet's 1.0 C/W from junction to case. That
+- **The package is the LM3886T, the bare-tab one (corrected 2026-12-24, R157; aluminum nitride washer, not mica, R167).** The parts list had the isolated LM3886TF on bare compound and gave it the data sheet's 1.0 C/W from junction to case. That
   figure is the bare-tab T's: TI's AN-1192 (SNAA021B, section 4.2) gives the TF about 2 C/W, and the Japanese sheet's note 7 (JAJS793) says 1.0 for the T and 2.0 for the TF. With 2.0 + 0.2 + 0.39 the
   TF's die would reach 178 C on that sine: over its shutdown.
-- The T is 1.0 C/W plus 0.4 for two-mil mica with compound on both faces (SNAS091C, "Heat Sinking"). Its tab is at the negative rail: an insulating bush for the screw, the heatsink bonded to the
+- The T is 1.0 C/W plus 0.15 C/W for an aluminum nitride washer, not mica (R167, at most 0.20 C/W with compound on both faces; checked at build, tab to heatsink at most 6 C apart at 31 W, keeping at least 20 % peak-temperature margin under Fig. 11 and Fig. 4 at 132 V; mica at 0.4 C/W left less than 20 % on hard playing). Its tab is at the negative rail: an insulating bush for the screw, the heatsink bonded to the
   chassis and mains earth (its fins are outside), and an ohmmeter from tab to heatsink before the first power-up.
 - **4 ohm.** The worst sine would turn 90 W into heat in the chip (132 V), and the chip with its mica takes 1.4 C/W of the 1.2 that 150 C would allow: no heatsink does it, and the chip's thermal
   shutdown (165 C) cuts the sound in and out. So the amp is for 8 or 16 ohm, not 4 (R158).
@@ -2261,8 +2261,17 @@ reaches the node x 0.223 and filtered by the same pole.
 at 10 Hz, -0.006 dB at 20 Hz. Everything after CO is AC-coupled, so no DC moves.
 
 **Coupling capacitors' DC.** CRF1 about 0 V (b1c and the blend both at the rest), CRFD 3.5 V (bd 7.5 V), CLIB about -5 V, CCIN 12.9 V
-(unchanged), the stack's CT / CB / CM 4 V. All film, 63 V. CRFD's leakage through 1M (KEMET R60, insulation >= 1,250 MOhm x uF: >= 125
-MOhm at 10 uF) is at most 28 nA, about 28 mV at BN2's output.
+(unchanged), the stack's CT / CB / CM 4 V. All film, 63 V. CRFD's leakage through 1M (KEMET R82, insulation >= 15,000 MOhm at 0.33 uF)
+is under 1 nA.
+
+**A Drive move after loud playing.** (2026-12-24, R172) CRF1 and CRFD were 10 uF (10 s time constant with 1M), so DC left by clipping sat on
+the blend's input caps for seconds and a Drive move after loud playing popped. Reducing both to 0.33 uF (0.33 s) keeps a 1 ms Drive move
+2 s after the loudest playing under -60 dBFS at any setting.
+
+**Master's top, eased.** (2026-12-24, R171) SUMME uses its own track (`pots.master_frac`, `Engine::masterLaw`): Volume's law up to 8.5,
+then easing from 2.5 to 1.2 dB per unit over 8.5..8.75 (Master 10 is 1.8 dB lower, RMS 42.2k and a 57.5k module in place of 29.4k and 71.3k),
+keeping chord intermodulation at Master 9..10 at least 0.2 dB inside the references' limit at every Drive over the J201 spread while leaving
+Master <= 6.5 within 0.1 dB.
 
 **Power events.** The criterion, the same for every stage: at most 1 mA through any op-amp input clamp in any power event
 (a tenth of TI SBOS737C's 10 mA allowance), with the path muted by the gate row while it flows. The blend alone on the recorded power
@@ -3653,6 +3662,15 @@ neither a short (its fuse opens in milliseconds) nor any speaker (the 4 ohm mist
 The cutoff was the SF90R0 (holds 79 C) until the search: it left 9.5 C of room at the worst playing, where 10 is asked. The SF94R0 leaves 14.5 C, and 2.7 C at the worst playing into 4 ohm.
 These are ESTIMATES (the 10 C from surface to winding at 8.9 W is assumed): **measure the surface and that step on the first build** (Calibration, step 7). A full-level test tone left on into 4 ohm,
 or hours of the 4 ohm mistake in a badly aired case, may open the cutoff. It does not reset: find the overload first, then replace it.
+
+**Why the resistors.** (2026-12-24, R168) Each secondary carries 0.41 ohm after its fuse (two 1.2 ohm and one 1.3 ohm 10 W cemented
+wirewounds in parallel, `supply.py` `R_SECS = (1.2, 1.2, 1.3)`, Vishay AC10 `AC10000001208JAB00` and `AC10000001308JAC00`) to hold down
+reservoir charging pulses, keeping the transformer winding at or under 100 C when playing at +12 dB into a 4 ohm speaker by mistake at
+108, 120, and 132 V while moving the sound by under 0.001 LU (0.1 LU limit at Master <= 5, 0.5 dB at Master 10).
+
+**A resistor that opens.** (2026-12-24, R170) A single fault passes if the amp plays on, goes silent without DC, or is muted by the detector,
+with no other part over its rating. With any one of the three secondary resistors open the remaining two stay within their 10 W rating even
+into 4 ohm by mistake (`verify/mains_side.py`), and with all of one side open the amp ends safely.
 
 #### VHR's op-amps through power-on and power-off, in two parts (2026-12-16)
 
