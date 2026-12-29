@@ -218,7 +218,7 @@ def stimuli():
     for f, tag in (("puzzle_lead_cut.flac", "puzzle"), ("red-rocks-riff.flac", "redrocks"), ("shape-of-the-almost-chorus-lead.flac", "chorus"),
                    ("shape-of-the-almost-rhythm.flac", "rhythm")):
         x, _ = sf.read(os.path.join(S, f)); x = x.mean(1) if x.ndim > 1 else x; pk = max(pk, np.abs(x).max())
-        n = int(2.4 * SR); e = np.convolve(x ** 2, np.ones(n) / n, "valid"); i = int(np.argmax(e))
+        n = int(2.4 * SR); cs = np.r_[0.0, np.cumsum(x ** 2)]; e = (cs[n:] - cs[:-n]) / n; i = int(np.argmax(e))
         out.append((tag, np.r_[np.zeros(SR // 5), G12 * x[i:i + n]]))
     A = G12 * pk; t = np.arange(int(2.5 * SR)) / SR; ch = np.zeros_like(t)
     for f0 in (82.41, 123.47, 164.81, 207.65, 246.94, 329.63):
