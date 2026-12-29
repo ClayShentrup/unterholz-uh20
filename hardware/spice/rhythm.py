@@ -367,7 +367,7 @@ RPRS pn pnr {L_PARTS['rprs']:.6g}
 RPR pnr 0 {PRES['rend'] + PRES['a_rm'] * presence_track_a(pres):.9g}
 """
 # DRIVE stage parts (v0.3.1): kn may override them (dcc, drtop, drbot, drstop, drs, dcs, dcd) to try alternatives
-DRIVE = dict(dcc=5.6e-9, dcc2=0.68e-9, drtop=0.0, drbot=82e3, drstop=47e3, drs=6.2e3, dcs=0.0, dcd=1e-9, dvb=0.7, dsh=140e3, dsh2=2.0e3, dgf=0.0, dgv=0.0)   # dgf + dgv dv: the Drive shaft's series gang ahead of the stopper (candidate)   # (round 9) degenerated (no bypass), 165k / 82k, 3.3n
+DRIVE = dict(dcc=5.6e-9, dcc2=0.68e-9, drtop=0.0, drbot=47.5e3, drstop=47e3, drs=6.2e3, dcs=0.0, dcd=1e-9, dvb=0.5955, dsh=140e3, dsh2=2.0e3, dgf=0.0, dgv=0.0)   # (2026-12-29, 4 V Drive stage) 100k drain, 47.5k bottom leg (CDVB bypassed), 4.0 V rest
 # (v0.5, 2026-12-16, the makeup's headroom: the engine's DriveParts / LimParts) the Drive chain's top resistor 165k -> 0 (drtop 0: a wire),
 # the makeup x 22 -> x 11.54 (13.7k / 1.30k, E96: in band x 1.07 from Q1's follower, was x 2.04), so the chain passes 182 / 182 instead of
 # 182 / 347 and the Drive law is unchanged; the chain's shelf rescaled to its load (270k -> 142k as 140k + 2.00k, 3.3n -> 6.28n as 5.6n + 680p C0G: its zero +0.1 %, depth -0.01 dB); the detector x detg
@@ -558,7 +558,7 @@ def drive_stage(kn):
     (kn["_drive_knob"]): DRV-P's legs, DRV-B's pan, DRV-O's pad and DRV-T's threshold"""
     d = {k: kn.get(k, v) for k, v in DRIVE.items()}; J, JM, LIB = jm(kn); kr = kn["_drive_knob"]
     dtop = 'dtop' if d['drtop'] > 0 else 'dp'
-    if d["drbot"] != pots.R_DRV_BOT: raise SystemExit("drbot: DRV-O's and DRV-T's tables are made to RBOT 82k (pots.R_DRV_BOT)")
+    if d["drbot"] != pots.R_DRV_BOT: raise SystemExit(f"drbot: DRV-O's and DRV-T's tables are made to RBOT {pots.R_DRV_BOT / 1e3:g}k (pots.R_DRV_BOT)")
     dw, dop, vth = pots.blend_frac(kr), pots.dop(kr), pots.thr(kr)   # DRV-B, DRV-O, DRV-T as built
     rp1, rp2 = pots.drv_legs(kr); s_p = pots.drv_share(kr)
     L = {k: kn.get("lim_" + k, v) for k, v in LIM.items()}
@@ -589,7 +589,7 @@ RRFD bd rfd {pots.O_RIN:.6g}
 CRFD rfd 0 0.33u
 BBLD bdx 0 V=V(rf1)+{1 - dw:.9g}*(V(b1c)-V(rf1))-{dw * dop:.9g}*(V(bd)-V(rfd))"""
     return f"""* DRIVE: Q1 follower -> 1k -> {d['dcc']:.3g} -> {d['drtop']:.3g} -> DRV-P, a 100k module (share {s_p:.6f}; {d['drbot']:.3g} below) -> {d['drstop']:.3g} gate stopper
-*   -> cascaded J201 (68k || {d['dcd']:.3g}, {d['drs']:.3g} || {d['dcs']:.3g}) -> its follower
+*   -> cascaded J201 (100k || {d['dcd']:.3g}, {d['drs']:.3g} || {d['dcs']:.3g}) -> its follower
 * the limiter's reference: the 18 V supply's mid-rail, a divider with 47 uF across its lower leg (0.68 Hz) and a follower. (2026-12-23)
 * unfiltered (as built until then), half the 18 V regulator's noise and hum reached the makeup's input, whose own rest is another
 * node, at the limiter's full gain: the loudest hiss in the amp at every Drive above 0
@@ -637,10 +637,10 @@ RDSH dcb {'dsh2' if d['dsh2'] > 0 else dtop} {d['dsh']:.6g}
 RP1 dp dw {rp1:.9g}
 RP2 dw dbot {rp2:.9g}
 {blocks.drive_return(vb, d['drbot'])}
-* (round 10) the pot's bottom returns to +{vb:.4g} V (the bias divider from the 18 V supply, TR-D; its Thevenin is part of RBOT): the stage idles nearer mid-supply
+* (2026-12-29) the pot's bottom returns to +{vb:.4g} V (TR-D, bypassed by CDVB 22u): 4.00 V drain rest with RDQ 100k
 RSTOP dw dg {d['drstop'] + d['dgf'] + d['dgv'] * s_p:.6g}
 {J}D dq dg sd {JM}
-RDQ ddf1 dq 68k
+RDQ ddf1 dq 100k
 CDQ ddf1 dq {d['dcd']:.6g}
 RSQ sd 0 {d['drs']:.6g}
 {f"CSQ sd 0 {d['dcs']:.6g}" if d['dcs'] > 0 else "* (round 9) no source bypass: the stage degenerated"}

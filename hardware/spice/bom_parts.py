@@ -119,11 +119,12 @@ PARTS = {
     "RP1": (P11, "P11S module on ANTRIEB's shaft, specific taper (DESIGN \"ANTRIEB on plain pots\", DRV-P), 100k", P11S_5,
             "DRV-P: the Drive pot, a divider (2026-12-16, was an AD5292 on the firmware law): RP1 its top lug to the wiper; the share below the wiper is the law levelLaw(driveTaper(knob) / 10), 2 ohm ends, one of the matched set P / O / T (DESIGN: tracking and its incoming test)"),
     "RP2": (P11, "(the same module)", "", "DRV-P's wiper to its bottom lug"),
-    "RBOT": mfr("53K6", "with TR-D's Thevenin (28.0k at +0.7 V, RTD1 / RTD2) the pot's 82k bottom leg"),
+    "RBOT": mfr("47K5", "DRV-P's 47.5k bottom leg into TR-D's bypassed wiper (CDVB 22 uF)"),
+    "CDVB": UES("UES1H220MPM", "TR-D's wiper bypass to ground (0.26 Hz with the 28k Thevenin; 0.6 V DC, bipolar: keeps +/-15 V regulator noise off the Drive gate and holds RBOT at 47.5k across trim)"),
     "RSTOP": mfr("47K", "gate stopper"),
-    "RDQ": mfr("68K"), "CDQ": fg("FG28C0G2A102JNT06"), "RSQ": (Y, "MFR-25FRF52-6K2", "1%, 1/4 W, 250 V", "degeneration, no bypass"),
+    "RDQ": mfr("100K", "Drive stage drain resistor (4.00 V rest with TR-D)"), "CDQ": fg("FG28C0G2A102JNT06"), "RSQ": (Y, "MFR-25FRF52-6K2", "1%, 1/4 W, 250 V", "degeneration, no bypass"),
     "RRF1": mfr("1M", "the blend's clean reference; as built (blocks.blend) the 0.33 uF is in series from b1c and this 1M returns to the blend's +2.1 V rest (vrbl): the same 0.33 s high-pass"), "CRF1": r82("R82DC3330AA60J", 63, "film: an electrolytic's microamps through 1M would shift the reference by volts (about 0 V DC as built); 0.33 uF since 2026-12-24 (10 uF held the DC that clipping leaves for 10 s, and a Drive move after loud playing popped)"),
-    "RRFD": ("Yageo", "MFR-25FBF52-1M + MFR-25FBF52-80K6", "1%, 1/4 W, two in series (1.0806M)", "the Drive inverter's input resistor (its summing node at the blend's rest) behind the 0.33 uF; (R164) 1.0806M, the clean branch's level"), "CRFD": r82("R82DC3330AA60J", 63, "film (leakage through 1M); 5.4 V DC as built (bd 7.5 V, the rest 2.1 V)"),
+    "RRFD": ("Yageo", "MFR-25FBF52-1M + MFR-25FBF52-80K6", "1%, 1/4 W, two in series (1.0806M)", "the Drive inverter's input resistor (its summing node at the blend's rest) behind the 0.33 uF; (R164) 1.0806M, the clean branch's level"), "CRFD": r82("R82DC3330AA60J", 63, "film (leakage through 1M); 1.9 V DC as built (bd 4.0 V, the rest 2.1 V)"),
     "RTH1": mfr("6K8", "the stack's feed (68k / 10)"),
     # ---- the tone stack (2026-12-13: plain pot modules made to their laws, hardware/spice/pots.py; DESIGN "The tone pots as built")
     "R47": mfr("470R"), "CT": ("TDK", "FG28C0G2A222JNT00 + FG28C0G2A331JNT06", "C0G, 5%, 100 V", "2.5 nF as 2.2 nF + 330 pF in parallel (2.53 nF, +1.2%)"),
@@ -529,7 +530,7 @@ EXTRA = [
     # (2026-12-16, ANTRIEB on plain pots) VDVB, the Drive stage's gate return, is TR-D (DESIGN, Calibration: "Each trim's circuit"), not a digital pot
     ("JFET rests", 3, "Bourns", "3296W-1-104LF", "100k, 25-turn cermet trimmer, +/-10%, 100 ppm/C", "TR-Q1, TR-Q2, TR-Q3: the DC return of Q1's, Q2's and Q3's gates, set per unit (DESIGN, Calibration): Q1's drain to 12.89 V, the drops across RD2 and RD3 to 7.99 V / beta [not in the netlist]"),
     ("Output", 1, "Bourns", "3296W-1-104LF", "100k, 25-turn cermet trimmer, +/-10%, 100 ppm/C", "TR-OUT: the LM3886's standing DC, set per unit to 0 at the speaker (DESIGN, Calibration) [ROTA, ROTB]"),
-    ("Drive", 1, "Bourns", "3296W-1-103LF", "10k, 25-turn cermet trimmer, +/-10%, 100 ppm/C", "TR-D: the Drive stage's gate-return divider (VDVB), set per unit so its drain reads 7.52 V (DESIGN, Calibration): -0.68 to +1.99 V, mid 0.65 V [RTD1, RTD2 with the next two rows]"),
+    ("Drive", 1, "Bourns", "3296W-1-103LF", "10k, 25-turn cermet trimmer, +/-10%, 100 ppm/C", "TR-D: the Drive stage's gate-return divider (VDVB, bypassed by CDVB 22 uF), set per unit so its drain reads 4.00 V (DESIGN, Calibration): -0.68 to +1.99 V, mid 0.65 V [RTD1, RTD2 with the next two rows]"),
     ("Drive", 1, Y, "MFR-25FBF52-48K7", "1%, 1/4 W", "TR-D's top, to +15 V [in RTD1]"),
     ("Drive", 1, Y, "MFR-25FBF52-53K6", "1%, 1/4 W", "TR-D's bottom, to -15 V [in RTD2]"),
     ("Drive", 3, Y, "MFR-25FBF52-10K", "1%, 1/4 W", "the precision rectifier: its half-wave stage and the summer's half-wave input [RDT1, RDT2, RDT4]"),
@@ -539,7 +540,8 @@ EXTRA = [
     ("Drive", 2, "Vishay", "1N4148-TAP", "75 V, 300 mA, DO-35", "the precision rectifier's diodes [DDT1, DDT2]"),
     # (2026-12-03) the blend, the threshold amp and the control amp in parts: hardware/spice/blocks.py, checked by hardware/verify/blocks_check.py
     # (2026-12-16) ANTRIEB on plain pots: DRV-B and DRV-O (DESIGN "ANTRIEB on plain pots"); blocks.py blend()
-    ("Drive blend", 1, P11, "P11A module on ANTRIEB's shaft, specific taper (DESIGN table DRV-B), 10k", P11_RATING, "DRV-B: the pan, a divider between the clean follower (CCW lug) and the Drive inverter (CW lug), its wiper into the pan follower; a land joined to the CW lug from ANTRIEB 6.70 (blocks.py RPNA / RPNB) [RPNA, RPNB]"),
+    ("Drive blend", 1, P11, "P11A module on ANTRIEB's shaft, specific taper (DESIGN table DRV-B), 10k", P11_RATING, "DRV-B: the pan, a divider between the clean follower (CCW lug) and RPNM (CW lug to BN2), its wiper into the pan follower; a land joined to the CW lug from ANTRIEB 4.91 (blocks.py RPNA / RPNB; RPNM caps the Drive share at 0.470) [RPNT, RPNL]"),
+    ("Drive blend", 1, "TE Connectivity (Neohm)", "YR1B11K3CC", "11.3k, 0.1%, 15 ppm, 1/4 W", "RPNM: in series between DRV-B's CW lug and BN2, capping the Drive share at 10.004k / 21.304k = 0.4696 (2026-12-29, 4 V Drive stage) [RPNM]"),
     ("Drive blend", 1, P11, "P11A module on ANTRIEB's shaft, specific taper (DESIGN table DRV-O), 10k", P11_RATING, "DRV-O: the Drive output pad, a divider between the Drive inverter's output (CW lug) and the 9 V reference (CCW lug); a land joined to the CCW lug below ANTRIEB 7.13 (RDOA / RDOB); one of the matched set P / O / T [RDOT, RDOL]"),
     ("Drive blend", 1, "TE Connectivity (Neohm)", "YR1B1M0CC + YR1B154KCC + YR1B787RCC", "1.0M + 154k + 787 ohm, 0.1%, 15 ppm, 1/4 W, in series (the series stops at 1M)", "RDF1, the inverter's feedback from its output, 1.1548M"),
     ("Drive blend", 1, "TE Connectivity (Neohm)", "YR1B1M0CC + YR1B1M0CC + YR1B1M0CC + YR1B174KCC + YR1B1K0CC", "3 x 1.0M + 174k + 1.0k, 0.1%, 15 ppm, 1/4 W, in series (the series stops at 1M)", "RDF2, from DRV-O's wiper to the inverter's input, 3.175M (gain 1 / (Rin (1/Rf1 + w / (Rf2 + Rth))), x0.847-1.155)"),

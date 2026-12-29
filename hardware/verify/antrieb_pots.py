@@ -18,7 +18,7 @@ import os, sys, json, math, subprocess
 import numpy as np
 H = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(H, "..", "spice"))
 import pots as P
-RB = 82e3   # RBOT
+RB = P.R_DRV_BOT   # RBOT
 XS = np.round(np.arange(0, 10.0001, 0.01), 4)
 
 def gdb(s, R=None):
@@ -35,11 +35,12 @@ def spec():
         k = r / 10; b, bl = P.blend_share(k); o, ol = P.dop_share(k)
         print(f"{r:6.1f} | {P.drv_share(k):.5f} | {b:.5f}{'L' if bl else ' '} | {o:.5f}{'L' if ol else ' '} | {P.thr_share(k):.5f} | {P.pad_d(k):10.6g} | {P.pad_v(k):10.6g}")
     w = dict(p=0.0, b=0.0, o=0.0, t=0.0)
+    bmax = P.blend_ratio(1.0, True)
     for k in XS:
         d = P.drive_taper(k)
         w["p"] = max(w["p"], abs(drv_db(k) - gdb(min(max(P.level_law(d / 10), 0), 1))))
-        if not P.blend_share(k)[1]: w["b"] = max(w["b"], abs(P.blend_frac(k) - P.blend_law(d)))
-        if not P.dop_share(k)[1]: w["o"] = max(w["o"], abs(20 * math.log10(P.dop(k) / P.dop_law(d))))
+        if not P.blend_share(k)[1]: w["b"] = max(w["b"], abs(P.blend_frac(k) - bmax * P.blend_law(d)))
+        if not P.dop_share(k)[1]: w["o"] = max(w["o"], abs(20 * math.log10(P.dop(k) / (P.dop_law(d) * 1e6 / P.O_RIN))))
         w["t"] = max(w["t"], abs(20 * math.log10(P.thr(k) / P.thr_law(d))))
     for nm, v, lim in (("DRV-P, the stage's gain", w["p"], 0.01), ("DRV-B, the pan (share)", w["b"], 0.005), ("DRV-O, DOP", w["o"], 0.01),
                        ("DRV-T, the threshold", w["t"], 0.01)):
@@ -83,7 +84,10 @@ def mc(n=4000, seed=1):
                 if m == "P":
                     s = min(max(P.drv_share(uu) * (1 + e[j]), 0), 1); out.append(gdb(s, P.R_DRV * (1 + tot)) - law["P"][j])
                 elif m == "B":
-                    s, land = P.blend_share(uu); out.append(1.0 - law["B"][j] if land else P.blend_ratio(min(max(s * (1 + e[j]), 0), 1), False) - law["B"][j])
+                    s, land = P.blend_share(uu); rtot = P.R_BLD * (1 + tot)
+                    denom = rtot + 2 * P.RE + P.R_BLD_TOP
+                    val = (rtot + 2 * P.RE) / denom if land else (P.RE + rtot * min(max(s * (1 + e[j]), 0), 1)) / denom
+                    out.append(val - law["B"][j])
                 elif m == "O":
                     s, land = P.dop_share(uu)
                     if land: out.append(20 * math.log10(P.dop_gain(0, True) / law["O"][j]))

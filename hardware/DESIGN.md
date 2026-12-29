@@ -135,8 +135,8 @@ Iq (4.3 mA) and the MCU (9.0 mA); Clip's +5 V loads (2.63 mA) stay counted from 
 
 | module | part | network | the law it carries |
 |---|---|---|---|
-| DRV-P | 100k P11S cermet, total +/-5 % | divider: the shelf to its CW lug, the wiper through 47k to the gate, its CCW lug through RBOT 82k to VDVB | its share below the wiper is levelLaw(d / 10) |
-| DRV-B | 10k P11A | divider between the clean follower (CCW lug) and the Drive inverter (CW lug), wiper into the pan follower; a land at the CW lug from knob 6.70 | the pan dw |
+| DRV-P | 100k P11S cermet, total +/-5 % | divider: the shelf to its CW lug, the wiper through 47k to the gate, its CCW lug through RBOT 47.5k to TR-D's bypassed wiper (CDVB 22 uF bipolar) | its share below the wiper is levelLaw(d / 10) |
+| DRV-B | 10k P11A | divider between the clean follower (CCW lug) and RPNM 11.3k 0.1 % (CW lug to the Drive inverter), wiper into the pan follower; a land at the CW lug from knob 4.91 (caps Drive share at 0.4696) | the pan dw |
 | DRV-O | 10k P11A | the inverter sums Rin 1.0806M (1M + 80.6k, from the stage; 1M until R164), Rf1 1.15M + 4.78k (from its output) and Rf2 3.16M + 15.0k (from the wiper of the module across its output and the 9 V reference); a land at the reference lug below knob 7.13 | DOP, x1.155 (land) to x0.847 |
 | DRV-T | 10k P11A | across the 9 V reference and ground; the threshold amp (+ input at Vp = 10.91 V) sums Rg 1.21M + 143k to ground, Rf 100k from its output, Rx 249k + 1.24k from the wiper: vth = Rf (Vp / Rg + (Vp - Vx) / (Rx + Rth)) | the round 9-10b threshold with its low-Drive raise and its hold, one track (ratiometric to the 18 V supply, as before) |
 | BT-AN | 1M P11S | the bass trim's ANTRIEB rheostat (unchanged; "Made-to-order trims") | |
@@ -150,20 +150,20 @@ Shares at the knob (fraction of the track from the CCW lug; L: on its land):
 | knob | DRV-P | DRV-B | DRV-O | DRV-T | PAD-D (ohm) | PAD-V + 3.57k (ohm, at Volume = knob) |
 |---|---|---|---|---|---|---|
 | 0 | 0.0000 | 0.0000 | L | 1.0000 | 2.2M | 2.204M |
-| 1 | 0.0132 | 0.0779 | L | 0.9098 | 83.7k | 2.204M |
-| 2 | 0.0177 | 0.1704 | L | 0.8153 | 33.2k | 2.204M |
-| 3 | 0.0243 | 0.2821 | L | 0.7148 | 17.3k | 2.204M |
-| 4 | 0.0342 | 0.4204 | L | 0.6103 | 9.77k | 2.204M |
-| 5 | 0.0499 | 0.5969 | L | 0.5047 | 5.40k | 2.204M |
-| 6 | 0.0763 | 0.8302 | L | 0.4014 | 2.61k | 50.7k |
-| 6.7 | 0.1066 | 1.0000 (L from here) | L | 0.3330 | 1.30k | 22.2k |
+| 1 | 0.0132 | 0.0581 | L | 0.9098 | 83.7k | 2.204M |
+| 2 | 0.0177 | 0.1533 | L | 0.8153 | 33.2k | 2.204M |
+| 3 | 0.0243 | 0.3148 | L | 0.7148 | 17.3k | 2.204M |
+| 4 | 0.0342 | 0.6041 | L | 0.6103 | 9.77k | 2.204M |
+| 4.91 | 0.0481 | 1.0000 (L from here) | L | 0.5142 | 5.72k | 2.204M |
+| 5 | 0.0499 | L | L | 0.5047 | 5.40k | 2.204M |
+| 6 | 0.0763 | L | L | 0.4014 | 2.61k | 50.7k |
 | 7 | 0.1244 | L | L | 0.3052 | 583 | 17.3k |
-| 7.5 | 0.1637 | L | 0.0137 | 0.2618 | L (2 ohm) | 12.1k |
-| 8 | 0.2205 | L | 0.0857 | 0.2228 | L | 9.00k |
-| 8.5 | 0.3054 | L | 0.1991 | 0.1895 | L | 6.92k |
-| 9 | 0.4365 | L | 0.3664 | 0.1430 | L | 5.57k |
-| 9.5 | 0.6470 | L | 0.6176 | 0.0669 | L | 4.45k |
-| 10 | 1.0000 | L | 1.0000 | 0.0000 | L | 3.57k |
+| 7.5 | 0.1637 | L | 0.0118 | 0.2618 | L (2 ohm) | 12.1k |
+| 8 | 0.2205 | L | 0.0958 | 0.2228 | L | 9.00k |
+| 8.5 | 0.3054 | L | 0.2187 | 0.1895 | L | 6.92k |
+| 9 | 0.4365 | L | 0.3930 | 0.1430 | L | 5.57k |
+| 9.5 | 0.6470 | L | 0.6423 | 0.0669 | L | 4.45k |
+| 10 | 1.0000 | L | 0.9996 | 0.0000 | L | 3.57k |
 
 The full tables at 2.5 % of rotation are `hardware/verify/antrieb_pots.py spec`; the pad's are the engine's padV / padD.
 
@@ -1285,7 +1285,7 @@ How the positions were judged:
 | position | untrimmed over the window | trim | trimmed over the window |
 |---|---|---|---|
 | Q1 | -2.5 / +0.7 dB, R 0.954 (at |Vp| 0.30) | drain to the card's rest (12.89 V) | -0.40 / +0.24 dB, R >= 0.9979 |
-| Drive stage | (rest drain 2.2-15 V across the window) | drain to 7.52 V (DTRIM) | +/-0.12 dB, R >= 0.9982 |
+| Drive stage | (rest drain 2.2-15 V across the window) | drain to 4.00 V (DTRIM, RDQ 100k) | +/-0.12 dB, R >= 0.9982 |
 | Q2, Q3 | -6.2 / +2.3 dB, R 0.888 | gain: drain current set from the part's beta | +/-0.04 dB (Q3 -0.10 at D10), R >= 0.9982 |
 | XL | as "The Drive limiter's VCR J201" above | TR-LIM | as above |
 | XA / XB (the pair) | speaker DC to -733 mV (opposite edges) | the Sallen-Key high-pass blocks the DC (R153); beta matched for the voice | DC 0; level +/-0.1 dB, H2 0.2 dB |
@@ -1308,7 +1308,7 @@ edge fails: IDSS 0.2 mA at 1.5 V (beta 0.09) reads -1.5 dB, R 0.941. So the Driv
 | trimmer | where | range | note |
 |---|---|---|---|
 | TR-Q1 | the input follower's 2.2M bias (RINB) returns to the trim point instead of ground; Q1's gate follows the follower's DC | +/-0.62 V | 10 uF at the trim point; the follower is DC-coupled to Q1's gate |
-| TR-D | the Drive stage's gate-return divider (VDVB: today a digital-pot divider from 18 V; now a trimmer between 48.7k to +15 V and 53.6k to -15 V) | -0.68 to +1.99 V nominal, mid 0.65 V | sets its drain to 7.52 V. The data-sheet bin needs 0.107-1.061 V for that drain; the old +0.7 +/-0.5 V missed the high-IDSS corner. At worst tolerance (rails +/-3 %, 1 % resistors, the trimmer's +/-10 %) the range still covers the bin; about 1.0 V of drain per turn (2026-12-16) |
+| TR-D | the Drive stage's gate-return divider (VDVB: a trimmer between 48.7k to +15 V and 53.6k to -15 V, wiper bypassed to ground by CDVB 22 uF bipolar) | -0.68 to +1.99 V nominal, mid 0.65 V | sets its drain to 4.00 V (RDQ 100k, RBOT 47.5k). The J201 bin needs 0.352-0.952 V for that drain (nominal card 0.5955 V), centered in the trimmer's range; CDVB removes +/-15 V regulator noise and decouples RBOT from the wiper's Thevenin resistance (2026-12-29) |
 | TR-Q2 | RG2's bottom (100k from Q2's gate) to the trim point | +/-0.62 V | 10 uF at the trim point |
 | TR-Q3 | the bottom of all three of the pad's legs (R3VR, PAD-V / PAD-D's string, R3H), so the trim does not move with the knobs | +/-0.62 V | 100 uF at the trim point (0.7 Hz) |
 
@@ -1327,7 +1327,7 @@ ground (`rhythm.jfet_trim`; built 2026-12-23: ruled in on 2026-12-15 and missing
 
 **On the board.** Power on and wait 2 minutes. Each step is a DC or AC meter reading:
 1. **TR-Q1:** Q1's drain to 12.89 V (against ground).
-2. **TR-D:** the Drive stage's drain to 7.52 V.
+2. **TR-D:** the Drive stage's drain to 4.00 V.
 3. **TR-Q2:** the drop across RD2 (47k, 0.1 %) to 7.99 / beta(Q2) V.
 4. **TR-Q3:** the drop across RD3 (47k, 0.1 %) to 7.99 / beta(Q3) V.
 5. **TR-LIM:** Drive 10, Clip 0, a 1 kHz sine of 70.0 mV rms into the input jack; TP-LIM to 2.32 V rms (steps above).

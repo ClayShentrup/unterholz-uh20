@@ -133,7 +133,7 @@ def static():
         m = tr - (v + 3.0)
         print(f"  {verdict(m >= 0)}  {nm}'s input: its maximum {v:.2f} V + 3 V (the sheet's regulation condition) against the + reservoir's "
               f"full-power trough at 108 V, {tr:.2f} V ({supply.XFMR}): margin {m:+.2f} V")
-    for nm, rs, rd in (("Q1 (3.3k + 1.5k under 68k)", 4.8e3, 68e3), ("the Drive stage (6.2k under 68k)", 6.2e3, 68e3), ("Q3 (2.2k under 47k)", 2.2e3, 47e3)):
+    for nm, rs, rd in (("Q1 (3.3k + 1.5k under 68k)", 4.8e3, 68e3), ("the Drive stage (6.2k under 100k)", 6.2e3, 100e3), ("Q3 (2.2k under 47k)", 2.2e3, 47e3)):
         fl = V18[0] * rs / (rs + rd); lk = lo_sw + KNEE - VRN[0]; m = fl - lk
         print(f"  {verdict(m >= 0)}  {nm}: its drain no lower than its source at cutoff, {fl:.2f} V at the 18 V's minimum, against its follower's "
               f"low knee {lk:.2f} V: margin {m:+.2f} V")

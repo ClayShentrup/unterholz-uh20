@@ -621,14 +621,14 @@ public:
         }
     };
     struct AntPots {
-        static constexpr double RP = 100e3, RB = 10e3, RO = 10e3, RT = 10e3;
+        static constexpr double RP = 100e3, RB = 10e3, RB_TOP = 11.3e3, RO = 10e3, RT = 10e3;
         static constexpr double O_RIN = 1e6 + 80.6e3, O_K = 1e6 / O_RIN, O_RF1 = 1.15e6 + 4.78e3, O_RF2 = 3.16e6 + 15.0e3;   // 0.1 %: 4.78k E192
         static constexpr double T_RF = 100e3, T_RX = 249e3 + 1.24e3, T_RG = 1.21e6 + 143e3;     // 0.1 %, E96 pairs: the ends within 1e-4 dB
         static double tVp() { return VPRE * 15.4e3 / 25.4e3; }   // Vp: 10k / 15.4k from the 18 V supply
         static double tVl() { return LREF; }                    // the reference: the 18 V supply's mid-rail
         // a divider of total R, share s from lug A, RE at each end: the wiper's ratio from lug A and its Thevenin resistance
         static void thev(double s, double R, double& w, double& rth) { const double a = Pots::RE + R * s, b = Pots::RE + R * (1 - s); w = a / (a + b); rth = a * b / (a + b); }
-        static double blendRatio(double s, bool land, double R = RB) { return land ? 1.0 : (Pots::RE + R * s) / (R + 2 * Pots::RE); }   // the land: the CW lug's voltage (BN3's input: no load)
+        static double blendRatio(double s, bool land, double R = RB) { const double tot = R + 2 * Pots::RE + RB_TOP; return land ? (R + 2 * Pots::RE) / tot : (Pots::RE + R * s) / tot; }   // RPNM (11.3k) caps DRV-B's CW lug at 0.4696 (BN3's input: no load)
         static double dopGain(double s, bool land, double R = RO) {   // the inverter's gain magnitude; the land: the reference lug through 2 ohm
             double w = 0, rth = Pots::RE; if (!land) thev(s, R, w, rth);
             return 1 / (O_RIN * (1 / O_RF1 + w / (O_RF2 + rth)));
@@ -1039,9 +1039,9 @@ public:
     // bassTrimRV, bassTrimRD), unscaled, into Q2's 100k gate leak; since 2026-12-26 each module behind its own capacitor: 15n || (205n + rv) || (68n + rd)
     static constexpr double BT_CA = 15e-9, BT_CB = 205e-9, BT_CD = 68e-9;
 #if UH20_TUNE
-    static inline double DW_K = std::getenv("DWK") ? std::atof(std::getenv("DWK")) : 2.5;
+    static inline double DW_K = std::getenv("DWK") ? std::atof(std::getenv("DWK")) : 10.0;
 #else
-    static constexpr double DW_K = 2.5;
+    static constexpr double DW_K = 10.0;
 #endif   // the crunch's bass trim (see rN1)
     // (v0.5 final, knobs clearly audible) the BASS SHELF: an op-amp half with two pot elements on TIEFEN's shaft (2026-12-13: two
     // specific-taper modules, each with a conductive land over its idle half: Pots::shelfRb / shelfRc), a non-inverting
@@ -1143,12 +1143,12 @@ public:
     double bassTrimD(double drive) const { if (drive != btD) { btRD = bassTrimRD(drive); btD = drive; } return btRD; }
     mutable double btV = -1, btD = -1, btRV = 0, btRD = 0;
 #if UH20_TUNE
-    static inline double DOP_K = std::getenv("DOPK") ? std::atof(std::getenv("DOPK")) : 0.5;
+    static inline double DOP_K = std::getenv("DOPK") ? std::atof(std::getenv("DOPK")) : 0.367;
     static inline double DOP_LEAD = std::getenv("DOPX") ? std::atof(std::getenv("DOPX")) : -3.4, DOP_BASE = std::getenv("DOPB") ? std::atof(std::getenv("DOPB")) : 1.25, DOP_LO = std::getenv("DOPLO") ? std::atof(std::getenv("DOPLO")) : 6.0, DOP_HI = std::getenv("DOPHI") ? std::atof(std::getenv("DOPHI")) : 10.0;
     static inline double PAD_LEAD = std::getenv("PADX") ? std::atof(std::getenv("PADX")) : 0.0, PAD_A = std::getenv("PADA") ? std::atof(std::getenv("PADA")) : 5.0, PAD_B = std::getenv("PADB") ? std::atof(std::getenv("PADB")) : 8.0;
     static constexpr double PAD_EASE = 0.5;
 #else
-    static constexpr double DOP_K = 0.5;   // (round 10b) the Drive output pad as a gang of the Drive pot: half its gain into the stage above Drive 6 (the knee rule: THD over small-signal gain <= 6 dB per dB along Drive)
+    static constexpr double DOP_K = 0.367;   // (2026-12-29, 4 V Drive stage) with Rbot=47.5k, holds dop(10)=0.7838 inside O_RF1/O_RF2
     static constexpr double DOP_LEAD = -3.4, DOP_BASE = 1.25, DOP_LO = 6.0, DOP_HI = 10.0;   // (round 9c) -3.4 dB by Drive 10, quadratic from 6
     static constexpr double PAD_LEAD = 0.0, PAD_EASE = 0.5, PAD_A = 5.0, PAD_B = 8.0;
 #endif
@@ -1249,7 +1249,7 @@ public:
     // (2026-12-16) Vb 0.7 V stays, on the lead grid's P2 reading, the saturation point and the voice (DESIGN, "The Drive stage's bias stays").
     // Round 10's premise (a rectified-step duck through the stack's coupling) no longer holds on this circuit: each coupling or memory
     // element is worth 0.15 dB or less; the onset row's dip is the static stage on the DI's plateau.
-    struct DriveParts { double Cc = 5.6e-9 + 0.68e-9, Rsh = 140e3 + 2.0e3, Cblk = 1e-6, Rtop = 0, Rbot = 82e3, Rstop = UH20_DRSTOP, Rgf = UH20_DRGF, Rgv = UH20_DRGV, Rd = 68e3, Cd = 1e-9, Rs = 6200, Cs = 0, Vb = 0.7;
+    struct DriveParts { double Cc = 5.6e-9 + 0.68e-9, Rsh = 140e3 + 2.0e3, Cblk = 1e-6, Rtop = 0, Rbot = 47.5e3, Rstop = UH20_DRSTOP, Rgf = UH20_DRGF, Rgv = UH20_DRGV, Rd = 100e3, Cd = 1e-9, Rs = 6200, Cs = 0, Vb = 0.5955;
 #if UH20_TUNE
         DriveParts() { auto e = [](const char* k, double& v) { if (auto x = std::getenv(k)) v = std::atof(x); }; e("DCC", Cc); e("DSH", Rsh); e("DRSTOP", Rstop); e("DVB", Vb); e("DRD", Rd); e("DRT", Rtop); e("DRB", Rbot); e("DRS", Rs); e("DCS", Cs); e("DCBLK", Cblk); }
 #endif
@@ -1434,9 +1434,9 @@ public:
     double dw = 1;        // the Drive blend gang: 0 = Q1's follower, 1 = the Drive stage
     double dop = 1;       // (round 9) the Drive stage's output pad (the MCU's digital pot from ANTRIEB): DOP_LEAD dB, easing in over 5..8
 #if UH20_TUNE
-    static inline double DBLEND = std::getenv("DBL") ? std::atof(std::getenv("DBL")) : 0.5;
+    static inline double DBLEND = std::getenv("DBL") ? std::atof(std::getenv("DBL")) : 0.33;
 #else
-    static constexpr double DBLEND = 0.5;   // (round 10) the blend over the first half (round 9: 60%; with the trims as shelves the branches stay in step, and the lead's grid starts at 5.5)
+    static constexpr double DBLEND = 0.33;   // (2026-12-29, 4 V Drive stage) pan completes over first 33% of circuit travel, capped at 0.470 by RPNM
 #endif
     jk::Network<2> cpl;   // LTP drain 2 -> 1u -> LM3886 + input (47k)
     jk::Network<5> fb;    // speaker -> 100k -> LTP gate 2 (4.7k; Presence: 0.1u + 5k)
@@ -2758,14 +2758,17 @@ public:
     }
     // the pan's law (the round 10 firmware's, DRV-B's table): (DW_K^u - 1) / (DW_K - 1) over the first DBLEND of the circuit's travel, C1 into 1
     static double driveBlendLaw(double d) { const double u = clampd(d / 10 / DBLEND, 0, 1.2); return capC1(DW_K > 1 ? (std::pow(DW_K, u) - 1) / (DW_K - 1) : u, 0.05); }
-    // DRV-B: the share of the way from the clean branch to the Drive branch at BN3
+    // DRV-B: the share of the way from the clean branch to the Drive branch at BN3 (capped at 0.4696 by RPNM = 11.3k)
     static double driveBlend(const Params& p) {
-        const double t = driveBlendLaw(antD(p.drive, 1)), R = AntPots::RB * antR(1);
-        if (t >= 1) return 1.0;   // the land
+        const double raw = driveBlendLaw(antD(p.drive, 1)), R = AntPots::RB * antR(1);
+        if (raw >= 1) return AntPots::blendRatio(1.0, true, R);   // the land
+        const double tot = AntPots::RB + 2 * Pots::RE + AntPots::RB_TOP;
+        const double tmax = (AntPots::RB + 2 * Pots::RE) / tot;
+        const double t = tmax * raw;
 #if UH20_TUNE
         if (std::getenv("ANT_B_IDEAL")) return clampd(t, 0, 1);   // (probe) the pan without its end resistance (0 at the knob's 0)
 #endif
-        return AntPots::blendRatio(antS(clampd((t * (AntPots::RB + 2 * Pots::RE) - Pots::RE) / AntPots::RB, 0, 1), 1), false, R);
+        return AntPots::blendRatio(antS(clampd((t * tot - Pots::RE) / AntPots::RB, 0, 1), 1), false, R);
     }
     // the output pad's law (round 10b, DRV-O's table): DOP_BASE dB, less DOP_K x the Drive pot's own gain into the stage above DOP_LO
     // (in the old pot's terms: its table carries it), C1 where it starts

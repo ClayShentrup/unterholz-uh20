@@ -51,7 +51,7 @@ are listed under "Model elements" with the parts they stand for, and everything 
 | RB3X | gb3, gb3x | 3.3 MΩ | Yageo | MFR-25FBF52-3M3 | 1%, 1/4 W, 250 V | (combo-ss, the mute's depth) JB3C / JB3D's gate resistor from gb3 (no DC load: their gates reach gb3's level) |
 | RBA | sbf, bw | variable, 2 Ω to 1.002 kΩ across the settings (a pot) | Vishay Sfernice | P11A module on the Clip shaft, specific taper with a land at the CCW stop to 25 % (BOM table CLIP-B), 1k | conductive plastic, 12.5 mm modular (up to 7 on one shaft), total +/-10 % (required, measured at incoming inspection; the standard grade is +/-20 %), taper conformity +/-3 % of the local value, 0.25 W, 2 ohm ends | CLIP-B: the bias's Clip half, a divider after SUMME-B's follower; RBA its CW lug to the wiper |
 | RBB | bw, 0 | variable, 2 Ω to 1.002 kΩ across the settings (a pot) | Vishay Sfernice | (the same module) |  | CLIP-B's wiper to its CCW lug (ground) |
-| RBOT | dbot, dvb | 53.6 kΩ | Yageo | MFR-25FBF52-53K6 | 1%, 1/4 W, 250 V | with TR-D's Thevenin (28.0k at +0.7 V, RTD1 / RTD2) the pot's 82k bottom leg |
+| RBOT | dbot, dvb | 47.5 kΩ | Yageo | MFR-25FBF52-47K5 | 1%, 1/4 W, 250 V | DRV-P's 47.5k bottom leg into TR-D's bypassed wiper (CDVB 22 uF) |
 | RBR * | nbr, vw | 33 kΩ | Yageo | MFR-25FBF52-33K | 1%, 1/4 W, 250 V | HELL |
 | RBRC | bw, vbf | 10 kΩ | Yageo | MFR-25FBF52-10K | 1%, 1/4 W, 250 V | the bias glide, 10 ms (with CLIP-B's source resistance, to 10.25 ms) |
 | RBSA | dd, vrbl | 75 kΩ | Yageo | MFR-25FBF52-75K | 1%, 1/4 W, 250 V | the blend's rest (vrbl): 2.12 V, as CO's |
@@ -94,7 +94,7 @@ are listed under "Model elements" with the parts they stand for, and everything 
 | RDG | pin, 0 | 7.87 kΩ | Yageo | MFR-25FBF52-7K87 | 1%, 1/4 W, 250 V | (L, 2026-12-16) the loop's difference amplifier (an OPA2197 half): gain 7.87k / 5.6k (DESIGN's R2) |
 | RDM | brf, pinm | 5.6 kΩ | Yageo | MFR-25FBF52-5K6 | 1%, 1/4 W, 250 V |  |
 | RDP | bd2, pin | 5.6 kΩ | Yageo | MFR-25FBF52-5K6 | 1%, 1/4 W, 250 V |  |
-| RDQ | ddf1, dq | 68 kΩ | Yageo | MFR-25FBF52-68K | 1%, 1/4 W, 250 V |  |
+| RDQ | ddf1, dq | 100 kΩ | Yageo | MFR-25FBF52-100K | 1%, 1/4 W, 250 V | Drive stage drain resistor (4.00 V rest with TR-D) |
 | RDS | lm, dn0 | 1 kΩ | Yageo | MFR-25FBF52-1K | 1%, 1/4 W, 250 V |  |
 | RDSH | dcb, dsh2 | 140 kΩ | Yageo | MFR-25FBF52-140K | 1%, 1/4 W, 250 V | the shelf: 140k + 2.00k = 142k (2026-12-16, was 270k: the chain's top 165k removed) |
 | RDSH2 | dsh2, dp | 2 kΩ | Yageo | MFR-25FBF52-2K | 1%, 1/4 W, 250 V |  |
@@ -204,7 +204,7 @@ are listed under "Model elements" with the parts they stand for, and everything 
 | RVPF | vp, vpf | 100 Ω | Yageo | MFR-25FBF52-100R | 1%, 1/4 W, 250 V | the pair's + rail filter (RDA / RDB feed) |
 | RVS | w, vwt | 21.3 kΩ | TE Connectivity (Neohm) + Yageo | YR1B21KCC + MFR-25FBF52-301R | 21.0k, 0.1%, 15 ppm + 301 ohm, 1%, both 1/4 W, in series; or one 21.3k, 0.1% | ahead of LAUT's level module's top lug (2026-12-15, topology B, laut0: 28.7k, E96 and E192, with SUMME's 71.3k module and no series resistor at its wiper (RVSR, 1.30k, removed: its noise into Q2's gate); the fit's worst 0.053 dB, at knob 0.05) |
 
-## Capacitors (74)
+## Capacitors (75)
 
 | ref | nodes | value | manufacturer | part number | rating | note |
 |---|---|---|---|---|---|---|
@@ -232,6 +232,7 @@ are listed under "Model elements" with the parts they stand for, and everything 
 | CDQ | ddf1, dq | 1 nF | TDK | FG28C0G2A102JNT06 | C0G, 5%, 100 V, 5 mm |  |
 | CDR | dcb, dp | 5.6 nF | TDK | FG24C0G2A562JNT06 | C0G, 5%, 100 V, 5 mm | the shelf: 5.6n // 680p = 6.28 nF (2026-12-16, was 3.3 nF into 347k) |
 | CDR2 | dcb, dp | 680 pF | TDK | FG28C0G2A681JNT06 | C0G, 5%, 100 V, 5 mm | the shelf's second part, beside CDR |
+| CDVB | dvb, 0 | 22 µF | Nichicon | UES1H220MPM | bipolar (non-polar) electrolytic, 20%, 50 V | TR-D's wiper bypass to ground (0.26 Hz with the 28k Thevenin; 0.6 V DC, bipolar: keeps +/-15 V regulator noise off the Drive gate and holds RBOT at 47.5k across trim) |
 | CFB | fbc, fbt | 1.33 µF | KEMET | R82DC4100AA60J + R82DC3330AA60J | PET film, 5%, 63 V, 5 mm | the feedback's DC block (a closed-loop subsonic): 1.33 uF as 1.0 uF + 0.33 uF in parallel (L, refitted; R82 comes in E6 values, KEMET F3101_R82 Table 1) |
 | CFBT * | fbt, 0 | 1.568 µF | KEMET | R82DC4150AA60J + R82EC2680AA60J | PET film, 5%, 63 / 100 V, 5 mm | TIEF's 1.568 uF (1.5 uF + 68 nF in parallel; R82 is E6, KEMET F3101_R82 Table 1), through its second contact (L, refitted) |
 | CIN | in, bin | 47 nF | KEMET | R82EC2470AA60J | PET film, 5%, 100 V, 5 mm | input coupling, 47 nF into 2.2M: 1.5 Hz |
@@ -264,7 +265,7 @@ are listed under "Model elements" with the parts they stand for, and everything 
 | CPR | lg2, pn | 100 nF | KEMET | C322C104F1G5TA | C0G (GoldMax 300), 1%, 100 V, 5.08 mm (sheet C1049) | Presence gang A's 0.1 uF |
 | CRF1 | rf1, 0 | 330 nF | KEMET | R82DC3330AA60J | PET film, 5%, 63 V, 5 mm | film: an electrolytic's microamps through 1M would shift the reference by volts (about 0 V DC as built); 0.33 uF since 2026-12-24 (10 uF held the DC that clipping leaves for 10 s, and a Drive move after loud playing popped) |
 | CRFA | rfa, 0 | 100 nF | KEMET | R82EC3100AA70J | PET film, 5%, 100 V, 5 mm | the reference's 0.1 uF (with 2.2M // 2.2M: 0.11 s); 9.4 V DC |
-| CRFD | rfd, 0 | 330 nF | KEMET | R82DC3330AA60J | PET film, 5%, 63 V, 5 mm | film (leakage through 1M); 5.4 V DC as built (bd 7.5 V, the rest 2.1 V) |
+| CRFD | rfd, 0 | 330 nF | KEMET | R82DC3330AA60J | PET film, 5%, 63 V, 5 mm | film (leakage through 1M); 1.9 V DC as built (bd 4.0 V, the rest 2.1 V) |
 | CRS * | dsg, 0 | 1 µF | KEMET | R82DC4100AA60J | PET film, 5%, 63 V, 5 mm | the reservoir (as built, blocks.sag_reservoir: returned to Vr, 6.0 V, not ground) |
 | CS1 | m1, 0 | 680 nF | KEMET | R82DC3680AA60J | PET film, 5%, 63 V, 5 mm | Q1's source bypass (0.11 V DC) |
 | CS1T | m1, tfb | 22 µF | Nichicon | UES1H220MPM | bipolar (non-polar) electrolytic, 20%, 50 V | TIEF's 22 uF, through TIEF's first contact; bipolar: 0.11 V of DC and the source's swing reverse a polar part |
@@ -548,7 +549,7 @@ the panel, the REC path's cab simulator (designed from the engine's filter targe
 | Clip | 1 | Yageo | MFR-25FBF52-10K | 1%, 1/4 W | the LM4040C20's feed from -15 V (1.3 mA) [RSUV] |
 | JFET rests | 3 | Bourns | 3296W-1-104LF | 100k, 25-turn cermet trimmer, +/-10%, 100 ppm/C | TR-Q1, TR-Q2, TR-Q3: the DC return of Q1's, Q2's and Q3's gates, set per unit (DESIGN, Calibration): Q1's drain to 12.89 V, the drops across RD2 and RD3 to 7.99 V / beta [not in the netlist] |
 | Output | 1 | Bourns | 3296W-1-104LF | 100k, 25-turn cermet trimmer, +/-10%, 100 ppm/C | TR-OUT: the LM3886's standing DC, set per unit to 0 at the speaker (DESIGN, Calibration) [ROTA, ROTB] |
-| Drive | 1 | Bourns | 3296W-1-103LF | 10k, 25-turn cermet trimmer, +/-10%, 100 ppm/C | TR-D: the Drive stage's gate-return divider (VDVB), set per unit so its drain reads 7.52 V (DESIGN, Calibration): -0.68 to +1.99 V, mid 0.65 V [RTD1, RTD2 with the next two rows] |
+| Drive | 1 | Bourns | 3296W-1-103LF | 10k, 25-turn cermet trimmer, +/-10%, 100 ppm/C | TR-D: the Drive stage's gate-return divider (VDVB, bypassed by CDVB 22 uF), set per unit so its drain reads 4.00 V (DESIGN, Calibration): -0.68 to +1.99 V, mid 0.65 V [RTD1, RTD2 with the next two rows] |
 | Drive | 1 | Yageo | MFR-25FBF52-48K7 | 1%, 1/4 W | TR-D's top, to +15 V [in RTD1] |
 | Drive | 1 | Yageo | MFR-25FBF52-53K6 | 1%, 1/4 W | TR-D's bottom, to -15 V [in RTD2] |
 | Drive | 3 | Yageo | MFR-25FBF52-10K | 1%, 1/4 W | the precision rectifier: its half-wave stage and the summer's half-wave input [RDT1, RDT2, RDT4] |
@@ -556,7 +557,8 @@ the panel, the REC path's cab simulator (designed from the engine's filter targe
 | Drive | 1 | Yageo | MFR-25FBF52-38K3 | 1%, 1/4 W | the precision rectifier's summer feedback (x 1.915) [RDT5] |
 | Drive | 1 | Yageo | MFR-25FBF52-210K | 1%, 1/4 W | the precision rectifier's summer: the rest off its output, from the 18 V supply [RDTR] |
 | Drive | 2 | Vishay | 1N4148-TAP | 75 V, 300 mA, DO-35 | the precision rectifier's diodes [DDT1, DDT2] |
-| Drive blend | 1 | Vishay Sfernice | P11A module on ANTRIEB's shaft, specific taper (DESIGN table DRV-B), 10k | conductive plastic, 12.5 mm modular (up to 7 on one shaft), total +/-10 % (required, measured at incoming inspection; the standard grade is +/-20 %), taper conformity +/-3 % of the local value, 0.25 W, 2 ohm ends | DRV-B: the pan, a divider between the clean follower (CCW lug) and the Drive inverter (CW lug), its wiper into the pan follower; a land joined to the CW lug from ANTRIEB 6.70 (blocks.py RPNA / RPNB) [RPNA, RPNB] |
+| Drive blend | 1 | Vishay Sfernice | P11A module on ANTRIEB's shaft, specific taper (DESIGN table DRV-B), 10k | conductive plastic, 12.5 mm modular (up to 7 on one shaft), total +/-10 % (required, measured at incoming inspection; the standard grade is +/-20 %), taper conformity +/-3 % of the local value, 0.25 W, 2 ohm ends | DRV-B: the pan, a divider between the clean follower (CCW lug) and RPNM (CW lug to BN2), its wiper into the pan follower; a land joined to the CW lug from ANTRIEB 4.91 (blocks.py RPNA / RPNB; RPNM caps the Drive share at 0.470) [RPNT, RPNL] |
+| Drive blend | 1 | TE Connectivity (Neohm) | YR1B11K3CC | 11.3k, 0.1%, 15 ppm, 1/4 W | RPNM: in series between DRV-B's CW lug and BN2, capping the Drive share at 10.004k / 21.304k = 0.4696 (2026-12-29, 4 V Drive stage) [RPNM] |
 | Drive blend | 1 | Vishay Sfernice | P11A module on ANTRIEB's shaft, specific taper (DESIGN table DRV-O), 10k | conductive plastic, 12.5 mm modular (up to 7 on one shaft), total +/-10 % (required, measured at incoming inspection; the standard grade is +/-20 %), taper conformity +/-3 % of the local value, 0.25 W, 2 ohm ends | DRV-O: the Drive output pad, a divider between the Drive inverter's output (CW lug) and the 9 V reference (CCW lug); a land joined to the CCW lug below ANTRIEB 7.13 (RDOA / RDOB); one of the matched set P / O / T [RDOT, RDOL] |
 | Drive blend | 1 | TE Connectivity (Neohm) | YR1B1M0CC + YR1B154KCC + YR1B787RCC | 1.0M + 154k + 787 ohm, 0.1%, 15 ppm, 1/4 W, in series (the series stops at 1M) | RDF1, the inverter's feedback from its output, 1.1548M |
 | Drive blend | 1 | TE Connectivity (Neohm) | YR1B1M0CC + YR1B1M0CC + YR1B1M0CC + YR1B174KCC + YR1B1K0CC | 3 x 1.0M + 174k + 1.0k, 0.1%, 15 ppm, 1/4 W, in series (the series stops at 1M) | RDF2, from DRV-O's wiper to the inverter's input, 3.175M (gain 1 / (Rin (1/Rf1 + w / (Rf2 + Rth))), x0.847-1.155) |
