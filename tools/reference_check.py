@@ -258,11 +258,13 @@ def main():
         for n in ref["tone"][s]:
             if s not in tone or n not in tone[s]: continue   # another shard's row
             r = ref["tone"][s][n]; m = tone[s][n]
-            db = np.abs(np.array(m["bands"]) - np.array(r["bands"])); i = np.unravel_index(np.argmax(db), db.shape)
+            mb, rb = np.array(m["bands"]), np.array(r["bands"])
+            # Below -150 dBFS (under 24-bit silence) third-octave levels are float64/FMA rounding noise; floor both there so any real leak still FAILs
+            db = np.abs(np.maximum(mb, -150.0) - np.maximum(rb, -150.0)); i = np.unravel_index(np.argmax(db), db.shape)
             # (2026-11-30, merged from the suite) under the -70 LUFS absolute gate gated loudness is -inf and the difference NaN:
             # compare the ungated K-weighted levels from the stored absolute third-octave bands instead; any other NaN still FAILs
             gated = np.isfinite(m["lufs"]) and np.isfinite(r["lufs"]) and m["lufs"] > -70 and r["lufs"] > -70
-            dl_s = (m["lufs"] - r["lufs"]) if gated else (ungated_db(m["bands"]) - ungated_db(r["bands"]))
+            dl_s = (m["lufs"] - r["lufs"]) if gated else (max(ungated_db(m["bands"]), -150.0) - max(ungated_db(r["bands"]), -150.0))
             dl = abs(dl_s); ok = db.max() <= tol["band_db"] and dl <= tol["lufs"]; fails += not ok   # (NaN: ok False)
             worst_b = max(worst_b, db.max()); worst_l = max(worst_l, dl)
             extra = f", residual {res[(s, n)][0]:.1f} dB ({res[(s, n)][1]:.1f} dB time-aligned)" if (s, n) in res else ""
