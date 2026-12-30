@@ -8,6 +8,7 @@
 # no threads (the engine uses none).
 # SPDX-License-Identifier: AGPL-3.0-or-later
 set -euo pipefail
+export LC_ALL=C
 cd "$(dirname "$0")/.."
 SOURCES="source/dsp/UH20Engine.h source/dsp/JfetKit.h source/dsp/UH20Play.inc source/dsp/UH20Tone.inc source/dsp/UH20Migrate.h web/uh20_web.cpp tools/build_web.sh $(ls extern/rootstock/include/rootstock/dsp.h extern/rootstock/include/rootstock/dsp/*.h | tr '\n' ' ' | sed 's/ $//')"
 FLAGS="-std=c++20 -O3 -Iextern/rootstock/include -fno-exceptions -fno-rtti --no-entry -sSTANDALONE_WASM -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=33554432 -sSTACK_SIZE=1048576"
