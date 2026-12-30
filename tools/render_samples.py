@@ -1,5 +1,5 @@
-"""Render docs/samples from docs/samples/permutations.txt: the puzzle-remains lead DI (not in the repo; pass its path or keep it at
-~/rindu/samples/src/puzzle_lead_cut.wav) through uh20_cli, then -18 LUFS with a transparent peak limiter (-1.5 dBFS ceiling, no
+"""Render docs/samples from docs/samples/permutations.txt: the puzzle-remains lead DI
+(tests/reference/signals/puzzle_lead_cut.flac, or the path you pass) through uh20_cli, then -18 LUFS with a transparent peak limiter (-1.5 dBFS ceiling, no
 other compression, so the amp's own dynamics are what you hear), two identical channels like the other amps' samples, and Opus
 (128 kbps VBR) encoded straight from the float WAV. Needs numpy, scipy, soundfile, pyloudnorm and ffmpeg with libopus.
 
@@ -20,6 +20,7 @@ R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); T = tempfile.mk
 args = sys.argv[1:]; ONLY = None
 if "--only" in args: i = args.index("--only"); ONLY = set(args[i + 1].split(",")); del args[i:i + 2]
 CLI = os.path.join(R, "build", "uh20_cli")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from check_fresh import assert_fresh; assert_fresh(CLI)   # never a stale binary
 
 def medium_thd(knobs, f=196.0, a=0.1):
     t = np.arange(2 * 48000) / 48000; (a * np.sin(2 * np.pi * f * t) * np.minimum(1, t / 0.02)).astype(np.float32).tofile(f"{T}/s.f32")
@@ -45,7 +46,7 @@ def check_labels():
 
 if "--check-labels" in args: sys.exit(check_labels())
 if check_labels(): sys.exit("a sample's name disagrees with what it measures; rename it first")
-DI = args[0] if args else os.path.expanduser("~/rindu/samples/src/puzzle_lead_cut.wav")
+DI = args[0] if args else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tests/reference/signals/puzzle_lead_cut.flac")
 x, sr = sf.read(DI); x = x if x.ndim == 1 else x.mean(1)
 np.concatenate([x, np.zeros(int(0.5 * sr))]).astype(np.float32).tofile(f"{T}/in.f32")
 meter = pl.Meter(sr)

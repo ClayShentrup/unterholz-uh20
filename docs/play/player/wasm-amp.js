@@ -23,6 +23,13 @@ export async function loadAmp(bytes) {
 
   return {
     maxBlock,
+    // settings saved by an older version of the amp, as it loads them now (amp_saved, amp_migrate); null when the engine has no such map
+    migrate(version, values) {
+      if (!x.amp_migrate) return null;
+      const at = x.amp_saved(), n = values.length;
+      new Float64Array(mem.buffer, at, n).set(values); x.amp_migrate(version);
+      return Array.from(new Float64Array(mem.buffer, at, n));
+    },
     // one amp at this sample rate (the first one also builds the engine's shared tables: the slow part)
     create(sampleRate) {
       const h = x.amp_create(sampleRate);

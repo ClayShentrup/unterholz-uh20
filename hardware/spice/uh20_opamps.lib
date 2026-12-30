@@ -1,0 +1,38 @@
+* uh20_opamps.lib: UH-20's op-amp part cards on the family macro (Rickhouse hardware/spice/opamp_macro.lib, sha256 8562de12...,
+* frozen 2026-12-17). Each card keeps its 2026-12-15/16 parameters (from opampx.lib c18b1026, sources in the comments there) and adds
+* the powered gate g (gt/gf: 0 to 1.2 V, smoothstep to 1 at the sheet's minimum total supply; a labeled assumption) and the quiescent
+* table q (qt/qf, total span V, fraction of iq, normalized at +/-15 V) read from the rendered sheet figures in iq_vs_supply.txt
+* (a2734f8c): OPA197 Fig. 23, OPA2140 Fig. 6-14, OPA1655 Fig. 6-31, LT1012 TPC13. OPA2134: SBOS058B has no such figure, so its q is a
+* labeled assumption (the family's). OPA2140's q runs straight from 0 to its first read point (4.5 V), a labeled assumption below it. The LM3886Q, LM393BX and Sag's OPA stay UH-20's own elements (supply.py).
+* (2026-12-17, the ruling after the ngrun audit: each part's own open-loop DC gain, the sheet's typical at RL = 2 kOhm, read on
+* the rendered page; the sheet minimum is a named corner for servo / DC-offset rows): OPA2197 134 dB (SBOS737C p. 7), OPA2140 126 dB
+* (SBOS498F p. 7), OPA1655 154 dB (SBOS901C p. 6), OPA2134 120 dB (SBOS058B p. 7), LT1012 1000 V/mV (1012afbs p. 3, VOUT +/-10 V,
+* RL >= 2k, every grade's typical). The 2026-12-15/16 cards had sheet minimums or round figures here.
+* Sheet minimums (the named corner corner=aol:min, set from aol.py dd452e18, not by these cards): OPA2197 110 dB, OPA2140 108 dB,
+* OPA1655 134 dB, OPA2134 104 dB, LM3886 90 dB, LT1012 200 V/mV = 106.02 dB (1012afbs p. 6, LT1012AC, 0 to 70 C, RL >= 2k; read on
+* the rendered page 2026-12-17).
+.include opamp_macro.lib
+
+.subckt OPA2134 inp inn out vcc vee
+X1 inp inn out vcc vee OPAMPX gbw=8e6 sr=20e6 a0=1e6 p2=30e6 dhi=1.2 dlo=0.5 ro=40 renn=3.86k iq=4m vcml=2.5 vcmh=3.5 rhx=5.6 rlx=77.8 gt1=0 gt2=1.2 gt3=2.15 gt4=3.1 gt5=4.05 gt6=5 gf1=0 gf2=0 gf3=0.156 gf4=0.5 gf5=0.844 gf6=1 qt1=0 qt2=1.2 qt3=2 qt4=3 qt5=4 qt6=5 qt7=36 qf1=0 qf2=0 qf3=0.148 qf4=0.554 qf5=0.9 qf6=1 qf7=1
+* (2026-12-15) VCM (V-)+2.5 to (V+)-3.5 (SBOS058B, guaranteed); swing: 10k (V+)-1.2 / (V-)+0.5, 2k (V+)-1.5 / (V-)+1.2: with ro 40,
+* rhx 5.6 and rlx 77.8 meet both points (the 10k point 0.06 V on the safe side)
+.ends
+
+.subckt OPA2140X inp inn out vcc vee
+X1 inp inn out vcc vee OPAMPX gbw=11e6 sr=20e6 a0=2e6 p2=40e6 dhi=0.2 dlo=0.2 ro=40 renn=1.57k iq=1.8m vcml=-0.1 vcmh=3.5 rhx=0 rlx=0 isrc=36m isnk=30m gt1=0 gt2=1.2 gt3=2.025 gt4=2.85 gt5=3.675 gt6=4.5 gf1=0 gf2=0 gf3=0.156 gf4=0.5 gf5=0.844 gf6=1 qt1=0 qt2=4.5 qt3=8 qt4=16 qt5=24 qt6=30 qt7=36 qf1=0 qf2=0.947 qf3=0.959 qf4=0.97 qf5=0.982 qf6=1 qf7=1.012
+.ends
+
+.subckt OPA197X inp inn out vcc vee
+X1 inp inn out vcc vee OPAMPX gbw=10e6 sr=20e6 a0=5.01e6 p2=30e6 dhi=0.025 dlo=0.025 ro=40 renn=1.83k iq=1m vcml=-0.1 vcmh=-0.1 rhx=27 rlx=27 isrc=65m isnk=65m gt1=0 gt2=1.2 gt3=2.025 gt4=2.85 gt5=3.675 gt6=4.5 gf1=0 gf2=0 gf3=0.156 gf4=0.5 gf5=0.844 gf6=1 qt1=0 qt2=1.2 qt3=4 qt4=8 qt5=16 qt6=30 qt7=36 qf1=0 qf2=0 qf3=0.961 qf4=0.986 qf5=0.996 qf6=1 qf7=1.001
+.ends
+
+.subckt OPA1655X inp inn out vcc vee
+X1 inp inn out vcc vee OPAMPX gbw=20e6 sr=24e6 a0=5.01e7 p2=60e6 dhi=0.02 dlo=0.02 ro=26 renn=1.12k iq=3.9m vcml=0 vcmh=2.25 rhx=0 rlx=0 isrc=100m isnk=100m gt1=0 gt2=1.2 gt3=2.025 gt4=2.85 gt5=3.675 gt6=4.5 gf1=0 gf2=0 gf3=0.156 gf4=0.5 gf5=0.844 gf6=1 qt1=0 qt2=2.6 qt3=2.9 qt4=3.3 qt5=4 qt6=6 qt7=36 qf1=0 qf2=0.39 qf3=0.805 qf4=0.857 qf5=0.935 qf6=0.995 qf7=1
+.ends
+
+.subckt LT1012X inp inn out vcc vee
+DL1 inp inn ESDI
+DL2 inn inp ESDI
+X1 inp inn out vcc vee OPAMPX gbw=0.8e6 sr=0.2e6 a0=1e6 p2=2.5e6 dhi=1.74 dlo=1.74 ro=200 renn=11.8k iq=0.38m vcml=1.5 vcmh=1.5 rhx=0 rlx=0 isrc=14m isnk=12m gt1=0 gt2=1.2 gt3=1.5 gt4=1.8 gt5=2.1 gt6=2.4 gf1=0 gf2=0 gf3=0.156 gf4=0.5 gf5=0.844 gf6=1 qt1=0 qt2=1.2 qt3=2.4 qt4=10 qt5=20 qt6=30 qt7=40 qf1=0 qf2=0 qf3=1.005 qf4=1.013 qf5=1.008 qf6=1 qf7=0.997
+.ends

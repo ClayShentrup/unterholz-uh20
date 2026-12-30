@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 # Builds the browser engine: source/dsp (the plug-in's engine, unchanged) behind web/uh20_web.cpp's C API, compiled
 # to WebAssembly with Emscripten into docs/play/uh20.wasm, plus docs/play/build.json, which records the compiler and
 # a hash of every source file so CI can tell when the committed engine no longer matches the source.
@@ -7,10 +7,11 @@
 # Flags: -O3 like the native Release build, no -ffast-math (the native build has none), no SIMD,
 # no threads (the engine uses none).
 # SPDX-License-Identifier: AGPL-3.0-or-later
-set -eu
+set -euo pipefail
+export LC_ALL=C
 cd "$(dirname "$0")/.."
-SOURCES="source/dsp/UH20Engine.h source/dsp/JfetKit.h web/uh20_web.cpp tools/build_web.sh"
-FLAGS="-std=c++20 -O3 -fno-exceptions -fno-rtti --no-entry -sSTANDALONE_WASM -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=33554432 -sSTACK_SIZE=1048576"
+SOURCES="source/dsp/UH20Engine.h source/dsp/JfetKit.h source/dsp/UH20Play.inc source/dsp/UH20Tone.inc source/dsp/UH20Migrate.h web/uh20_web.cpp tools/build_web.sh $(ls extern/rootstock/include/rootstock/dsp.h extern/rootstock/include/rootstock/dsp/*.h | tr '\n' ' ' | sed 's/ $//')"
+FLAGS="-std=c++20 -O3 -Iextern/rootstock/include -fno-exceptions -fno-rtti --no-entry -sSTANDALONE_WASM -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=33554432 -sSTACK_SIZE=1048576"
 hash() { if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
 SRCHASH=$(hash $SOURCES | awk '{print $1}' | hash | awk '{print $1}')
 

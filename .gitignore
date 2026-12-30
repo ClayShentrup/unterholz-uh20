@@ -11,3 +11,12 @@ sag_*.txt
 sag_*.cir
 __pycache__/
 work/
+hardware/verify/drive_traj
+hardware/verify/clip_ctl
+hardware/verify/play_engine
+*.stamp
+build2/
+clip_noise.json
+ngrun_op.log
+hardware/verify/makeup_probe
+hardware/verify/ant_laws

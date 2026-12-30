@@ -26,25 +26,25 @@ export const amp = {
     { key: 'volume', cli: 'volume', label: 'LAUT', sub: 'volume', min: 0, max: 10, step: 0.1, def: 5, fmt: one,
       help: 'LAUT (volume): preamp gain, after the tone stack. Clean up to about 5, edge of breakup at 6-7, crunch above.' },
     { key: 'drive', cli: 'drive', label: 'ANTRIEB', sub: 'drive', min: 0, max: 10, step: 0.1, def: 0, fmt: one,
-      help: 'ANTRIEB (drive): one more J201 gain stage ahead of the tone stack. 0 = switched out (the clean amp); 2 = edge of breakup; 5 = crunch; 8-10 = singing lead.' },
-    { key: 'treble', cli: 'treble', label: 'HÖHEN', sub: 'treble', min: 0, max: 10, step: 0.1, def: 3, fmt: one,
+      help: 'ANTRIEB (drive): one more J201 gain stage ahead of the tone stack. 0 = switched out (the clean amp); up to about 6.5 it blends in (the tone fills out rather than thinning: edge of breakup, then crunch), then more sustain and compression from a JFET limiter ahead of the stage: a clear, singing lead at 9-10 rather than more fizz.' },
+    { key: 'treble', cli: 'treble', label: 'HÖHEN', sub: 'treble', min: 0, max: 10, step: 0.1, def: 4.4, fmt: one,
       help: 'HÖHEN (treble): top end. The tone stack comes before the last gain stages, so more treble also drives them harder.' },
-    { key: 'middle', cli: 'middle', label: 'MITTEN', sub: 'middle', min: 0, max: 10, step: 0.1, def: 7, fmt: one,
+    { key: 'middle', cli: 'middle', label: 'MITTEN', sub: 'middle', min: 0, max: 10, step: 0.1, def: 8.2, fmt: one,
       help: 'MITTEN (middle): midrange body. Low = the scooped Mark-style stack; high = fuller, and more mids pushed into the gain stages.' },
-    { key: 'bass', cli: 'bass', label: 'TIEFEN', sub: 'bass', min: 0, max: 10, step: 0.1, def: 5, fmt: one,
-      help: 'TIEFEN (bass): low end. With high LAUT or ANTRIEB keep it at 5 or below; above that the low end gets loose.' },
+    { key: 'bass', cli: 'bass', label: 'TIEFEN', sub: 'bass', min: 0, max: 10, step: 0.1, def: 5.1, fmt: one,
+      help: 'TIEFEN (bass): low end, across the whole travel (about 15 dB at 100 Hz), with a bass shelf after the gain stages so it still moves the sound at high gain. With high LAUT or ANTRIEB keep it in the lower half, or the low end gets loose.' },
     { key: 'presence', cli: 'presence', label: 'PRÄSENZ', sub: 'presence', min: 0, max: 10, step: 0.1, def: 5, fmt: one,
-      help: "PRÄSENZ (presence): upper-mid bite from the power stage's feedback loop. 0 = smooth and dark, 10 = cutting." },
+      help: "PRAESENZ (presence): treble character, both ways from 5 (flat). Up = brighter and more cutting; down = smoother and darker; part of it works after the clipping, so it works at every gain." },
     { key: 'clip', cli: 'clip', label: 'CLIP', sub: 'LED clip', accent: true, min: 0, max: 10, step: 0.1, def: 0, fmt: one,
-      help: "CLIP: LEDs clip the peaks: flatter tops, more sustain, thicker (asymmetric). The diode-clipping idea of Marshall's JCM800 2205/2210 (1982) and Silver Jubilee 2555 (1987, LEDs). 0 = off." },
+      help: "CLIP: a character knob. Gain sets how much distortion there is; Clip changes how it is made, at the same amount and the same level: from the JFET stages' soft squash at 0 to asymmetric red-LED clipping at 10 (a tighter, squarer, more aggressive edge). Little to change at clean settings. The diode-clipping idea of Marshall's JCM800 2205/2210 (1982) and Silver Jubilee 2555 (1987, LEDs). 0 = off." },
     { key: 'sag', cli: 'sag', label: 'DURCHHANG', sub: 'sag', accent: true, min: 0, max: 10, step: 0.1, def: 0, fmt: one,
-      help: 'DURCHHANG (sag): the power section gives way under hard playing. Higher = hard notes and chords squash (up to 3.5 dB) and swell back as you ease off; soft playing is left alone.' },
-    { key: 'master', cli: 'master', label: 'SUMME', sub: 'master', min: 0, max: 10, step: 0.1, def: 6.5, fmt: one,
-      help: 'SUMME (master): level into the power stage. 6.5 = the studio clean tone; higher = more power-amp crunch and compression.' },
+      help: "DURCHHANG (sag): the power section's supply gives way when you dig in, as a real one does: it droops over a few tens of milliseconds and comes back over about 100 ms as you ease off. A harder pick against a softer body, earlier breakup and a longer tail, most at high SUMME; 10 is a brown-out, 2.5 dB quieter at the default settings and up to 6 dB with everything loud; it never swells back." },
+    { key: 'master', cli: 'master', label: 'SUMME', sub: 'master', min: 0, max: 10, step: 0.1, def: 7.8, fmt: one,
+      help: 'SUMME (master): level into the power stage. 7.8 = the studio clean tone; higher = more power-amp crunch and compression.' },
     { key: 'bright', cli: 'bright', label: 'HELL', sub: 'bright', kind: 'toggle', min: 0, max: 1, step: 1, def: 0,
       help: 'HELL (bright): treble bleed across LAUT. Adds sparkle at low LAUT settings and fades out as LAUT goes up.' },
     { key: 'shift', cli: 'shift', label: 'TIEF', sub: 'shift', kind: 'toggle', min: 0, max: 1, step: 1, def: 0,
-      help: 'TIEF (bass shift): lets more low end into the first stage. Fatter, warmer; a little looser.' },
+      help: 'TIEF (bass shift): deeper, looser lows: more low end into the first stage, and less feedback for the lows in the power section (about +4 dB at 80 Hz at clean). Strongest at clean and edge of breakup, subtle when the power section is saturated.' },
     // the plug-in's Output choice (0 = REC, 1 = AMP), drawn as its pair of switches by decorate()
     { key: 'output', cli: 'output', label: 'AMP', sub: 'no cab', kind: 'toggle', min: 0, max: 1, step: 1, def: 0,
       help: 'AMP: no cabinet. For a real amp and speaker, or your own cabinet impulse response after the plugin.',
@@ -53,8 +53,12 @@ export const amp = {
     // Output trim: a plug-in parameter with no knob on its panel (the monitor's Volume does that job here). At 0 dB, as in
     // the plug-in: since v0.4.1 the plug-in's own output is calibrated (2.4 V at its jack = 0 dBFS), so the recordings peak
     // 7 to 10 dB under full scale at the defaults and stay under 0 dBFS at the hottest settings.
-    { key: 'trim', cli: 'trim', label: 'trim', kind: 'input', min: -24, max: 24, step: 0.1, def: 0 },
+    { key: 'trim', cli: 'trim', label: 'trim', kind: 'input', link: true, min: -24, max: 24, step: 0.1, def: 0 },
   ],
+
+  // shared links: v0.5 changed what the knobs' numbers mean, so its links carry v=5 (the plug-in's stateVersion). One without it is from v0.4.x,
+  // where a knob the link doesn't name stood at these defaults; it opens at the settings that sound like it did (source/dsp/UH20Migrate.h)
+  saved: { version: 5, before: 4, defaults: { volume: 5, drive: 0, treble: 3, middle: 7, bass: 5, presence: 5, clip: 0, sag: 0, master: 6.5, bright: 0, shift: 0, output: 0, trim: 0 } },
 
   // the plug-in's panel: one row of knobs in its three sections (the switches sit under them)
   layout: [
@@ -130,7 +134,7 @@ export function decorate(root, player) {
     for (const ev of ['pointerenter', 'focus']) rec.addEventListener(ev, () => show(p.helpRec));
     for (const ev of ['pointerleave', 'blur']) rec.addEventListener(ev, () => show(null));
     b.before(rec);
-    addEventListener('hashchange', draw);
+    root.addEventListener('settings', draw);   // a link opened in place
     draw();
   }
   for (const el of root.querySelectorAll('.knob-face, .toggle'))

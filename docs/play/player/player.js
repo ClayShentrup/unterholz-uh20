@@ -35,13 +35,25 @@ export async function mountPlayer(root, amp, opts = {}) {
 
   // ---- state: the knobs (from the plug-in's defaults, then the address's #key=value list), the source, the monitor
   const values = P.map(p => p.def);
-  const fromHash = () => {
+  // an amp whose knobs changed their meaning says so (amp.saved: { version, before, defaults }): its links carry v=<version>, and one without it was
+  // made at `before`, where a knob it doesn't name stood at `defaults`; the engine's own map, the plug-in's, then gives today's settings
+  const linked = p => p.kind !== 'input' || p.link;
+  const fromHash = async () => {
+    const given = []; let version = amp.saved ? amp.saved.before : 0;
     for (const kv of location.hash.slice(1).split('&')) {
       const [k, v] = kv.split('='); const i = byKey[decodeURIComponent(k || '')];
-      if (i !== undefined && P[i].kind !== 'input' && v !== undefined && isFinite(+v)) values[i] = snap(P[i], +v);
+      if (v === undefined || !isFinite(+v)) continue;
+      if (k === 'v') version = +v; else if (i !== undefined && linked(P[i])) given.push([i, snap(P[i], +v)]);
     }
+    if (amp.saved && given.length && version < amp.saved.version) {
+      const old = P.map(p => (amp.saved.defaults[p.key] !== undefined ? amp.saved.defaults[p.key] : p.def)); for (const [i, v] of given) old[i] = v;
+      const e = await fetch(new URL(amp.wasm, base)).then(r => r.arrayBuffer()).then(loadAmp).catch(() => null), now = e && e.migrate(version, old);
+      if (now) { now.forEach((v, i) => { values[i] = snap(P[i], v); }); return; }
+    }
+    if (given.length) P.forEach((p, i) => { if (linked(p)) values[i] = p.def; });   // a link names only what is off its default
+    for (const [i, v] of given) values[i] = v;
   };
-  fromHash();
+  await fromHash();
   const S = { source: 'recording', rec: null, recIndex: 0, playing: false, loop: true, pos: 0, bypass: false, volume: 0, trim: 0, channel: 0,
               stream: null, deviceId: '', channels: 0, liveVolts: (amp.input && amp.input.volts) || 1.6 };
   const A = { ctx: null, node: null, hint: '', ready: false, readyMs: 0, mic: null, load: 0, pending: null, engine: false };
@@ -63,8 +75,8 @@ export async function mountPlayer(root, amp, opts = {}) {
     values[id] = v; send(id, v); if (B.active) workerValues();
     clearTimeout(hashTimer);
     hashTimer = setTimeout(() => {
-      const q = P.map((p, i) => (p.kind !== 'input' && values[i] !== p.def ? `${p.key}=${values[i]}` : null)).filter(Boolean).join('&');
-      const hash = [opts.anchor, q].filter(Boolean).join('&');
+      const q = P.map((p, i) => (linked(p) && values[i] !== p.def ? `${p.key}=${values[i]}` : null)).filter(Boolean).join('&');
+      const hash = [opts.anchor, q && amp.saved ? `v=${amp.saved.version}` : null, q].filter(Boolean).join('&');
       history.replaceState(null, '', hash ? `#${hash}` : location.pathname + location.search);
     }, 250);
   };
@@ -572,7 +584,7 @@ export async function mountPlayer(root, amp, opts = {}) {
     P.forEach((p, i) => { if (p.kind === 'input' || pr.values[p.key] === undefined) return; const v = snap(p, pr.values[p.key]); if (v !== values[i]) { controls[i].set(v); change(i, v); } });
     presetSel.value = '';
   });
-  window.addEventListener('hashchange', () => { const old = values.slice(); fromHash(); values.forEach((v, i) => { if (v !== old[i] && controls[i]) { controls[i].set(v); send(i, v); } }); });
+  window.addEventListener('hashchange', async () => { const old = values.slice(); await fromHash(); values.forEach((v, i) => { if (v !== old[i]) { if (controls[i]) controls[i].set(v); send(i, v); } }); root.dispatchEvent(new Event('settings')); });
 
   // ---- for tests: the analysis tap, offline renders through the same worklet, and a main-thread benchmark
   const knobArray = knobs => { const v = P.map(p => p.def); for (const [k, x] of Object.entries(knobs || {})) v[byKey[k]] = x; return v; };

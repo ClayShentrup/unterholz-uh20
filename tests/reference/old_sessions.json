@@ -1,0 +1,95 @@
+{
+ "what": "v0.4.1's loudness, LUFS over 20 s, per session, output and DI: tools/session_migration.py --store",
+ "dis": [
+  "tests/reference/signals/the-puzzle-remains-lead.flac",
+  "tests/reference/signals/red-rocks-riff.flac",
+  "tests/reference/signals/shape-of-the-almost-rhythm.flac",
+  "tests/reference/signals/shape-of-the-almost-chorus-lead.flac"
+ ],
+ "lufs": {
+  "the old defaults REC": [
+   -21.441,
+   -25.187,
+   -27.05,
+   -25.335
+  ],
+  "the old defaults AMP": [
+   -18.583,
+   -21.743,
+   -24.344,
+   -22.982
+  ],
+  "Treble 4 / Presence 6 REC": [
+   -21.283,
+   -24.421,
+   -27.014,
+   -25.295
+  ],
+  "Treble 4 / Presence 6 AMP": [
+   -18.268,
+   -21.03,
+   -24.17,
+   -22.736
+  ],
+  "Volume 3 / Master 10 REC": [
+   -17.114,
+   -21.012,
+   -21.667,
+   -20.165
+  ],
+  "Volume 3 / Master 10 AMP": [
+   -14.343,
+   -17.701,
+   -18.981,
+   -17.894
+  ],
+  "Volume 5 / Master 9 REC": [
+   -16.243,
+   -19.994,
+   -20.331,
+   -18.982
+  ],
+  "Volume 5 / Master 9 AMP": [
+   -13.499,
+   -16.767,
+   -17.655,
+   -16.752
+  ],
+  "Volume 6.5 / Master 6.5 REC": [
+   -14.974,
+   -18.251,
+   -18.087,
+   -17.051
+  ],
+  "Volume 6.5 / Master 6.5 AMP": [
+   -12.278,
+   -15.248,
+   -15.427,
+   -14.949
+  ],
+  "Volume 8 / Master 8 REC": [
+   -12.66,
+   -14.468,
+   -13.825,
+   -13.33
+  ],
+  "Volume 8 / Master 8 AMP": [
+   -10.079,
+   -11.799,
+   -11.156,
+   -11.349
+  ],
+  "Treble 7 / Presence 2 REC": [
+   -21.316,
+   -23.71,
+   -27.186,
+   -25.48
+  ],
+  "Treble 7 / Presence 2 AMP": [
+   -18.188,
+   -20.415,
+   -24.239,
+   -22.716
+  ]
+ }
+}
