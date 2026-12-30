@@ -1,1 +1,0 @@
-. $UH20_WORK/q/pt42.sh; export KT=5.8842; pt P_sil_ch_open15 $UH20_WORK/m050/proof/f42 lm3886q=max sag=0 rest_v=1 volume=10 master=10 vz=hi prot=cold corner=res-20,mains108,p1-low,cgx+10,mute-fast,lm-trim+,spk-evm tend=6.3 toff=5.8842

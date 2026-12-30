@@ -1,1 +1,0 @@
-. $UH20_WORK/q/pt34.sh; pt P_lit_hot $UH20_WORK/m050/proof/f34 lm3886q=max sag=0 rest_v=1 volume=10 treble=10 middle=10 bass=10 presence=10 jubilee=10 drive=10 master=10 vz=hi prot=hot corner=res-20,mains108,load-min,wind-hi,p1-high,cgx-10,mute-slow,lm-trim+ level=15.69 sig=0.5:82:7.0 toff=9.6 tend=9.64

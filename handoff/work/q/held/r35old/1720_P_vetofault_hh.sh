@@ -1,3 +1,0 @@
-. $UH20_WORK/q/pt34.sh; o=$UH20_WORK/m050/proof/f34; l=P_vetofault_hh; mkdir -p $o/$l
-PT=$UH20_WORK/m050/r34/hardware/verify/power_thump.py TMPDIR=$o/$l "$PY" $UH20_WORK/q/pt_edit.py "RVB prvr 0 100000" "RVB prvr 0 1e12" $l saveonly=1 clamps=1 "probe=$o/$l/pr.txt:$PR" lm3886q=max sag=0 rest_v=1 volume=10 master=10 vz=hi prot=hot corner=res-20,mains108,p1-low,cgx+10,mute-fast,lm-trim+,spk-q50 toff=7.503417 tend=8.3 > $o/$l.log 2>&1; r=$?
-FZ=$o/ "$PY" -c "import sys;sys.path.insert(0,'$UH20_WORK/exp');import fz;fz.load('$l')" 2>> $o/$l.log; bash $UH20_WORK/q/keep14.sh f34 $l >> $o/$l.log 2>&1; exit $r

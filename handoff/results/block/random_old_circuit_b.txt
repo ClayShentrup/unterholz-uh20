@@ -1,6 +1,0 @@
-STAMP tree=detached@e499027c2 clean net=8db90fed const=60b3762b eng=4de2dc94 ver=8350375f overrides=2: env AMP_REFS=~/amp-coord/refs; declared deck from no registered builder: its circuit is not identified by any hash   STUDY RESULT
-  .. 20 cases, 0 FAIL, 0 without a result
-  .. 40 cases, 0 FAIL, 0 without a result
-  .. 60 cases, 0 FAIL, 0 without a result
-random losses, old, cases 60 to 119: 0 FAIL of 60 cases, 0 without a result; plays again at most 6.74 s after the mains is back
-DONE

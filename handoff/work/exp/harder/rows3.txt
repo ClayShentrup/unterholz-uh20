@@ -1,3 +1,0 @@
-volume 10 drive 10 master 10 bass 0 middle 10 treble 10 presence 10
-volume 10 drive 10 master 10 bass 0 middle 10 treble 5 presence 10
-volume 10 drive 10 master 10 bass 0 middle 10 treble 10 presence 5
