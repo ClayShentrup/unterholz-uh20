@@ -105,7 +105,7 @@ took = lambda rp0, fall: 0 if fall <= 50 else HLOAD4 if rp0 < 25 else HLOAD     
 
 SENSED = [1.5, 20., .2, 30., 0.]      # level()'s answer for the case in hand: (V, prt, dV/d(-prt), rp0, dV/drp)
 def wave(ev, rp0, fall, rel, quiet, leak, plays=()):      # plays: when the amp plays again after an earlier loss, as loudly as before
-    end = ev[-1][0] + ev[-1][1]; DC = next((e for e in ev if e[2:] == ("dc",)), None); hush = [e[0] for e in ev if e[2:] == ("quiet",)]; loud = [e[0] for e in ev if e[2:] == ("loud",)]; ev = [e[:2] if e[2:] in (("quiet",), ("loud",)) else e for e in ev if e is not DC]
+    end = max([ev[-1][0] + ev[-1][1], *CAUSE]); DC = next((e for e in ev if e[2:] == ("dc",)), None); hush = [e[0] for e in ev if e[2:] == ("quiet",)]; loud = [e[0] for e in ev if e[2:] == ("loud",)]; ev = [e[:2] if e[2:] in (("quiet",), ("loud",)) else e for e in ev if e is not DC]
     gone = [e for e in ev if len(e) == 2]; sag = [e for e in ev if len(e) > 2 and e[2] != "trip"]; pul = [e for e in ev if len(e) > 2 and e[2] == "trip"]; inside = lambda x, L: [e for e in L if e[0] <= x < e[0] + e[1]]
     n = 5 if sagged(ev) else 1; G = H / n; u = np.arange(-.05, end + TAIL, G); h = hn = since = None; under = 0.; drop = .6 if fall > 50 else 1.7; v, p = rp0, rp0 - drop; trip = mute = dead = False; hit = None; back = -9.; out = np.empty((len(u), 5)); hh = max(rp0, HOLDUP) - took(rp0, fall)
     for i, x in enumerate(u):
@@ -252,7 +252,8 @@ def solve(text, u, q, ctd, rvd, also=()):
             feed = "".join(f'A{n} %v([{n}]) fs_{n}\n.model fs_{n} filesource (file="{d}/{n}.txt" amploffset=[0] amplscale=[1] timeoffset=0 timescale=1 timerelative=false amplstep=false)\n' for n in GIVEN)
             open(d + "/s.cir", "w").write(head + feed + seed + f"{OPTIONS}{more}\n.tran {step} {u[-1] - u[0] - 1e-4:.7g} 0 {step}\n.control\nsave " + " ".join(f"v({n})" for n in save) + f"\nrun\nset wr_singlescale\nwrdata {d}/o.txt " + " ".join(f"v({n})" for n in save) + "\n.endc\n.end\n")
             ngrun.run(d + "/s.cir", nice=10, quiet=True); r = np.loadtxt(d + "/o.txt"); a = r[:, 0] + u[0], r[:, 1], r[:, 2] > 8, r[:, 3] - r[:, 4], *r[:, 5:].T
-            if started(a): return store(key, a)
+            b_op = (a[0] > -.04) & (a[0] < -.001)
+            if started(a) and (not b_op.any() or r[:, 2][b_op].min() >= -1.0): return store(key, a)
             muted = a
         except ngrun.NgRunError as e: err = e
         finally: shutil.rmtree(d, ignore_errors=True)
@@ -309,14 +310,14 @@ def level(text, corner):      # the mains sense's level, read from the deck itse
 
 
 def judge(text, corner, ev, full):
-    _, deck, rp0, ctd, fall, rel, rvd = corner[:7]; text = scaled(text, corner[7]) if len(corner) > 7 else text; RELEASE = release(text); led = float(re.search(r"\nRLED \S+ \S+ ([0-9.]+)k", text)[1]) * 1e3; quiet = []; plays = []; SENSED[:] = level(text, corner); last = max(e[0] + e[1] for e in ev if e[2:] != ("dc",)); x = np.flatnonzero
+    _, deck, rp0, ctd, fall, rel, rvd = corner[:7]; text = scaled(text, corner[7]) if len(corner) > 7 else text; RELEASE = release(text); led = float(re.search(r"\nRLED \S+ \S+ ([0-9.]+)k", text)[1]) * 1e3; quiet = []; plays = []; SENSED[:] = level(text, corner); last = max([e[0] + e[1] for e in ev if e[2:] != ("dc",)] + list(CAUSE)); x = np.flatnonzero
     past = []
     for _ in range(6 if HASTY[0] == 2 else ROUNDS[0]):      # a mute that ends and comes back, over and over, takes two passes a round
         u, q = wave(ev, rp0, fall, rel, quiet, 0 if deck else LEAK, plays); t, prt, mute, g, an = solve(text, u, q, ctd, rvd, (LED,)); LAST.update(t=t, prt=prt, mute=mute, g=g, lit=np.interp(t, u, q["rp"]) - an > LIT * led, u=u, q=q); a = t > 0; dd = np.interp(t, u, q["dd"])
         s = np.where(g > 4.5, 1, np.where(g < 1, -1, 0)); i = x(s != 0); f = s[i]; turn = [(t[i[k]], f[k]) for k in range(1, len(f)) if f[k] != f[k - 1] and t[i[k]] > 0]; opens = [w for w, d in turn if d < 0]; early = 0; blip = 0.
         for k in x(mute[:-1] & ~mute[1:] & a[1:] & (dd[1:] > 15)):       # the mute's drive lets go: RELEASE later, and until it is back, the switch is all closed or all open and stays so
             on = x(mute[k + 2:]); j = np.searchsorted(t, t[k] + RELEASE); e = k + 2 + on[0] if len(on) else len(t); early += j < e and bool(len(set(s[j:e])) > 1 or s[j] == 0)
-            if j < e < len(t) and not any(t[k] - .3 < z[0] < t[e] + H for z in ev): blip = max(blip, t[e] - t[k])       # it comes back with nothing new from the mains (an event's edge stands up to one step H early in the wave)
+            if j < e < len(t) and not any(t[k] - .3 < z[0] < t[e] + H for z in ev) and not any(t[k] - .3 < z < t[e] + H for z in CAUSE): blip = max(blip, t[e] - t[k])       # it comes back with nothing new from the mains (an event's edge stands up to one step H early in the wave)
         bad = np.r_[False, (np.interp(t, u, q["rp"]) - an < LIT * led) & ~mute & a & (dd > 15), False]; z = x(np.diff(bad.astype(int))).reshape(-1, 2); dark = max((t[min(c, len(t) - 1)] - t[b] for b, c in z), default=0.)      # the LED dark, the mute not on
         b = (t > -.04) & (t < -.001); live = b.any() and not mute[b].any() and g[b].min() > 6       # playing before the event: an amp still muted then proves nothing
         ok = live and not mute[-1] and g[-1] > 4.5 and prt[-1] > 14 and len(turn) == 2 * len(opens) and not early and not blip and dark <= RELEASE

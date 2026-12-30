@@ -10,7 +10,7 @@ This is the biggest change since the first release. The amp has the same clean t
 - To keep a finished mix exactly as it is, print the guitar before you update.
 
 ## What changed in the sound
-- **ANTRIEB (drive)** goes from clean to lead without thinning the tone on the way. At the top a limiter ahead of the drive stage gives more sustain instead of more fizz, and the sound cleans up as a note dies away.
+- **ANTRIEB (drive)** goes from clean to lead without thinning the tone on the way. At the top a limiter ahead of the drive stage gives more sustain instead of more fizz, and the sound cleans up as a note dies away. Drive 10 is cleaner than in 0.4.1 on purpose — about 43% distortion across the four recordings against 72% in 0.4.1 — for a clearer singing lead.
 - **CLIP** changes the kind of distortion, not the amount or the loudness: soft squash at 0, a tighter and squarer LED edge by 5, lopsided and richer in even harmonics at 10. At clean settings it does little.
 - **DURCHHANG (sag)** behaves like a real power supply: it gives way when you dig in, stays down while you play hard and comes back as you ease off. It no longer swells back under a held note. It goes deeper at 10.
 - **PRÄSENZ (presence)** works both ways from 5: brighter above, darker below, at every gain. **TIEFEN (bass)** works over its whole travel and at high gain. **TIEF (bass shift)** is a real deep switch now.
@@ -22,7 +22,7 @@ This is the biggest change since the first release. The amp has the same clean t
 ## Known limits
 - **Just after a much louder note**, a soft note takes a moment to settle. In the first 0.15 s it settles a little slower than in 0.4.1 at three settings: LAUT (volume) 3 (by 1 dB), ANTRIEB (drive) 5 (by 3 dB) and ANTRIEB 10 with LAUT 10 (by 2 dB). What is left at those settings is at least 33 dB under the note. After 0.15 s all three are better than 0.4.1. With LAUT and SUMME (master) both at 10 the worst note is 7 dB better than 0.4.1's, but some notes there settle more slowly (one of them is 5 dB worse after 0.15 s), and it is still the setting where you are most likely to notice it.
 - **PRÄSENZ (presence) at 10 is hissier** than 0.4.1's: 4 dB more hiss under the same playing, which still sits 62 to 69 dB above it.
-- It uses more of the computer: @CPU@ of one core at the default settings, against @CPU041@ for 0.4.1.
+- It uses more of the computer: about 36% of one core at the default settings, against 9% for 0.4.1.
 - The Mac build is not notarized; INSTALL.txt has the one-time step.
 
 ## For builders
