@@ -143,17 +143,25 @@ private:
     int pos_ = 0, tick_ = 0;
 };
 
-// Value-copyable heap box for Tank (~232 KB of delay lines) so uh20::Engine stays small on Windows 1 MB stacks
-// while remaining copyable for WASM buffered snapshots and allocating only once at construction (never on audio thread).
+// Heap-allocated working buffers (Tank + decimation/upsampling resamplers, ~239 KB) wrapped in a value-copyable box
+// so uh20::Engine stays small (~56 KB, matching v0.5.0) on Windows 1 MB stacks while remaining copyable for WASM
+// buffered snapshots and allocating only once at construction (never on the audio thread).
+struct TankState {
+    static constexpr int kMaxTotalUp = 128;
+    rootstock::dsp::Downsampler coilDown, fastDown;
+    rootstock::dsp::Upsampler tankUp, fastUpS;
+    Tank tank;
+    double coilBuf[kMaxTotalUp] = {}, wetBuf[kMaxTotalUp] = {};
+};
 struct TankBox {
-    std::unique_ptr<Tank> p = std::make_unique<Tank>();
+    std::unique_ptr<TankState> p = std::make_unique<TankState>();
     TankBox() = default;
-    TankBox(const TankBox& o) : p(std::make_unique<Tank>(*o.p)) {}
+    TankBox(const TankBox& o) : p(std::make_unique<TankState>(*o.p)) {}
     TankBox& operator=(const TankBox& o) { if (this != &o) *p = *o.p; return *this; }
     TankBox(TankBox&&) noexcept = default;
     TankBox& operator=(TankBox&&) noexcept = default;
-    Tank* operator->() noexcept { return p.get(); }
-    const Tank* operator->() const noexcept { return p.get(); }
+    TankState* operator->() noexcept { return p.get(); }
+    const TankState* operator->() const noexcept { return p.get(); }
 };
 
 // Complete analog send -> 9EB3C1B spring tank -> recovery -> dual-gang HALL pot -> SHQ virtual-ground sum
@@ -183,26 +191,26 @@ public:
         // 8x and 32x builds (halfband::standard), placing any extra >8x factor on the outer high-rate side inside a
         // single tank-sample frame so 8x and 32x have identical tank timing and passband phase.
         totalUp_ = 1;
-        while (fs_ / (2 * totalUp_) >= 40000.0 && totalUp_ < kMaxTotalUp) totalUp_ *= 2;
+        while (fs_ / (2 * totalUp_) >= 40000.0 && totalUp_ < TankState::kMaxTotalUp) totalUp_ *= 2;
         wetUp_ = std::min(totalUp_, 8);
         fastUp_ = totalUp_ / wetUp_;
-        coilDown_.prepare(wetUp_);
-        tankUp_.prepare(wetUp_);
+        st_->coilDown.prepare(wetUp_);
+        st_->tankUp.prepare(wetUp_);
         if (fastUp_ > 1) {
             const auto d = rootstock::dsp::designHalfbandCascade(fs_ / fastUp_, 20000.0, 104.0);
-            fastDown_.prepare(fastUp_, d);
-            fastUpS_.prepare(fastUp_, d);
+            st_->fastDown.prepare(fastUp_, d);
+            st_->fastUpS.prepare(fastUp_, d);
         }
-        tank_->prepare(fs_ / totalUp_);
+        st_->tank.prepare(fs_ / totalUp_);
         updatePot(0.0);
         reset();
     }
     void reset() noexcept {
         skP_.reset(); skC_.reset(); pre_.reset(); coil_.reset();
         outCoil_.reset(); rec_.reset(); crvVc_ = 0.0;
-        coilDown_.reset(); tankUp_.reset(); fastDown_.reset(); fastUpS_.reset(); tank_->reset();
-        for (double& v : coilBuf_) v = 0;
-        for (double& v : wetBuf_) v = 0;
+        st_->coilDown.reset(); st_->tankUp.reset(); st_->fastDown.reset(); st_->fastUpS.reset(); st_->tank.reset();
+        for (double& v : st_->coilBuf) v = 0;
+        for (double& v : st_->wetBuf) v = 0;
         wetPos_ = 0;
         active_ = false;
     }
@@ -230,18 +238,19 @@ public:
     // One inner sample: dry = AC signal at b3s (same polarity as output); returns wet contribution to sum into SHQ.
     inline double tick(double dry) noexcept {
         active_ = true;
+        auto& st = *st_.p;
         const double rdo = softRail(pre_.process(skP_.process(dry)) - skC_.process(dry), -14.5, 14.5, 0.5);
-        coilBuf_[wetPos_] = coil_.process(rdo);
-        const double tke = wetBuf_[wetPos_];
+        st.coilBuf[wetPos_] = coil_.process(rdo);
+        const double tke = st.wetBuf[wetPos_];
         if (++wetPos_ == totalUp_) {
             wetPos_ = 0;
             if (fastUp_ == 1) {
-                tankUp_.process(tank_->process(coilDown_.process(coilBuf_)), wetBuf_);
+                st.tankUp.process(st.tank.process(st.coilDown.process(st.coilBuf)), st.wetBuf);
             } else {
                 double mid[8];
-                for (int k = 0; k < wetUp_; ++k) mid[k] = fastDown_.process(coilBuf_ + k * fastUp_);
-                tankUp_.process(tank_->process(coilDown_.process(mid)), mid);
-                for (int k = 0; k < wetUp_; ++k) fastUpS_.process(mid[k], wetBuf_ + k * fastUp_);
+                for (int k = 0; k < wetUp_; ++k) mid[k] = st.fastDown.process(st.coilBuf + k * fastUp_);
+                st.tankUp.process(st.tank.process(st.coilDown.process(mid)), mid);
+                for (int k = 0; k < wetUp_; ++k) st.fastUpS.process(mid[k], st.wetBuf + k * fastUp_);
             }
         }
         const double rro = softRail(rec_.process(outCoil_.process(tke)), -14.5, 14.5, 0.5);
@@ -250,11 +259,10 @@ public:
     }
     bool finite() const noexcept {
         return skP_.finite() && skC_.finite() && pre_.finite() && coil_.finite()
-            && outCoil_.finite() && rec_.finite() && std::isfinite(crvVc_) && tank_->finite();
+            && outCoil_.finite() && rec_.finite() && std::isfinite(crvVc_) && st_->tank.finite();
     }
     double potGain() const noexcept { return potGain_; }
 private:
-    static constexpr int kMaxTotalUp = 128;
     static inline double softRail(double x, double lo, double hi, double k) noexcept {
         if (x > hi - k) return hi - k * std::exp(-(x - (hi - k)) / k);
         if (x < lo + k) return lo + k * std::exp((x - (lo + k)) / k);
@@ -264,10 +272,7 @@ private:
     bool potBuilt_ = false, active_ = false;
     int totalUp_ = 8, wetUp_ = 8, fastUp_ = 1, wetPos_ = 0;
     Biquad2 skP_, skC_, pre_, coil_, outCoil_, rec_;
-    rootstock::dsp::Downsampler coilDown_, fastDown_;
-    rootstock::dsp::Upsampler tankUp_, fastUpS_;
-    TankBox tank_;
-    double coilBuf_[kMaxTotalUp] = {}, wetBuf_[kMaxTotalUp] = {};
+    TankBox st_;
 };
 
 }  // namespace rev

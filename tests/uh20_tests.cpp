@@ -572,7 +572,7 @@ int main(int argc, char** argv) {
 
         // click-free 0 -> 0.1, 0 -> 10, 10 -> 0 in silence and on 440 Hz tone
         auto glidePeakSil = [&](double a, double b) {
-            Engine e; Params p; p.reverb = a; start(e, p);
+            auto ep = std::make_unique<Engine>(); auto& e = *ep; Params p; p.reverb = a; start(e, p);
             double pk = 0.0;
             for (int i = 0; i < (int)(0.4 * FS); ++i) {
                 if (i == (int)(0.1 * FS)) { p.reverb = b; e.setParams(p); }
@@ -585,7 +585,7 @@ int main(int argc, char** argv) {
         check(silPk < 1e-6, "HALL 0 <-> 10 glides silently in silence", "%.1e peak (limit %.0e)", silPk, 1e-6);
 
         auto glideD2Tone = [&](double a, double b) {
-            Engine e; Params p; p.reverb = a; start(e, p);
+            auto ep = std::make_unique<Engine>(); auto& e = *ep; Params p; p.reverb = a; start(e, p);
             const auto s = sine(440.0, -16.0, 0.6);
             std::vector<double> y(s.size());
             for (size_t i = 0; i < s.size(); ++i) {
@@ -603,7 +603,7 @@ int main(int argc, char** argv) {
         // multi-rate stability & finite tail across 8 kHz - 192 kHz
         int badRates = 0;
         for (double r : {8000.0, 16000.0, 22050.0, 32000.0, 44100.0, 48000.0, 88200.0, 96000.0, 192000.0}) {
-            Engine e; Params p; p.reverb = 7.0; e.setParams(p); e.prepare(r);
+            auto ep = std::make_unique<Engine>(); auto& e = *ep; Params p; p.reverb = 7.0; e.setParams(p); e.prepare(r);
             double tailE = 0.0; int tailN = 0; bool ok = true;
             const int N = (int)(0.45 * r), endBurst = (int)(0.12 * r), tStart = (int)(0.22 * r);
             for (int i = 0; i < N; ++i) {
@@ -619,7 +619,7 @@ int main(int argc, char** argv) {
         // NaN poisoning inside springRev triggers guard and recovers cleanly
         {
             const double NaN = std::numeric_limits<double>::quiet_NaN();
-            Engine e; Params p; p.reverb = 6.0; start(e, p);
+            auto ep = std::make_unique<Engine>(); auto& e = *ep; Params p; p.reverb = 6.0; start(e, p);
             const auto x = plucks(0.8);
             int trips = 0, nonfin = 0;
             for (size_t i = 0; i < x.size(); ++i) {
