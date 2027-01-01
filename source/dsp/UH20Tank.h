@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <memory>
 #include <rootstock/dsp.h>
 
 namespace uh20 {
@@ -142,6 +143,19 @@ private:
     int pos_ = 0, tick_ = 0;
 };
 
+// Value-copyable heap box for Tank (~232 KB of delay lines) so uh20::Engine stays small on Windows 1 MB stacks
+// while remaining copyable for WASM buffered snapshots and allocating only once at construction (never on audio thread).
+struct TankBox {
+    std::unique_ptr<Tank> p = std::make_unique<Tank>();
+    TankBox() = default;
+    TankBox(const TankBox& o) : p(std::make_unique<Tank>(*o.p)) {}
+    TankBox& operator=(const TankBox& o) { if (this != &o) *p = *o.p; return *this; }
+    TankBox(TankBox&&) noexcept = default;
+    TankBox& operator=(TankBox&&) noexcept = default;
+    Tank* operator->() noexcept { return p.get(); }
+    const Tank* operator->() const noexcept { return p.get(); }
+};
+
 // Complete analog send -> 9EB3C1B spring tank -> recovery -> dual-gang HALL pot -> SHQ virtual-ground sum
 class SpringReverb {
 public:
@@ -179,14 +193,14 @@ public:
             fastDown_.prepare(fastUp_, d);
             fastUpS_.prepare(fastUp_, d);
         }
-        tank_.prepare(fs_ / totalUp_);
+        tank_->prepare(fs_ / totalUp_);
         updatePot(0.0);
         reset();
     }
     void reset() noexcept {
         skP_.reset(); skC_.reset(); pre_.reset(); coil_.reset();
         outCoil_.reset(); rec_.reset(); crvVc_ = 0.0;
-        coilDown_.reset(); tankUp_.reset(); fastDown_.reset(); fastUpS_.reset(); tank_.reset();
+        coilDown_.reset(); tankUp_.reset(); fastDown_.reset(); fastUpS_.reset(); tank_->reset();
         for (double& v : coilBuf_) v = 0;
         for (double& v : wetBuf_) v = 0;
         wetPos_ = 0;
@@ -222,11 +236,11 @@ public:
         if (++wetPos_ == totalUp_) {
             wetPos_ = 0;
             if (fastUp_ == 1) {
-                tankUp_.process(tank_.process(coilDown_.process(coilBuf_)), wetBuf_);
+                tankUp_.process(tank_->process(coilDown_.process(coilBuf_)), wetBuf_);
             } else {
                 double mid[8];
                 for (int k = 0; k < wetUp_; ++k) mid[k] = fastDown_.process(coilBuf_ + k * fastUp_);
-                tankUp_.process(tank_.process(coilDown_.process(mid)), mid);
+                tankUp_.process(tank_->process(coilDown_.process(mid)), mid);
                 for (int k = 0; k < wetUp_; ++k) fastUpS_.process(mid[k], wetBuf_ + k * fastUp_);
             }
         }
@@ -236,7 +250,7 @@ public:
     }
     bool finite() const noexcept {
         return skP_.finite() && skC_.finite() && pre_.finite() && coil_.finite()
-            && outCoil_.finite() && rec_.finite() && std::isfinite(crvVc_) && tank_.finite();
+            && outCoil_.finite() && rec_.finite() && std::isfinite(crvVc_) && tank_->finite();
     }
     double potGain() const noexcept { return potGain_; }
 private:
@@ -252,7 +266,7 @@ private:
     Biquad2 skP_, skC_, pre_, coil_, outCoil_, rec_;
     rootstock::dsp::Downsampler coilDown_, fastDown_;
     rootstock::dsp::Upsampler tankUp_, fastUpS_;
-    Tank tank_;
+    TankBox tank_;
     double coilBuf_[kMaxTotalUp] = {}, wetBuf_[kMaxTotalUp] = {};
 };
 
