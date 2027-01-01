@@ -10,7 +10,7 @@
 set -euo pipefail
 export LC_ALL=C
 cd "$(dirname "$0")/.."
-SOURCES="source/dsp/UH20Engine.h source/dsp/JfetKit.h source/dsp/UH20Play.inc source/dsp/UH20Tone.inc source/dsp/UH20Migrate.h web/uh20_web.cpp tools/build_web.sh $(ls extern/rootstock/include/rootstock/dsp.h extern/rootstock/include/rootstock/dsp/*.h | tr '\n' ' ' | sed 's/ $//')"
+SOURCES="source/dsp/UH20Engine.h source/dsp/UH20Tank.h source/dsp/JfetKit.h source/dsp/UH20Play.inc source/dsp/UH20Tone.inc source/dsp/UH20Migrate.h web/uh20_web.cpp tools/build_web.sh $(ls extern/rootstock/include/rootstock/dsp.h extern/rootstock/include/rootstock/dsp/*.h | tr '\n' ' ' | sed 's/ $//')"
 FLAGS="-std=c++20 -O3 -Iextern/rootstock/include -fno-exceptions -fno-rtti --no-entry -sSTANDALONE_WASM -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=33554432 -sSTACK_SIZE=1048576"
 hash() { if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
 SRCHASH=$(hash $SOURCES | awk '{print $1}' | hash | awk '{print $1}')

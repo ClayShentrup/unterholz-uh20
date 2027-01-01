@@ -24,7 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from check_fresh
 
 def medium_thd(knobs, f=196.0, a=0.1):
     t = np.arange(2 * 48000) / 48000; (a * np.sin(2 * np.pi * f * t) * np.minimum(1, t / 0.02)).astype(np.float32).tofile(f"{T}/s.f32")
-    subprocess.run([CLI, f"{T}/s.f32", f"{T}/s.out", "48000", "output=1"] + knobs.split(), check=True)
+    subprocess.run([CLI, f"{T}/s.f32", f"{T}/s.out", "48000", "output=1"] + knobs.split() + ["reverb=0"], check=True)
     y = np.fromfile(f"{T}/s.out", np.float32).astype(float)[28800:76800]; y -= y.mean()
     Y = np.abs(np.fft.rfft(y * np.blackman(len(y)))) ** 2; fr = np.fft.rfftfreq(len(y), 1 / 48000)
     H = [Y[np.abs(fr - k * f) < 5].sum() for k in range(1, 60)]; return 100 * np.sqrt(sum(H[1:]) / H[0])

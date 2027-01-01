@@ -1,7 +1,8 @@
 // Unterholz UH-20: the circuit of the box, simulated from its parts. One amp, one voice, into a class AB power section.
 //   PREAMP: J201 input stage; DRIVE: a cascaded J201 stage switched in ahead of the stack (0 = out); Mark III tone stack, Volume
 //           (bright cap), two J201 gain stages; CLIP (v0.5): an op-amp drive stage into asymmetric red LEDs, with level makeup, at
-//           the last stage's gate (0 = out).
+//           the last stage's gate (0 = out); HALL (v0.6): an Accutronics 9EB3C1B three-spring reverb tank driven and recovered by
+//           discrete op-amp stages and summed into SHQ ahead of Master (0 = out).
 //   POWER:  Master into a J201 long-tailed pair, then an LM3886 (class AB) with global feedback to the pair's second gate,
 //           Presence in that feedback network, the speaker load, rails from an unregulated supply, and Sag (v0.5): the pair's rails
 //           given a source impedance, so they droop within milliseconds when the playing loads the amp and come back in tens of
@@ -61,6 +62,7 @@
 #include <string>
 #include <vector>
 #include "JfetKit.h"
+#include "UH20Tank.h"
 
 // UH20_PROFILE=1 (tools/uh20_prof): time each stage with the ARM virtual counter (a lap per stage boundary); compiles to
 // nothing otherwise
@@ -337,7 +339,7 @@ struct Params {
     // Drive) to their circuit positions. (v0.5 final, the review) on the plug-in's 0.1 grid, so the engine's defaults are the values the
     // plug-in and the web player show: Treble 4.4 (the circuit's 5.13 on HÖHEN's knob law), Middle 8.2, Bass 5.1, Master 7.8 (they
     // were 4.385631 / 8.2334 / 5.1239 / 7.841, the exact v0.4.1 positions, which the plug-in showed rounded)
-    double volume = 5, treble = 4.4, middle = 8.2, bass = 5.1, presence = 5, clip = 0, sag = 0, master = 7.8;
+    double volume = 5, treble = 4.4, middle = 8.2, bass = 5.1, presence = 5, clip = 0, sag = 0, reverb = 0, master = 7.8;
     bool bright = false, shift = false;
     int output = 0;          // 0 = REC (analog cab sim), 1 = AMP (no cab)
     double inputVolts = 1.6; // volts at 0 dBFS
@@ -358,6 +360,7 @@ public:
         const int rest = firOn ? OS / 2 : OS; OS1 = std::min(rest, 16); OS2 = rest / OS1;
         mainUp.prepare(OS1); mainDn.prepare(OS1);
         if (OS2 > 1) { const auto d = rootstock::dsp::designHalfbandCascade(srate * (firOn ? 2 : 1) * OS1, 20000, 104); inUp.prepare(OS2, d); inDn.prepare(OS2, d); }
+        springRev.prepare(FSI);
         guard.prepare(srate, 4 * VPK * KREC, 64, 0.02);
 #if UH20_POWER_OS > 1
         {   // the power section's resamplers only need to keep the audio band: a wide transition, so a short half-band
@@ -370,6 +373,7 @@ public:
     }
     void reset() {
         mainUp.reset(); mainDn.reset(); inUp.reset(); inDn.reset(); if (firOn) fir.reset(); ig3 = igL = 0; vt2 = vt3 = 0;
+        springRev.reset(); springRev.updatePot(p.reverb);
 #if UH20_POWER_OS > 1
         prUp.reset(); prDn.reset();
 #endif
@@ -732,7 +736,7 @@ public:
         UH20_LAP(13);
         // should anything inside ever diverge (non-finite, or past any voltage the circuit can make for 64 samples), start again from rest
         // (v0.5 final, NaN poisoning) the output gain's own state is checked too: a NaN there would pass the guard and reach the host
-        return guard.check(jk::fin(gcur) ? ydec : jk::kNaN, [this] { reset(); }) * gcur;
+        return guard.check(jk::fin(gcur) && springRev.finite() ? ydec : jk::kNaN, [this] { reset(); }) * gcur;
     }
     // one sample at the cascades' input rate (the host rate, or twice it behind the FIR stage) through the circuit at the inner rate
     inline double inner(double x) {
@@ -748,6 +752,7 @@ public:
     static constexpr double kFirBelow = 32000;
     int latencySamples() const { return firOn ? 2 * fir.delay() : 0; }
     FirHalfband fir; bool firOn = false;
+    rev::SpringReverb springRev;
     double ivs = 1.6, gcur = 1, kgain = 1, ivs1 = 1.6, gcur1 = 1;
     double gm1 = 7.8, gv1 = 5;   // the two-pole glides' first stage (SUMME, LAUT)
     bool masterFine = false; static constexpr double MASTER_FINE = 1.0;
@@ -789,9 +794,9 @@ public:
         // LAUT did already: a one-pole glide starts at its full slope, and that corner in the level and the tone, on a ringing chord, is a
         // click (Middle 10 -> 0 at clean: an HF burst 51 dB under the note; the output trim's 6 dB step alone: 70 dB under it)
         g1.treble = mv(g1.treble, tgt.treble); g1.middle = mv(g1.middle, tgt.middle); g1.bass = mv(g1.bass, tgt.bass);
-        g1.presence = mv(g1.presence, tgt.presence); g1.clip = mv(g1.clip, tgt.clip); g1.sag = mv(g1.sag, tgt.sag);
+        g1.presence = mv(g1.presence, tgt.presence); g1.clip = mv(g1.clip, tgt.clip); g1.sag = mv(g1.sag, tgt.sag); g1.reverb = mv(g1.reverb, tgt.reverb);
         c.treble = mv2(p.treble, g1.treble, tgt.treble); c.middle = mv2(p.middle, g1.middle, tgt.middle); c.bass = mv2(p.bass, g1.bass, tgt.bass);
-        c.presence = mv2(p.presence, g1.presence, tgt.presence); c.clip = mv2(p.clip, g1.clip, tgt.clip); c.sag = mv2(p.sag, g1.sag, tgt.sag);
+        c.presence = mv2(p.presence, g1.presence, tgt.presence); c.clip = mv2(p.clip, g1.clip, tgt.clip); c.sag = mv2(p.sag, g1.sag, tgt.sag); c.reverb = mv2(p.reverb, g1.reverb, tgt.reverb);
         // (v0.5 final, amp-sanity's walk HF share) SUMME and LAUT glide through two poles (critically damped: no initial velocity). Their
         // level law is 0 at 0, so a one-pole glide out of 0 crossed the law's steep start (0 to -40 dB) in a quarter of a millisecond: from
         // Master 0 the level came up within about 1 ms, where from 0.3 it glided over about 11 ms (+43 dB of HF share, 44.1 kHz walk 2)
@@ -809,7 +814,7 @@ public:
         { const double ab = 1 - std::exp(-gs / (BRIGHT_TAU * srate)), st = tgt.shift ? 1.0 : 0.0, ns = shiftPos + (st - shiftPos) * ab; shiftPos = std::abs(st - ns) < GLIDE_EPS ? st : ns; }
         update(c, false);
         if (c == tgt && gm1 == tgt.master && gv1 == tgt.volume && g1.treble == tgt.treble && g1.middle == tgt.middle && g1.bass == tgt.bass && g1.presence == tgt.presence
-            && g1.clip == tgt.clip && g1.sag == tgt.sag && g1.drive == tgt.drive && brightPos == (tgt.bright ? 1.0 : 0.0) && shiftPos == (tgt.shift ? 1.0 : 0.0)) gliding = false;
+            && g1.clip == tgt.clip && g1.sag == tgt.sag && g1.reverb == tgt.reverb && g1.drive == tgt.drive && brightPos == (tgt.bright ? 1.0 : 0.0) && shiftPos == (tgt.shift ? 1.0 : 0.0)) gliding = false;
     }
 
     // (v0.5) a digital pot's rheostat as built (Presence gang A, the AD5293s): the MCU aims at sqrt(R^2 + Rw^2), Rw its wiper. The tone
@@ -2551,6 +2556,12 @@ public:
         // (2026-12-16) SHP and SHQ: OPA2197 halves on +18 / -15 V; the inverter takes the treble stage's output the other way round,
         // so the pair's common window is +/-14.98 V
         if (pshelf) b3 = q3.vd0 + softRail(psh.process(b3 - q3.vd0), -14.98, 14.98, 0.25);   // Presence gang B (flat at 5: bypassed), within its rails (saturating smoothly)
+        // (v0.6, HALL) analog 3-spring reverb (9EB3C1B) tapped from SHP (pbx) and summed into SHQ's virtual ground (RMXR = 10k), ahead of
+        // SUMME so both REC and AMP hear it; at HALL = 0 skipped completely (bit-for-bit dry parity, zero CPU overhead).
+        if (p.reverb > 0 || tgt.reverb > 0) {
+            const double dry = b3 - q3.vd0;
+            b3 = q3.vd0 + softRail(dry + springRev.tick(dry), -14.98, 17.98, 0.25);
+        }
         // (2026-12-17, R108) the Presence stage's output (half level) runs through SUMME and its mute; MK is the x2
         postG += (postGT - postG) * kpost;
         // the makeup stage (unity at Clip 0): (v0.5, the joint calibration) a follower, a 1/2 divider (10k / 10k, driven by the follower)
@@ -3091,6 +3102,8 @@ public:
         // recovered at its own rate: snapping the pair's rails back stepped the output (Sag 10 -> 0 on a note at lead2: -31 dBFS above 3 kHz)
         son = p.sag > 0 || std::abs(dsag) > 1e-5 || std::abs(dsagF) > 1e-5; xsag = Pots::sagFrac(p.sag, sp.law); ksag = sp.Reff * xsag;
         if (!son) { isense = 0; dsag = 0; dsagF = 0; ltp.Vp = LTP_V - dpp; ltp.Vn = -LTP_V + dpn; }
+        springRev.updatePot(p.reverb);
+        if (p.reverb == 0 && tgt.reverb == 0) springRev.sleep();
         // cab simulator: Sallen-Key high-pass, two MFB band-passes summed in, two Sallen-Key low-passes (active filters on E96 values),
         // fitted through this circuit at Volume 5, Treble 3, Middle 7, Bass 5, Presence 5, Master 6.5 to the measured studio clean
         // tone: 1.39 dB rms, 60 Hz - 12.5 kHz

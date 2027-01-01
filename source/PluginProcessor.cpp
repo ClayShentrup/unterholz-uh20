@@ -23,6 +23,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout UH20Processor::createLayout(
     knob("presence", "Presence", 5.f);
     knob("jubilee", "Clip", 0.f);   // ID kept from v0.1 ("jubilee") so saved sessions load
     knob("sag", "Sag", 0.f);
+    knob("reverb", "Reverb", 0.f);
     knob("master", "Master", 7.8f);
     l.add(std::make_unique<AudioParameterBool>(ParameterID{"bright", 1}, "Bright", false));
     l.add(std::make_unique<AudioParameterBool>(ParameterID{"shift", 1}, "Bass shift", false));
@@ -36,7 +37,7 @@ uh20::Params UH20Processor::readParams() const {
     auto v = [&](const char* id) { return (double)apvts.getRawParameterValue(id)->load(); };
     uh20::Params p;
     p.volume = v("volume"); p.drive = v("drivestage"); p.treble = v("treble"); p.middle = v("middle"); p.bass = v("bass");
-    p.presence = v("presence"); p.clip = v("jubilee"); p.sag = v("sag"); p.master = v("master");
+    p.presence = v("presence"); p.clip = v("jubilee"); p.sag = v("sag"); p.reverb = v("reverb"); p.master = v("master");
     p.bright = v("bright") > 0.5; p.shift = v("shift") > 0.5;
     p.output = (int)v("output"); p.inputVolts = v("involts"); p.trimDb = v("trim");
     return p;

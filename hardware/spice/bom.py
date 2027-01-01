@@ -11,9 +11,9 @@ neither PARTS nor MODEL_ONLY, so a new element cannot be left out."""
 import os, re, sys, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import rhythm, bom_parts as BP
-BASE = dict(volume=5, treble=4.4, middle=8.2, bass=5.1, presence=5, jubilee=0, master=7.8, drive=0, sag=0)
-SETTINGS = [dict(BASE, drive=9.5, jubilee=5, bass=10, presence=10, sag=5, treble=0, middle=10, bright=1, shift=1), dict(BASE, drive=3, jubilee=10, bass=0, presence=0, sag=10, volume=8, treble=10, middle=0),
-            dict(BASE, drive=10, jubilee=2, bass=7, presence=7, volume=10, master=10, bright=1, shift=1), dict(BASE, drive=6, jubilee=7.5, bass=2.5, presence=2.5, volume=3, master=3)]
+BASE = dict(volume=5, treble=4.4, middle=8.2, bass=5.1, presence=5, jubilee=0, master=7.8, drive=0, sag=0, reverb=0)
+SETTINGS = [dict(BASE, drive=9.5, jubilee=5, bass=10, presence=10, sag=5, reverb=5, treble=0, middle=10, bright=1, shift=1), dict(BASE, drive=3, jubilee=10, bass=0, presence=0, sag=10, reverb=10, volume=8, treble=10, middle=0),
+            dict(BASE, drive=10, jubilee=2, bass=7, presence=7, reverb=0, volume=10, master=10, bright=1, shift=1), dict(BASE, drive=6, jubilee=7.5, bass=2.5, presence=2.5, reverb=7.5, volume=3, master=3)]
 UNIT = {"Meg": 1e6, "G": 1e9, "k": 1e3, "m": 1e-3, "u": 1e-6, "n": 1e-9, "p": 1e-12, "": 1.0}
 TMP = os.path.join(os.environ.get("TMPDIR", "/tmp"), "_bom_unused.txt")
 # (2026-12-13, the pots as built; LAUT and SUMME 2026-12-14) the level, tone and Sag controls: plain P11A pot modules on each knob's shaft, specific tapers made to the
@@ -27,6 +27,7 @@ TONE_POTS = [
      "level: the share below the wiper volumeLaw(x) / volumeLaw(1), x the rotation 0..1 (the engine's law: 40 dB exponential to 7.5, easing to -3 dB at 10); mute: pots.laut_mute_share below 0.2 (the 10k mute's ratio into 10k, as a 2.2M track into 100k), 1 above; trim: DESIGN's LA table"),
     ("SUMME (RMS, RM1 / RM2, RMM1 / RMM2)", "2 P11A modules on one shaft: a 57.5k level module behind RMS (42.2k, 0.1 %), and a 100k mute module (the makeup stage's input bias)", "level: the share below the wiper masterLaw(x) / masterLaw(1): LAUT's law to 8.5, then 2.5 easing to 1.2 dB per unit over 8.5..8.75 (-4.79 dB at 10); mute: pots.mute_share"),
     ("DURCHHANG (RDHA / RDHB in blocks.py)", "1 P11A module, 100k, specific taper: a divider (no switch)", "ratio: the PCHIP through Sag 0 / 2.5 / 5 / 7.5 / 10 -> 0 / 0.35 / 0.65 / 0.85 / 1 (pots.sag_frac); at its CCW end the wiper's 2 ohm, 2e-5 of the droop"),
+    ("HALL (RREV2, RREV1A / RREV1B)", "1 off-the-shelf dual-gang 10k linear pot (Alpha RV16 dual B10K, 2 ohm ends)", "gang 2 shunts the 499 ohm return feed to ground (2 + 10k x); gang 1 divides rvt -> rvw into RMXR (10k) at SHQ's virtual ground: -120.6 dB off-isolation at 0, natural pseudo-log rise across 0..10"),
 ]
 def val(s):
     m = re.match(r"^([-+0-9.eE]+)(Meg|G|k|m|u|n|p)?$", s)

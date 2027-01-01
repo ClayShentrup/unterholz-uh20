@@ -46,6 +46,7 @@ Panel::Panel(AudioProcessorValueTreeState& state) : apvts(state) {
         {"presence", "PRÄSENZ", "presence", "PRAESENZ (presence): treble character, both ways from 5 (flat). Up = brighter and more cutting; down = smoother and darker; part of it works after the clipping, so it works at every gain."},
         {"jubilee", "CLIP", "LED clip", "CLIP: a character knob. Gain sets how much distortion there is; Clip changes how it is made, at the same amount and the same level: from the JFET stages' soft squash at 0 to asymmetric red-LED clipping by about 5 (a tighter, squarer, more aggressive edge), then a lopsided LED edge at 10 (harder on one side, more even harmonics). Little to change at clean settings. The diode-clipping idea of Marshall's JCM800 2205/2210 (1982) and Silver Jubilee 2555 (1987, LEDs). 0 = off."},
         {"sag", "DURCHHANG", "sag", "DURCHHANG (sag): the power section's supply gives way when you dig in, as a real one does: it droops over a few tens of milliseconds and comes back over about 100 ms as you ease off. A harder pick against a softer body, earlier breakup and a longer tail, most at high SUMME; 10 is a brown-out, 2.5 dB quieter at the default settings and up to 6 dB with everything loud; it never swells back."},
+        {"reverb", "HALL", "reverb", "HALL (reverb): an Accutronics Type 9 three-spring reverb tank (9EB3C1B) tapped after the preamp and summed ahead of SUMME so both REC and AMP hear it. 0 = off; 2-4 = subtle room and studio halo; 5-7 = lush classic spring reverb; 8-10 = deep drenched wash."},
         {"master", "SUMME", "master", "SUMME (master): level into the power stage. 7.8 = the studio clean tone; higher = more power-amp crunch and compression."},
     };
     int i = 0;
@@ -59,7 +60,7 @@ Panel::Panel(AudioProcessorValueTreeState& state) : apvts(state) {
         s.setLookAndFeel(&look);
         s.setTooltip(kn.help);
         s.getProperties().set("help", kn.help);
-        if (i == 6 || i == 7) s.getProperties().set("accent", true);
+        if (i == 6 || i == 7 || i == 8) s.getProperties().set("accent", true);
         addAndMakeVisible(s);
         s.addMouseListener(this, false);
         kn.a = std::make_unique<AudioProcessorValueTreeState::SliderAttachment>(apvts, kn.id, s);
@@ -141,11 +142,11 @@ void Panel::paint(Graphics& g) {
     // rules and section labels
     g.setColour(kRule);
     g.drawLine(20, 74, (float)W - 20, 74); g.drawLine(20, 232, (float)W - 20, 232);
-    g.drawLine((float)knobX(5) + 52, 84, (float)knobX(5) + 52, 222); g.drawLine((float)knobX(7) + 52, 84, (float)knobX(7) + 52, 222);
+    g.drawLine((float)knobX(5) + 52, 84, (float)knobX(5) + 52, 222); g.drawLine((float)knobX(8) + 52, 84, (float)knobX(8) + 52, 222);
     g.setColour(Colour(0xff666661)); g.setFont(uiFont(11.f, false));
     g.drawSingleLineText("VORSTUFE / preamp", 24, 92);
     g.drawSingleLineText("CHARAKTER", knobX(6) - 30, 92);
-    g.drawSingleLineText("AUSGANG", knobX(8) - 30, 92);
+    g.drawSingleLineText("AUSGANG", knobX(9) - 30, 92);
     // knob captions and values
     const int KY = 150;
     for (size_t i = 0; i < knobs.size(); ++i) {

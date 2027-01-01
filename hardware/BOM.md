@@ -33,7 +33,7 @@ are listed under "Model elements" with the parts they stand for, and everything 
 | DC2 | vsn, cl2 | LED | Vishay | TLHR5400 | red 5 mm LED (GaAsP on GaP), 2.0 V typ at 20 mA | Clip strings: DC1 + DC2 in series on the negative swing, DC3 + DB1 + DB2 on the positive |
 | DC3 | cl, cb1 | LED | Vishay | TLHR5400 | red 5 mm LED (GaAsP on GaP), 2.0 V typ at 20 mA | Clip strings: DC1 + DC2 in series on the negative swing, DC3 + DB1 + DB2 on the positive |
 
-## Resistors (166)
+## Resistors (183)
 
 | ref | nodes | value | manufacturer | part number | rating | note |
 |---|---|---|---|---|---|---|
@@ -98,6 +98,8 @@ are listed under "Model elements" with the parts they stand for, and everything 
 | RDS | lm, dn0 | 1 kΩ | Yageo | MFR-25FBF52-1K | 1%, 1/4 W, 250 V |  |
 | RDSH | dcb, dsh2 | 140 kΩ | Yageo | MFR-25FBF52-140K | 1%, 1/4 W, 250 V | the shelf: 140k + 2.00k = 142k (2026-12-16, was 270k: the chain's top 165k removed) |
 | RDSH2 | dsh2, dp | 2 kΩ | Yageo | MFR-25FBF52-2K | 1%, 1/4 W, 250 V |  |
+| RDV1 | pbx, rdv | 10 kΩ | Yageo | MFR-25FBF52-10K | 1%, 1/4 W, 250 V | HALL reverb send divider from SHP (pbx), top |
+| RDV2 | rdv, 0 | 7.5 kΩ | Yageo | MFR-25FBF52-7K5 | 1%, 1/4 W, 250 V | HALL reverb send divider, bottom |
 | RFB | lg2, fbc | 5.23 kΩ | Yageo | MFR-25FBF52-5K23 | 1%, 1/4 W, 250 V | (L) refitted |
 | RG2 | g2, trq2 | 100 kΩ | Yageo | MFR-25FBF52-100K | 1%, 1/4 W, 250 V | Q2's gate leak |
 | RGD | gin, grd | 1 kΩ | Yageo | MFR-25FBF52-1K | 1%, 1/4 W, 250 V | the input clamps' guard feed from the follower's output (DESIGN "Input": the guard follows the input, so the BAV199 sees only the op-amp's offset; in a fault it limits the op-amp's output current to the guard's BAV99 clamp, about 3 mA at most) |
@@ -141,6 +143,7 @@ are listed under "Model elements" with the parts they stand for, and everything 
 | RMM1 | mv, mki | 2 Ω | Vishay Sfernice | P11A module on SUMME's shaft, specific taper with a conductive land joined to its CW lug over 2-100 % (DESIGN table LAUT / SUMME mute module), 100k | conductive plastic, 12.5 mm modular (up to 7 on one shaft), total +/-10 % (required, measured at incoming inspection; the standard grade is +/-20 %), taper conformity +/-3 % of the local value, 0.25 W, 2 ohm ends | SUMME's mute (2026-12-14, replacing the J113s and their DAC, and the makeup stage's 100k input bias it was): a divider from the level module's wiper (the CW lug) to ground; its wiper is the makeup stage's input |
 | RMM2 | mki, 0 | 100 kΩ | Vishay Sfernice | (the same module) |  | SUMME's mute module, wiper to the CCW (ground) lug: 1 - (1 - SUMME / 0.2)^3 of the track, its 2 ohm end at 0 |
 | RMS | mw, mwt | 42.2 kΩ | TE Connectivity (Neohm) | YR1B42K2CC | 42.2k, 0.1%, 15 ppm, 1/4 W (sold by Arrow and RS) | ahead of SUMME's level module's top lug (as RVS); 29.4k until its table was eased at the top (2026-12-24) |
+| RMXR | rvw, pvi | 10 kΩ | TE Connectivity (Neohm) | YR1B10KCC | 10.0k, 0.1%, 15 ppm, 1/4 W | reverb return mix resistor into SHQ's virtual ground (pvi), unity with RPI2 |
 | RNC | kb, nca | 634 Ω | Yageo | MFR-25FBF52-634R | 1%, 1/4 W, 250 V | (L) input lead-lag: in series with CNC between the LM3886's + and - inputs (TI SNOA486B AN-1604; SBOA528): 1 / beta 21.2 above 30.6 kHz |
 | RNF | lpo, nfb | 28 kΩ | Yageo | MFR-25FBF52-28K | 1%, 1/4 W, 250 V | global feedback, from the tap (L: refitted to the tap's level, 0.2851 of the old speaker voltage) |
 | ROI | ofw, lfc | 2.67 MΩ | Yageo | MFR-25FBF52-2M2 + MFR-25FBF52-470K | 2.2M + 470k, 1%, 1/4 W, 250 V, in series | TR-OUT's wiper into the foot of the LM3886's feedback divider: +/-15.4 mV at the output |
@@ -158,10 +161,20 @@ are listed under "Model elements" with the parts they stand for, and everything 
 | RPRS | pn, pnr | 49.9 Ω | TE Connectivity (Neohm) | YR1B49R9CC | 49.9 ohm, 0.1%, 15 ppm, 1/4 W | Presence gang A's series resistor (L, refitted; the 10k module as built) |
 | RPW1 | b3c, pw | variable, 2 Ω to 4.702 kΩ across the settings (a pot) | Vishay Sfernice | P11A module, 4.7k, taper A (linear), special code J145 | conductive plastic, 12.5 mm modular (up to 7 on one shaft), total +/-10 % (required, measured at incoming inspection; the standard grade is +/-20 %), independent linearity +/-2 %, the maker's code J145, 0.25 W, 2 ohm ends | PRÄSENZ's gang B (a module on the Presence shaft) from the stage's input to its output: RPW1 is its input end to the wiper, RPW2 the wiper to the output end; the wiper at 1 - knob / 10 from the input end |
 | RPW2 | pw, pbx | variable, 2 Ω to 4.702 kΩ across the settings (a pot) | Vishay Sfernice | (the same module) |  | gang B's module, wiper to the output end |
+| RRDS | rdo, tki | 47 Ω | Yageo | MFR-25FBF52-47R | 1%, 1/4 W, 250 V | reverb driver build-out into 9EB3C1B input coil (127 mH / 58 ohm) |
+| RREV1A | rvt, rvw | variable, 2 Ω to 10 kΩ across the settings (a pot) | Alpha (Taiwan) | (the same dual-gang pot) |  | HALL pot gang 1: top lug (rvt) to wiper (rvw) |
+| RREV1B | rvw, 0 | variable, 2 Ω to 10 kΩ across the settings (a pot) | Alpha (Taiwan) | (the same dual-gang pot) |  | HALL pot gang 1: wiper (rvw) to ground |
+| RREV2 | rvt, 0 | variable, 2 Ω to 10 kΩ across the settings (a pot) | Alpha (Taiwan) | RV16AF-10-15R1-B10K (dual gang B10K) | 16 mm dual-gang conductive/carbon pot, 10k linear (taper B), 20 %, 2 ohm ends | HALL pot gang 2: shunts reverb return node (rvt) to ground at HALL = 0 (-120.6 dB off-isolation with gang 1) |
+| RREVP | rvw, 0 | 1 MΩ | Yageo | MFR-25FBF52-1M | 1%, 1/4 W, 250 V | HALL wiper pull-down to ground (keeps wiper referenced if pot opens) |
+| RREVS | rvc, rvt | 499 Ω | Yageo | MFR-25FBF52-499R | 1%, 1/4 W, 250 V | reverb return series resistor ahead of dual-gang HALL pot |
+| RRF | rro, rrm | 8.45 kΩ | Yageo | MFR-25FBF52-8K45 | 1%, 1/4 W, 250 V | reverb recovery de-emphasis upper pole |
 | RRF1 | b1c, rf1 | 1 MΩ | Yageo | MFR-25FBF52-1M | 1%, 1/4 W, 250 V | the blend's clean reference; as built (blocks.blend) the 0.33 uF is in series from b1c and this 1M returns to the blend's +2.1 V rest (vrbl): the same 0.33 s high-pass |
 | RRFA | pa, rfa | 2.2 MΩ | Yageo | MFR-25FBF52-2M2 | 1%, 1/4 W, 250 V | the reference: drain 1's 2.2M into CRFA (the drains' common mode, 0.11 s) |
 | RRFB | pb, rfa | 2.2 MΩ | Yageo | MFR-25FBF52-2M2 | 1%, 1/4 W, 250 V | the reference: drain 2's 2.2M into CRFA |
 | RRFD | bd, rfd | 1.081 MΩ | Yageo | MFR-25FBF52-1M + MFR-25FBF52-80K6 | 1%, 1/4 W, two in series (1.0806M) | the Drive inverter's input resistor (its summing node at the blend's rest) behind the 10 nF; (R164) 1.0806M, the clean branch's level |
+| RRG | rrn, 0 | 110 Ω | Yageo | MFR-25FBF52-110R | 1%, 1/4 W, 250 V | reverb recovery (OPA1655) gain leg to ground |
+| RRL | rrm, rrn | 35.7 kΩ | Yageo | MFR-25FBF52-35K7 | 1%, 1/4 W, 250 V | reverb recovery de-emphasis lower pole |
+| RRLD | rrp, 0 | 332 kΩ | Yageo | MFR-25FBF52-332K | 1%, 1/4 W, 250 V | reverb tank output coil load (409 mH / 200 ohm) |
 | RRS * | tg, dsg | 100 kΩ | Yageo | MFR-25FBF52-100K | 1%, 1/4 W, 250 V | the reservoir's recovery |
 | RS1 | s1, m1 | 3.3 kΩ | Yageo | MFR-25FBF52-3K3 | 1%, 1/4 W, 250 V |  |
 | RS1B | m1, 0 | 1.5 kΩ | Yageo | MFR-25FBF52-1K5 | 1%, 1/4 W, 250 V |  |
@@ -170,6 +183,10 @@ are listed under "Model elements" with the parts they stand for, and everything 
 | RS3 | s3, 0 | 2.2 kΩ | Yageo | MFR-25FBF52-2K2 | 1%, 1/4 W, 250 V |  |
 | RSA | sw, 0 | variable, 2 Ω to 9.958 kΩ across the settings (a pot) | Vishay Sfernice | P11A module on SUMME's shaft, specific taper with lands at both stops (BOM table SUMME-B), 10k | conductive plastic, 12.5 mm modular (up to 7 on one shaft), total +/-10 % (required, measured at incoming inspection; the standard grade is +/-20 %), taper conformity +/-3 % of the local value, 0.25 W, 2 ohm ends | SUMME-B: its CCW lug to the wiper (the CCW lug grounded) |
 | RSB | sw, su | variable, 45.7 Ω to 10 kΩ across the settings (a pot) | Vishay Sfernice | (the same module) |  | SUMME-B's wiper to its CW lug (grounded through RSU) |
+| RSD1 | rdm, rdn | 68.1 kΩ | Yageo | MFR-25FBF52-68K1 | 1%, 1/4 W, 250 V | reverb driver Sallen-Key high-pass feedback leg |
+| RSD2 | rdp, 0 | 158 kΩ | Yageo | MFR-25FBF52-158K | 1%, 1/4 W, 250 V | reverb driver Sallen-Key high-pass ground leg |
+| RSDF | rdo, rdn | 3.32 kΩ | Yageo | MFR-25FBF52-3K32 | 1%, 1/4 W, 250 V | reverb driver pre-emphasis feedback |
+| RSDG | rdn, rdg | 1 kΩ | Yageo | MFR-25FBF52-1K | 1%, 1/4 W, 250 V | reverb driver pre-emphasis gain leg |
 | RSF * | sn, sf | 2 kΩ | Yageo | MFR-25FBF52-2K | 1%, 1/4 W, 250 V | the sense filter, 2 ms |
 | RSL | a, x | 10 kΩ | Yageo | MFR-25FBF52-10K | 1%, 1/4 W, 250 V | slope resistor (100k / 10) |
 | RSQ | sd, 0 | 6.2 kΩ | Yageo | MFR-25FRF52-6K2 | 1%, 1/4 W, 250 V | degeneration, no bypass |
@@ -204,7 +221,7 @@ are listed under "Model elements" with the parts they stand for, and everything 
 | RVPF | vp, vpf | 100 Ω | Yageo | MFR-25FBF52-100R | 1%, 1/4 W, 250 V | the pair's + rail filter (RDA / RDB feed) |
 | RVS | w, vwt | 21.3 kΩ | TE Connectivity (Neohm) + Yageo | YR1B21KCC + MFR-25FBF52-301R | 21.0k, 0.1%, 15 ppm + 301 ohm, 1%, both 1/4 W, in series; or one 21.3k, 0.1% | ahead of LAUT's level module's top lug (2026-12-15, topology B, laut0: 28.7k, E96 and E192, with SUMME's 71.3k module and no series resistor at its wiper (RVSR, 1.30k, removed: its noise into Q2's gate); the fit's worst 0.053 dB, at knob 0.05) |
 
-## Capacitors (75)
+## Capacitors (81)
 
 | ref | nodes | value | manufacturer | part number | rating | note |
 |---|---|---|---|---|---|---|
@@ -263,14 +280,20 @@ are listed under "Model elements" with the parts they stand for, and everything 
 | CP | pwc, pvg | 1.2 nF | KEMET | C317C122F2G5TA | C0G (GoldMax 300), 1%, 200 V, 5.08 mm (sheet C1049) | the treble capacitor, 1.2 nF, to the inverting input |
 | CPBK | b3b, b3c | 22 µF | KEMET | R60DR52205040J | PET film, 5%, 63 V, 27.5 mm | the Presence stage's DC block (about 0 V DC across it) |
 | CPR | lg2, pn | 100 nF | KEMET | C322C104F1G5TA | C0G (GoldMax 300), 1%, 100 V, 5.08 mm (sheet C1049) | Presence gang A's 0.1 uF |
+| CRF | rro, rrm | 2.7 nF | TDK | FG28C0G2A272JNT06 | C0G, 5%, 100 V, 5 mm | reverb recovery de-emphasis upper pole, 2.7 nF |
 | CRF1 | rf1, 0 | 330 nF | KEMET | R82DC3330AA60J | PET film, 5%, 63 V, 5 mm | film: an electrolytic's microamps through 1M would shift the reference by volts (about 0 V DC as built); 0.33 uF since 2026-12-24 (10 uF held the DC that clipping leaves for 10 s, and a Drive move after loud playing popped) |
 | CRFA | rfa, 0 | 100 nF | KEMET | R82EC3100AA70J | PET film, 5%, 100 V, 5 mm | the reference's 0.1 uF (with 2.2M // 2.2M: 0.11 s); 9.4 V DC |
 | CRFD | rfd, 0 | 10 nF | TDK | FG28C0G1H103JNT06 | C0G, 5%, 50 V, 5 mm | 10 nF C0G (10.8 ms with RRFD): clears the 4.00 V Drive stage's asymmetric-clipping DC shift within 10 ms so a loud pluck attack does not duck; 1.9 V DC as built (bd 4.0 V, the rest 2.1 V) |
+| CRL | rrm, rrn | 12 nF | KEMET | R82EC2120AA50J | PET film, 5%, 100 V, 5 mm | reverb recovery de-emphasis lower pole, 12 nF |
 | CRS * | dsg, 0 | 1 µF | KEMET | R82DC4100AA60J | PET film, 5%, 63 V, 5 mm | the reservoir (as built, blocks.sag_reservoir: returned to Vr, 6.0 V, not ground) |
+| CRV | rro, rvc | 4.7 µF | WIMA | MKP4D044706D00 | polypropylene film (MKP 4), 5%, 100 V, 13 x 24 x 31.5 mm, 27.5 mm pitch | reverb recovery output coupling, 4.7 uF |
 | CS1 | m1, 0 | 680 nF | KEMET | R82DC3680AA60J | PET film, 5%, 63 V, 5 mm | Q1's source bypass (0.11 V DC) |
 | CS1T | m1, tfb | 22 µF | Nichicon | UES1H220MPM | bipolar (non-polar) electrolytic, 20%, 50 V | TIEF's 22 uF, through TIEF's first contact; bipolar: 0.11 V of DC and the source's swing reverse a polar part |
 | CS2 | s2, 0 | 22 µF | Nichicon | UES1H220MPM | bipolar (non-polar) electrolytic, 20%, 50 V | Q2's source bypass (0.29 V DC) |
 | CS3 | s3, k3cm | 22 µF | KEMET | R60DR52205040J | PET film, 5%, 63 V, 27.5 mm (F3103, 2025-11-18; the same part as CPBK) | Q3's source bypass, its bottom on C3's follower (k3cm; 0.29 V DC across it). (2026-12-16, C3: criterion (ii)) +/-5 % is the loosest tolerance that keeps every Clip within 0.5 dB of Clip 0 from 40 Hz up and under +1 dB below 40 Hz, with the summer's C2 at +/-5 % too (DESIGN, C3: the low end); was a UES1H220MPM bipolar electrolytic, +/-20 % |
+| CSD1 | rdv, rdm | 10 nF | TDK | FG28C0G2A103JRT06 | C0G, 5%, 100 V, 5 mm | reverb driver 150 Hz Sallen-Key high-pass, first 10 nF |
+| CSD2 | rdm, rdp | 10 nF | TDK | FG28C0G2A103JRT06 | C0G, 5%, 100 V, 5 mm | reverb driver 150 Hz Sallen-Key high-pass, second 10 nF |
+| CSDG | rdg, 0 | 100 nF | KEMET | R82EC3100AA70J | PET film, 5%, 100 V, 5 mm | reverb driver pre-emphasis 100 nF |
 | CSF * | sf, 0 | 1 µF | KEMET | R82DC4100AA60J | PET film, 5%, 63 V, 5 mm |  |
 | CT | a, tt | 2.5 nF | TDK | FG28C0G2A222JNT00 + FG28C0G2A331JNT06 | C0G, 5%, 100 V | 2.5 nF as 2.2 nF + 330 pF in parallel (2.53 nF, +1.2%) |
 | CTBB | nbf, bsn | 15 nF | KEMET | R82EC2150AA50J | PET film, 5%, 100 V, 5 mm |  |
@@ -321,6 +344,9 @@ outputs are sources; zero-volt sources are probes. None of these is a part as wr
 | RTD1, RTD2 | the Drive stage's +0.7 V gate-return bias: TR-D, a 25-turn trimmer between 48.7k to +15 V and 53.6k to -15 V, set per unit (DESIGN, Calibration; 2026-12-16); the netlist's two legs are the trimmer at its nominal setting (0.7 V) with each resistor |
 | BSHB, BSHBI, BSHBW, CSHB, RSHBX | the bass shelf's op-amp: an OPA2197 half on +18 / -15 V (2026-12-16, the op-amp headroom check; was an OPA2134 on +/-15 V), AC-coupled (v0.5 final), its swing -14.98 / +17.98 V as modelled |
 | BSHP, BSHPI, BSHPW, CSHP, RSHPX, BSHQ, BSHQI, BSHQW, CSHQ, RSHQX | Presence gang B's op-amps: the Baxandall treble stage (SHP, inverting) and the unity inverter after it (SHQ): two OPA2197 halves on +18 / -15 V (2026-12-16, the op-amp headroom check; were one OPA2134PA on +/-15 V) about 0 V (AC-coupled after the bass shelf) |
+| BRD, BRDI, BRDW, CRD, RRDX | HALL reverb driver: half of an OPA2134PA on +/-15 V driving the 9EB3C1B input coil through RRDS (47 ohm) |
+| BRR, BRRI, BRRW, CRR, RRRX | HALL reverb recovery: an OPA1655DR (TI, FET-input single, SOIC-8) on +/-15 V recovering the 9EB3C1B output coil (low noise into high source impedance) |
+| LTKI, RTKI, LTKO, RTKO, VTK | Accutronics Type 9 three-spring reverb tank (9EB3C1B, EXTRA): input coil 127 mH / 58 ohm, output coil 409 mH / 200 ohm, long decay |
 | BK3INV, BK3INVI, BK3INVW, CK3INV, RK3INVX, BK3FOL, BK3FOLI, BK3FOLW, CK3FOL, RK3FOLX | C3's inverter (w = -v_d) and Clip's module's wiper follower (on CS3's bottom): one OPA2197ID on +18 / -15 V |
 | BK3SUM, BK3SUMI, BK3SUMW, CK3SUM, RK3SUMX, BMK, BMKI, BMKW, CMK, RMKX | C3's summer (s = 1/2, into CTBR) and MK, C3's make-up: the x2 ahead of the power amp (RMKF / RMKG 4.99k, the pair ruling; 2026-12-17, R108: K3X2 and the OPA2140 follower gone): the summer an OPA140AID (2026-12-24, R165: its hiss), MK an OPA2197 half, on +18 / -15 V |
 | BJACK | the REC / AMP jacks' divider (19.1k over 1k: a plain 1/20; v0.5 final moved Clip's makeup ahead of the power amp, BMK) and the jack buffer: see EXTRA |
@@ -352,6 +378,7 @@ and "LAUT and SUMME on plain pots".
 | LAUT (RVS, RV1 / RV2, RVM1 / RVM2, RBT) | 3 modules on one shaft (2026-12-15, topology B): a 71.3k P11S (cermet) level module behind RVS (21.3k, 0.1 %), its wiper on a 2.2M P11S mute module's CW lug (specific taper, a land over 2-100 %), and the bass trim's 1M P11S rheostat (LA) | level: the share below the wiper volumeLaw(x) / volumeLaw(1), x the rotation 0..1 (the engine's law: 40 dB exponential to 7.5, easing to -3 dB at 10); mute: pots.laut_mute_share below 0.2 (the 10k mute's ratio into 10k, as a 2.2M track into 100k), 1 above; trim: DESIGN's LA table |
 | SUMME (RMS, RM1 / RM2, RMM1 / RMM2) | 2 P11A modules on one shaft: a 57.5k level module behind RMS (42.2k, 0.1 %), and a 100k mute module (the makeup stage's input bias) | level: the share below the wiper masterLaw(x) / masterLaw(1): LAUT's law to 8.5, then 2.5 easing to 1.2 dB per unit over 8.5..8.75 (-4.79 dB at 10); mute: pots.mute_share |
 | DURCHHANG (RDHA / RDHB in blocks.py) | 1 P11A module, 100k, specific taper: a divider (no switch) | ratio: the PCHIP through Sag 0 / 2.5 / 5 / 7.5 / 10 -> 0 / 0.35 / 0.65 / 0.85 / 1 (pots.sag_frac); at its CCW end the wiper's 2 ohm, 2e-5 of the droop |
+| HALL (RREV2, RREV1A / RREV1B) | 1 off-the-shelf dual-gang 10k linear pot (Alpha RV16 dual B10K, 2 ohm ends) | gang 2 shunts the 499 ohm return feed to ground (2 + 10k x); gang 1 divides rvt -> rvw into RMXR (10k) at SHQ's virtual ground: -120.6 dB off-isolation at 0, natural pseudo-log rise across 0..10 |
 
 ## PRÄSENZ: one shaft of four P11A modules (2026-12-13, plain pots)
 
@@ -536,9 +563,11 @@ the panel, the REC path's cab simulator (designed from the engine's filter targe
 | Protection | 1 | TE Connectivity | YR1B243KCC | 243k, 0.1 %, 1/4 W | P1, the - main reservoir: RP1Y1 |
 | Protection | 1 | TE Connectivity | YR1B10KCC | 10k, 0.1 %, 1/4 W | P1, the - main reservoir: RP1Y2 |
 | Op-amps | 24 | TI | OPA2197ID | dual, 36 V, rail-to-rail in/out, SOIC-8 | 46 halves in 24 packages (two halves a package, packed by rails; 2 spare): VHR/-2.5 V (5): BUF1, BUF3, BUFD, the threshold amp (VTHA), the control amp's glide follower; 18 V (10): BD2, BRF, the makeup's rest (BLMR), the 9 V reference (BLREF), the control amp (BLVC), BLVC's -2.5 V clamp, BLVC's 0 V clamp, Sag's Vr buffer, the limiter gate-rest trim's follower (K1), the lower clamp's difference amp (K1); +18/-15 V (20): the blend's clean follower (BN1), the blend's rest follower (BRB), the blend's Drive inverter (BN2), the blend's pan follower (BN3), the loop's difference amplifier (LPO), the post-loop Sallen-Key (BSK), the limiter's makeup (BLMK), the envelope's follower (BLSB), the detector's half-wave stage (BREC), the detector's summer (BREC), the bass shelf (SHB), Presence gang B's treble stage (SHP), gang B's inverter (SHQ), Clip's output stage (CO), C3's inverter (K3INV), C3's follower (K3FOL), C3's make-up x2 (MK), Sag's transimpedance stage (BTG), Sag's ideal diode (BAS), Sag's reservoir buffer; +/-15 V (11): Clip's drive follower (CLA), CLIP-D's wiper follower (CLW), Clip's return (CLR), CLIP-R's wiper follower (CRW), CLIP-X's wiper stage (CLX), Sag's sense rectifier (BSNS), BSNS's summer, Sag's limiter input stage (BTG), Sag's tail sink (BTG), the LM337's injection (BVN), the LM317's injection (BVP) (bom_parts.py OPAMP_HALVES) |
-| Op-amps | 1 | TI | OPA1655DR | single, FET input, 36 V, 4.3 nV/rtHz at 1 kHz, SOIC-8 | the input follower BUFI on +/-15 V (v0.5): picked for hiss with the guitar's volume at zero (TI SBOS901C: 2.9 nV/rtHz at 10 kHz, 6 fA/rtHz, common-mode 1.9 pF) [XBUFI] |
+| Op-amps | 2 | TI | OPA1655DR | single, FET input, 36 V, 4.3 nV/rtHz at 1 kHz, SOIC-8 | the input follower BUFI and HALL reverb recovery RR on +/-15 V: picked for low noise into high source impedance (TI SBOS901C: 2.9 nV/rtHz at 10 kHz, 6 fA/rtHz, common-mode 1.9 pF) [XBUFI, XRR] |
 | Op-amps | 1 | TI | OPA140AID | single, JFET input, 36 V, 5.8 nV/rtHz at 100 Hz, 5.1 at 1 kHz, SOIC-8 | C3's summer K3SUM on +18 / -15 V (2026-12-24, R165): an OPA2197 half has 10.5 nV/rtHz at 100 Hz, and here the low hiss counted (TI SBOS498F) [XK3SUM] |
-| Op-amps | 6 | TI | OPA2134PA | dual, +/-18 V max, DIP-8 | 12 halves in 6 packages (two halves a package, packed by rails; 0 spare): +/-15 V (12): the LEDs' bias: SUMME-B's follower (SBF), the strings' return follower (SBV), the jack buffer, the cab simulator's high-pass, its inverter, its band-pass 1, its band-pass 2, its summer, its low-pass 1, its low-pass 2, gang C's tilt stage, gang C's inverter (bom_parts.py OPAMP_HALVES) |
+| Op-amps | 7 | TI | OPA2134PA | dual, +/-18 V max, DIP-8 | 13 halves in 7 packages (two halves a package, packed by rails; 1 spare): +/-15 V (13): the LEDs' bias: SUMME-B's follower (SBF), the strings' return follower (SBV), reverb driver (RD), the jack buffer, the cab simulator's high-pass, its inverter, its band-pass 1, its band-pass 2, its summer, its low-pass 1, its low-pass 2, gang C's tilt stage, gang C's inverter (bom_parts.py OPAMP_HALVES) |
+| Reverb | 1 | Accutronics / Belton | 9EB3C1B | Type 9 three-spring (six coupled springs) tank, 16.75 in; input E (600 ohm / 127 mH / 58 ohm DC), output B (2250 ohm / 409 mH / 200 ohm DC), long decay (2.75-4.0 s), insulated input / grounded output | HALL spring tank (Studio Preamp / classic long 3-spring reverb tank; chassis-mounted on rubber grommets) [LTKI, RTKI, LTKO, RTKO, VTK] |
+| Reverb | 2 | Switchcraft | 3501FP | RCA phono jack, panel mount, insulated | internal reverb tank send / return jacks [not in the netlist] |
 | Clip | 1 | TI | LM4040C20ILPR | 2.048 V shunt reference, 0.5%, TO-92 | VSREF: SUMME-B's reference (-2.048 V) [XSUR] |
 | Clip | 1 | Yageo | MFR-25FBF52-10K | 1%, 1/4 W | the LM4040C20's feed from -15 V (1.3 mA) [RSUV] |
 | JFET rests | 3 | Bourns | 3296W-1-104LF | 100k, 25-turn cermet trimmer, +/-10%, 100 ppm/C | TR-Q1, TR-Q2, TR-Q3: the DC return of Q1's, Q2's and Q3's gates, set per unit (DESIGN, Calibration): Q1's drain to 12.89 V, the drops across RD2 and RD3 to 7.99 V / beta [not in the netlist] |
@@ -648,7 +677,7 @@ the panel, the REC path's cab simulator (designed from the engine's filter targe
 | Panel | 1 | Switchcraft | 12A | 1/4 in mono, tip shunt closed until a plug is in | speaker: rated power 24 W at the onset of clipping (19.7 V pk sine into 8 ohm); up to 43 W fully driven (18.6 V rms clipped); speaker 60 W or more (DESIGN "Voice-coil heat at a DC fault"); panel legend beside the jack: SPEAKER 8 OR 16 OHM, NOT 4. 24 W RATED, 43 W FULLY DRIVEN INTO 8 OHM; USE A SPEAKER RATED 60 W OR MORE. (4 ohm: the LM3886 would make about 90 W of heat, more than any heatsink can take from it, and its thermal shutdown would cut the sound in and out.) Its shunt is for the internal reactive speaker load (owed, below); RLD (470 ohm 2 W, below) is fitted permanently either way [not in the netlist] |
 | Panel | 1 | E-Switch | 100SP1T1B1M1QEH | SPDT on-on, 5 A, solder lug | HELL (one pole used: CBR / RBR in or out) [not in the netlist] |
 | Panel | 1 | C&K | 7301SYZQE | 3PDT on-none-on, 5 A, solder lug | TIEF: three contacts in rhythm.py (CS1T's ground leg; the depth network's short; CFBT's short, RFBT) [not in the netlist] |
-| Decoupling | 59 | TDK | FG28X7R1H104KNT06 | 100 nF X7R, 50 V | one per decoupled supply pin, recounted per IC (computed: bom_parts.py SUPPLY_PINS, from the data sheets): 3 OPA2197ID on VHR/-2.5 V x 2; 5 OPA2197ID on 18 V x 1; 10 OPA2197ID on +18/-15 V x 2; 6 OPA2197ID on +/-15 V x 2; 6 OPA2134PA on +/-15 V x 2; 1 OPA1655DR on +/-15 V x 2; 1 OPA140AID on +18/-15 V x 2 [not in the netlist] |
+| Decoupling | 63 | TDK | FG28X7R1H104KNT06 | 100 nF X7R, 50 V | one per decoupled supply pin, recounted per IC (computed: bom_parts.py SUPPLY_PINS, from the data sheets): 3 OPA2197ID on VHR/-2.5 V x 2; 5 OPA2197ID on 18 V x 1; 10 OPA2197ID on +18/-15 V x 2; 6 OPA2197ID on +/-15 V x 2; 7 OPA2134PA on +/-15 V x 2; 2 OPA1655DR on +/-15 V x 2; 1 OPA140AID on +18/-15 V x 2 [not in the netlist] |
 | Decoupling | 6 | Panasonic | EEU-FR1H470 | 47 uF, 50 V | bulk bypass where each rail enters the preamp, Clip and controller sections (2026-12-16: the controller section is gone with ANTRIEB's digital parts; this count is restated with Clip's +/-5 V at conv-clip's merge) [not in the netlist] |
 | Protection | 1 | Vishay | PR02000204700JA100 | 470 ohm, 5 %, 2 W at 70 C ambient (derated linearly above), 500 V, metal film, 0411 (PR01/PR02/PR03 doc. 28729, rev. 08-Jul-2025) | RLD, fitted permanently across the speaker output after the switch: a defined load with no speaker, an open cable or voice coil, or a worn shunt contact (with JJK, below, the jacks stay under their bar with no speaker); 0.74 W at full output (18.6 V rms, 37 % of its rating up to 70 C inside the case), 26 V peak against 500 V |
 | Protection | 1 | InterFET | PN4393 | N-JFET, TO-92, rDS(on) 100 ohm max, VGS(off) -0.5..-3 V, IGSS 0.1 nA max at 20 V, 25 C, V(BR)GSS -40 V (IF35060.R00, December 2018) | JJK, the jacks' mute: drain on the jacks' divider tap (the 1k leg), source to ground, gate on B3's gate node gb3 (the same part as JB3A / JB3B), so the jacks are shorted whenever B3 is engaged; off in playing (null -97 dB or better on the four DIs; DESIGN "The loop-closed mute") [JJK] |

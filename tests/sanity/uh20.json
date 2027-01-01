@@ -25,6 +25,7 @@
   "presence",
   "master",
   "sag",
+  "reverb",
   "clip",
   "drive"
  ],
@@ -36,7 +37,8 @@
   "presence": 5,
   "master": 7.8,
   "drive": 0,
-  "clip": 0
+  "clip": 0,
+  "reverb": 0
  },
  "gain_knobs": [
   "volume",
@@ -59,7 +61,9 @@
    "volume": 8
   }
  },
- "fx_knobs": [],
+ "fx_knobs": [
+  "reverb"
+ ],
  "range_knobs": {
   "sag": {
    "measure": "supply",

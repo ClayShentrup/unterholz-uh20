@@ -10,7 +10,7 @@
 
 namespace {
 // parameter ids, in the order of the `params` list in docs/play/amp.js (the plug-in's parameter order)
-enum Id { VOLUME, DRIVE, TREBLE, MIDDLE, BASS, PRESENCE, CLIP, SAG, MASTER, BRIGHT, SHIFT, OUTPUT, INVOLTS, TRIM, NPARAM };
+enum Id { VOLUME, DRIVE, TREBLE, MIDDLE, BASS, PRESENCE, CLIP, SAG, REVERB, MASTER, BRIGHT, SHIFT, OUTPUT, INVOLTS, TRIM, NPARAM };
 constexpr int kMaxBlock = 4096;
 
 struct Amp {
@@ -48,7 +48,8 @@ EMSCRIPTEN_KEEPALIVE void amp_set_param(Amp* a, int id, double v) {
     switch (id) {
         case VOLUME: p.volume = v; break;     case DRIVE: p.drive = v; break;       case TREBLE: p.treble = v; break;
         case MIDDLE: p.middle = v; break;     case BASS: p.bass = v; break;         case PRESENCE: p.presence = v; break;
-        case CLIP: p.clip = v; break;         case SAG: p.sag = v; break;           case MASTER: p.master = v; break;
+        case CLIP: p.clip = v; break;         case SAG: p.sag = v; break;           case REVERB: p.reverb = v; break;
+        case MASTER: p.master = v; break;
         case BRIGHT: p.bright = v > 0.5; break; case SHIFT: p.shift = v > 0.5; break; case OUTPUT: p.output = v > 0.5 ? 1 : 0; break;
         case INVOLTS: p.inputVolts = v; break; case TRIM: p.trimDb = v; break;
         default: return;
@@ -74,7 +75,7 @@ static double gSaved[NPARAM];
 EMSCRIPTEN_KEEPALIVE double* amp_saved() { return gSaved; }
 EMSCRIPTEN_KEEPALIVE int amp_state_version() { return uh20::migrate::kStateVersion; }
 EMSCRIPTEN_KEEPALIVE void amp_migrate(int version) {
-    static constexpr const char* ids[NPARAM] = {"volume", "drive", "treble", "middle", "bass", "presence", "clip", "sag", "master", "bright", "shift", "output", "involts", "trim"};
+    static constexpr const char* ids[NPARAM] = {"volume", "drive", "treble", "middle", "bass", "presence", "clip", "sag", "reverb", "master", "bright", "shift", "output", "involts", "trim"};
     double* v = gSaved;
     for (int i = 0; i < NPARAM; ++i) v[i] = uh20::migrate::apply(ids[i], version, v[i]);
     if (version >= 5) return;
