@@ -542,5 +542,93 @@ int main(int argc, char** argv) {
         const double v0 = e.vt3; for (int i = 0; i < (int)(0.2417 * e.FSI); ++i) e.amp(0);
         check(hard < -1e-4 && v0 > 3e-5 && std::abs(e.vt3 / v0 - std::exp(-1.0)) < 0.05, "Q3's trimmer node charges with a hard note and lets go in 0.24 s", "%.3f of its charge left after one time constant (e^-1 = %.3f)", e.vt3 / v0, std::exp(-1.0));
     }
+    // (v0.6) HALL analog spring reverb (Accutronics 9EB3C1B): dry bypass parity, monotonic spring tail, click-free 0 <-> 10 glides,
+    // multi-rate stability (8 kHz - 192 kHz), and NaN-poisoning guard recovery
+    std::printf("HALL spring reverb\n");
+    {
+        const auto burst = [&] {
+            std::vector<float> s((size_t)(2.2 * FS), 0.f);
+            auto pl = plucks(0.35, 0.35);
+            for (size_t i = 0; i < pl.size(); ++i) s[i] = pl[i];
+            return s;
+        }();
+        Params p0;
+        const Out o0 = render(p0, burst);
+        double prevTail = 0.0;
+        bool monoOk = true;
+        double tail5 = 0.0, tail10 = 0.0, late10 = 0.0;
+        for (double h : {2.5, 5.0, 7.5, 10.0}) {
+            Params ph = p0; ph.reverb = h;
+            const Out oh = render(ph, burst);
+            const double t = rms(oh.L, (size_t)(0.6 * FS), (size_t)(1.1 * FS));
+            if (!(t > prevTail * 1.25)) monoOk = false;
+            prevTail = t;
+            if (h == 5.0) tail5 = t;
+            if (h == 10.0) { tail10 = t; late10 = rms(oh.L, (size_t)(1.6 * FS), (size_t)(2.1 * FS)); }
+        }
+        const double tail0 = rms(o0.L, (size_t)(0.6 * FS), (size_t)(1.1 * FS));
+        check(monoOk && db((tail5 * tail5) / (tail0 * tail0 + 1e-30)) > 20.0 && db((late10 * late10) / (tail10 * tail10 + 1e-30)) < -10.0,
+              "HALL 2.5..10 adds monotonic decaying spring tail", "tail10=%.1f dBFS, 1s decay=%.1f dB", db(tail10 * tail10), db((late10 * late10) / (tail10 * tail10 + 1e-30)));
+
+        // click-free 0 -> 0.1, 0 -> 10, 10 -> 0 in silence and on 440 Hz tone
+        auto glidePeakSil = [&](double a, double b) {
+            Engine e; Params p; p.reverb = a; start(e, p);
+            double pk = 0.0;
+            for (int i = 0; i < (int)(0.4 * FS); ++i) {
+                if (i == (int)(0.1 * FS)) { p.reverb = b; e.setParams(p); }
+                const double y = e.tick(0.0);
+                if (i >= (int)(0.09 * FS)) pk = std::max(pk, std::abs(y));
+            }
+            return pk;
+        };
+        const double silPk = std::max({glidePeakSil(0.0, 0.1), glidePeakSil(0.0, 10.0), glidePeakSil(10.0, 0.0)});
+        check(silPk < 1e-6, "HALL 0 <-> 10 glides silently in silence", "%.1e peak (limit %.0e)", silPk, 1e-6);
+
+        auto glideD2Tone = [&](double a, double b) {
+            Engine e; Params p; p.reverb = a; start(e, p);
+            const auto s = sine(440.0, -16.0, 0.6);
+            std::vector<double> y(s.size());
+            for (size_t i = 0; i < s.size(); ++i) {
+                if (i == (size_t)(0.3 * FS)) { p.reverb = b; e.setParams(p); }
+                y[i] = e.tick(s[i]);
+            }
+            double base = 0.0, move = 0.0;
+            for (size_t i = (size_t)(0.15 * FS); i < (size_t)(0.29 * FS); ++i) base = std::max(base, std::abs(y[i] - 2 * y[i - 1] + y[i - 2]));
+            for (size_t i = (size_t)(0.295 * FS); i < (size_t)(0.35 * FS); ++i) move = std::max(move, std::abs(y[i] - 2 * y[i - 1] + y[i - 2]));
+            return move / std::max(base, 1e-12);
+        };
+        const double toneRatio = std::max({glideD2Tone(0.0, 0.1), glideD2Tone(0.0, 10.0), glideD2Tone(10.0, 0.0)});
+        check(toneRatio < 2.0, "HALL 0 <-> 10 glides click-free on a ringing tone", "%.2fx step (limit %.1f)", toneRatio, 2.0);
+
+        // multi-rate stability & finite tail across 8 kHz - 192 kHz
+        int badRates = 0;
+        for (double r : {8000.0, 16000.0, 22050.0, 32000.0, 44100.0, 48000.0, 88200.0, 96000.0, 192000.0}) {
+            Engine e; Params p; p.reverb = 7.0; e.setParams(p); e.prepare(r);
+            double tailE = 0.0; int tailN = 0; bool ok = true;
+            const int N = (int)(0.45 * r), endBurst = (int)(0.12 * r), tStart = (int)(0.22 * r);
+            for (int i = 0; i < N; ++i) {
+                const double x = i < endBurst ? 0.2 * std::sin(2 * kPi * 220.0 * i / r) : 0.0;
+                const double y = e.tick(x);
+                if (!std::isfinite(y)) ok = false;
+                if (i >= tStart) { tailE += y * y; ++tailN; }
+            }
+            if (!ok || e.guardTrips() != 0 || std::sqrt(tailE / std::max(1, tailN)) < 1e-3) ++badRates;
+        }
+        check(badRates == 0, "HALL stays finite with spring tail across 8-192 kHz", "%.0f rate(s) failed (limit %.0f)", badRates, 0);
+
+        // NaN poisoning inside springRev triggers guard and recovers cleanly
+        {
+            const double NaN = std::numeric_limits<double>::quiet_NaN();
+            Engine e; Params p; p.reverb = 6.0; start(e, p);
+            const auto x = plucks(0.8);
+            int trips = 0, nonfin = 0;
+            for (size_t i = 0; i < x.size(); ++i) {
+                if (i == (size_t)(0.2 * FS)) { trips = e.guardTrips(); e.springRev.crvVc_ = NaN; }
+                const double y = e.tick(x[i]);
+                if (!std::isfinite(y)) ++nonfin;
+            }
+            check((e.guardTrips() - trips) >= 1 && nonfin == 0, "HALL NaN state triggers guard and stays finite", "%.0f trip(s), %.0f non-finite", (double)(e.guardTrips() - trips), (double)nonfin);
+        }
+    }
     return failures ? 1 : 0;
 }

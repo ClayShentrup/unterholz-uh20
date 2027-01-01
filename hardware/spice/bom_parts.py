@@ -203,6 +203,24 @@ PARTS = {
     "RPW2": (P11, "(the same module)", "", "gang B's module, wiper to the output end"),
     "RP3": yr1("47K5", "47.5k", "the wiper's resistor to the treble capacitor"), "CP": ("KEMET", "C317C122F2G5TA", "C0G (GoldMax 300), 1%, 200 V, 5.08 mm (sheet C1049)", "the treble capacitor, 1.2 nF, to the inverting input"),
     "RPI1": yr1("10K", "10.0k", "the unity inverter's input"), "RPI2": yr1("10K", "10.0k", "the unity inverter's feedback"),
+    # ---- HALL: analog three-spring reverb (Accutronics 9EB3C1B, OPA2134 driver RD, OPA1655 recovery RR, dual B10K pot -> SHQ pvi)
+    "RDV1": mfr("10K", "HALL reverb send divider from SHP (pbx), top"), "RDV2": mfr("7K5", "HALL reverb send divider, bottom"),
+    "CSD1": fg("FG28C0G2A103JRT06", "reverb driver 150 Hz Sallen-Key high-pass, first 10 nF"), "CSD2": fg("FG28C0G2A103JRT06", "reverb driver 150 Hz Sallen-Key high-pass, second 10 nF"),
+    "RSD1": mfr("68K1", "reverb driver Sallen-Key high-pass feedback leg"), "RSD2": mfr("158K", "reverb driver Sallen-Key high-pass ground leg"),
+    "RSDF": mfr("3K32", "reverb driver pre-emphasis feedback"), "RSDG": mfr("1K", "reverb driver pre-emphasis gain leg"),
+    "CSDG": r82("R82EC3100AA70J", 100, "reverb driver pre-emphasis 100 nF"),
+    "RRDS": mfr("47R", "reverb driver build-out into 9EB3C1B input coil (127 mH / 58 ohm)"),
+    "RRLD": mfr("332K", "reverb tank output coil load (409 mH / 200 ohm)"),
+    "RRG": mfr("110R", "reverb recovery (OPA1655) gain leg to ground"),
+    "RRF": mfr("8K45", "reverb recovery de-emphasis upper pole"), "CRF": fg("FG28C0G2A272JNT06", "reverb recovery de-emphasis upper pole, 2.7 nF"),
+    "RRL": mfr("35K7", "reverb recovery de-emphasis lower pole"), "CRL": r82("R82EC2120AA50J", 100, "reverb recovery de-emphasis lower pole, 12 nF"),
+    "CRV": mkp4("MKP4D044706D00", "13 x 24 x 31.5 mm, 27.5 mm pitch", "reverb recovery output coupling, 4.7 uF"),
+    "RREVS": mfr("499R", "reverb return series resistor ahead of dual-gang HALL pot"),
+    "RREV2": ("Alpha (Taiwan)", "RV16AF-10-15R1-B10K (dual gang B10K)", "16 mm dual-gang conductive/carbon pot, 10k linear (taper B), 20 %, 2 ohm ends", "HALL pot gang 2: shunts reverb return node (rvt) to ground at HALL = 0 (-120.6 dB off-isolation with gang 1)"),
+    "RREV1A": ("Alpha (Taiwan)", "(the same dual-gang pot)", "", "HALL pot gang 1: top lug (rvt) to wiper (rvw)"),
+    "RREV1B": ("Alpha (Taiwan)", "(the same dual-gang pot)", "", "HALL pot gang 1: wiper (rvw) to ground"),
+    "RREVP": mfr("1M", "HALL wiper pull-down to ground (keeps wiper referenced if pot opens)"),
+    "RMXR": yr1("10K", "10.0k", "reverb return mix resistor into SHQ's virtual ground (pvi), unity with RPI2"),
     # ---- Master and the pair
     "RTH3": mfr("4K7"), "C4": r82("R82DC4100AA60J", 63, "11.9 V DC"), "R4": mfr("4K7"),
     "RMS": ("TE Connectivity (Neohm)", "YR1B42K2CC", "42.2k, 0.1%, 15 ppm, 1/4 W (sold by Arrow and RS)", "ahead of SUMME's level module's top lug (as RVS); 29.4k until its table was eased at the top (2026-12-24)"),
@@ -296,6 +314,9 @@ MODEL_ONLY = [
     (("RTD1", "RTD2"), "the Drive stage's +0.7 V gate-return bias: TR-D, a 25-turn trimmer between 48.7k to +15 V and 53.6k to -15 V, set per unit (DESIGN, Calibration; 2026-12-16); the netlist's two legs are the trimmer at its nominal setting (0.7 V) with each resistor"),
     (_M("SHB"), "the bass shelf's op-amp: an OPA2197 half on +18 / -15 V (2026-12-16, the op-amp headroom check; was an OPA2134 on +/-15 V), AC-coupled (v0.5 final), its swing -14.98 / +17.98 V as modelled"),
     (_M("SHP") + _M("SHQ"), "Presence gang B's op-amps: the Baxandall treble stage (SHP, inverting) and the unity inverter after it (SHQ): two OPA2197 halves on +18 / -15 V (2026-12-16, the op-amp headroom check; were one OPA2134PA on +/-15 V) about 0 V (AC-coupled after the bass shelf)"),
+    (_M("RD"), "HALL reverb driver: half of an OPA2134PA on +/-15 V driving the 9EB3C1B input coil through RRDS (47 ohm)"),
+    (_M("RR"), "HALL reverb recovery: an OPA1655DR (TI, FET-input single, SOIC-8) on +/-15 V recovering the 9EB3C1B output coil (low noise into high source impedance)"),
+    (("LTKI", "RTKI", "LTKO", "RTKO", "VTK"), "Accutronics Type 9 three-spring reverb tank (9EB3C1B, EXTRA): input coil 127 mH / 58 ohm, output coil 409 mH / 200 ohm, long decay"),
     (_M("K3INV") + _M("K3FOL"), "C3's inverter (w = -v_d) and Clip's module's wiper follower (on CS3's bottom): one OPA2197ID on +18 / -15 V"),
     (_M("K3SUM") + _M("MK"), "C3's summer (s = 1/2, into CTBR) and MK, C3's make-up: the x2 ahead of the power amp (RMKF / RMKG 4.99k, the pair ruling; 2026-12-17, R108: K3X2 and the OPA2140 follower gone): the summer an OPA140AID (2026-12-24, R165: its hiss), MK an OPA2197 half, on +18 / -15 V"),
     (("BJACK",), "the REC / AMP jacks' divider (19.1k over 1k: a plain 1/20; v0.5 final moved Clip's makeup ahead of the power amp, BMK) and the jack buffer: see EXTRA"),
@@ -333,7 +354,7 @@ OPAMP_HALVES = [
                                             "Sag's sense rectifier (BSNS)", "BSNS's summer", "Sag's limiter input stage (BTG)", "Sag's tail sink (BTG)",
                                             "the LM337's injection (BVN)", "the LM317's injection (BVP)")],
     # OPA2134PA (the Op-amps row)
-    *[("OPA2134PA", "+/-15", n) for n in ("the LEDs' bias: SUMME-B's follower (SBF)", "the strings' return follower (SBV)", "the jack buffer", "the cab simulator's high-pass", "its inverter",
+    *[("OPA2134PA", "+/-15", n) for n in ("the LEDs' bias: SUMME-B's follower (SBF)", "the strings' return follower (SBV)", "reverb driver (RD)", "the jack buffer", "the cab simulator's high-pass", "its inverter",
                                             "its band-pass 1", "its band-pass 2", "its summer", "its low-pass 1", "its low-pass 2",
                                             "gang C's tilt stage", "gang C's inverter")],
 ]
@@ -357,7 +378,7 @@ SUPPLY_PINS = {
 }
 # the other ICs with supply pins: (part, rails, quantity, which); the op-amps come from OPAMP_HALVES
 SUPPLIED_ICS = [
-    ("OPA1655DR", "+/-15", 1, "the input follower (BUFI)"),
+    ("OPA1655DR", "+/-15", 2, "the input follower (BUFI) and HALL reverb recovery (RR)"),
     ("OPA140AID", "+18/-15", 1, "C3's summer (K3SUM)"),
 ]
 def decoupling():
@@ -513,9 +534,12 @@ EXTRA = [
     ("Protection", 1, "TE Connectivity", "YR1B10KCC", "10k, 0.1 %, 1/4 W", "P1, the - main reservoir: RP1Y2"),
     # ---- op-amp packages (halves counted from rhythm.py's stages and DESIGN; see MODEL_ONLY)
     opamp_row("Op-amps", "OPA2197ID", "TI", "dual, 36 V, rail-to-rail in/out, SOIC-8"),
-    ("Op-amps", 1, "TI", "OPA1655DR", "single, FET input, 36 V, 4.3 nV/rtHz at 1 kHz, SOIC-8", "the input follower BUFI on +/-15 V (v0.5): picked for hiss with the guitar's volume at zero (TI SBOS901C: 2.9 nV/rtHz at 10 kHz, 6 fA/rtHz, common-mode 1.9 pF) [XBUFI]"),
+    ("Op-amps", 2, "TI", "OPA1655DR", "single, FET input, 36 V, 4.3 nV/rtHz at 1 kHz, SOIC-8", "the input follower BUFI and HALL reverb recovery RR on +/-15 V: picked for low noise into high source impedance (TI SBOS901C: 2.9 nV/rtHz at 10 kHz, 6 fA/rtHz, common-mode 1.9 pF) [XBUFI, XRR]"),
     ("Op-amps", 1, "TI", "OPA140AID", "single, JFET input, 36 V, 5.8 nV/rtHz at 100 Hz, 5.1 at 1 kHz, SOIC-8", "C3's summer K3SUM on +18 / -15 V (2026-12-24, R165): an OPA2197 half has 10.5 nV/rtHz at 100 Hz, and here the low hiss counted (TI SBOS498F) [XK3SUM]"),
     opamp_row("Op-amps", "OPA2134PA", "TI", "dual, +/-18 V max, DIP-8"),
+    # ---- HALL analog spring reverb tank
+    ("Reverb", 1, "Accutronics / Belton", "9EB3C1B", "Type 9 three-spring (six coupled springs) tank, 16.75 in; input E (600 ohm / 127 mH / 58 ohm DC), output B (2250 ohm / 409 mH / 200 ohm DC), long decay (2.75-4.0 s), insulated input / grounded output", "HALL spring tank (Studio Preamp / classic long 3-spring reverb tank; chassis-mounted on rubber grommets) [LTKI, RTKI, LTKO, RTKO, VTK]"),
+    ("Reverb", 2, "Switchcraft", "3501FP", "RCA phono jack, panel mount, insulated", "internal reverb tank send / return jacks [not in the netlist]"),
     # ---- Clip's off-netlist parts
     ("Clip", 1, "TI", "LM4040C20ILPR", "2.048 V shunt reference, 0.5%, TO-92", "VSREF: SUMME-B's reference (-2.048 V) [XSUR]"),
     ("Clip", 1, Y, "MFR-25FBF52-10K", "1%, 1/4 W", "the LM4040C20's feed from -15 V (1.3 mA) [RSUV]"),

@@ -25,7 +25,7 @@ private:
     juce::String label, sub;
 };
 
-// the 900 x 338 front panel
+// the 990 x 338 front panel
 class Panel : public juce::Component, private juce::AudioProcessorValueTreeState::Listener, private juce::AsyncUpdater {
 public:
     explicit Panel(juce::AudioProcessorValueTreeState& state);
@@ -34,7 +34,7 @@ public:
     void resized() override;
     void mouseEnter(const juce::MouseEvent& e) override;
     void mouseExit(const juce::MouseEvent& e) override;
-    static constexpr int W = 900, H = 338;
+    static constexpr int W = 990, H = 338;
 private:
     juce::AudioProcessorValueTreeState& apvts;
     KnobLook look;
@@ -42,7 +42,7 @@ private:
     std::vector<Knob> knobs;
     std::vector<std::unique_ptr<Switch>> switches;
     juce::String help;
-    static int knobX(int i) { return 56 + i * 90 + (i >= 6 ? 14 : 0); }
+    static int knobX(int i) { return 56 + i * 90 + (i >= 6 ? 14 : 0) + (i >= 9 ? 14 : 0); }
     void parameterChanged(const juce::String&, float) override { triggerAsyncUpdate(); }
     void handleAsyncUpdate() override { repaint(); }
     float value(const char* id) const { return apvts.getRawParameterValue(id)->load(); }

@@ -108,6 +108,28 @@ def presence_shelf(pres, kn=None):
             f"RPA1 b3c pvg {P['b_ra']:.6g}\nRPA2 pbx pvg {P['b_ra']:.6g}\nRPW1 b3c pw {P['rend'] + a * P['b_p']:.6g}\nRPW2 pw pbx {P['rend'] + (1 - a) * P['b_p']:.6g}\n"
             f"RP3 pw pwc {P['b_r3']:.6g}\nCP pwc pvg {P['b_c']:.6g}\n{opamp('SHP', '0', 'V(pvg)', 'pbx', aol.gbw(OPA), OPA['sr'], -14.98, 17.98, 0.25)}\n"
             f"RPI1 pbx pvi 10k\nRPI2 b3s pvi 10k\n{opamp('SHQ', '0', 'V(pvi)', 'b3s', aol.gbw(OPA), OPA['sr'], -14.98, 17.98, 0.25)}")
+def reverb_circuit(reverb, kn=None):
+    """HALL (v0.6): analog three-spring reverb (Accutronics 9EB3C1B) tapped from SHP's output (pbx) and summed into SHQ's virtual
+    ground (pvi) through RMXR (10k), ahead of SUMME so both REC and AMP hear it and dry polarity matches without an extra stage.
+    Send: 10k / 7.5k divider into a 150 Hz Sallen-Key high-pass (10 nF x2, 68.1k, 158k) and OPA2134 driver (RD, +/-15 V) with
+    pre-emphasis (3.32k, 1.0k, 100 nF) driving the 127 mH / 58 ohm input coil via 47 ohm (RRDS). Recovery: 409 mH / 200 ohm output
+    coil into 332k (RRLD) and OPA1655 (RR, +/-15 V) with matching de-emphasis (110 ohm, 8.45k || 2.7 nF + 35.7k || 12 nF).
+    Return: 4.7 uF (CRV) + 499 ohm (RREVS) into a dual-gang 10k linear HALL pot (gang 2 shunting rvt to ground, gang 1 dividing
+    rvt -> rvw; -120.6 dB off-isolation at HALL = 0) and RMXR = 10k into pvi."""
+    x = min(max(float(reverb) / 10.0, 0.0), 1.0)
+    r2 = 2.0 + x * 10e3
+    r1a = 2.0 + (1.0 - x) * 10e3
+    r1b = 2.0 + x * 10e3
+    return (f"* HALL (spring reverb, knob {float(reverb):.4g}: Accutronics 9EB3C1B, OPA2134 driver RD, OPA1655 recovery RR, dual B10K pot -> SHQ pvi)\n"
+            f"RDV1 pbx rdv 10k\nRDV2 rdv 0 7.5k\nCSD1 rdv rdm 10n\nCSD2 rdm rdp 10n\nRSD1 rdm rdn 68.1k\nRSD2 rdp 0 158k\n"
+            f"RSDF rdo rdn 3.32k\nRSDG rdn rdg 1k\nCSDG rdg 0 100n\n"
+            f"{opamp('RD', 'rdp', 'V(rdn)', 'rdo', aol.gbw(OPA2134), OPA2134['sr'], -14.5, 14.5, 0.5, None, kn)}\n"
+            f"RRDS rdo tki 47\nLTKI tki tkia 127m\nRTKI tkia 0 58\n"
+            f"VTK tke 0 DC 0\nLTKO tke tkoa 409m\nRTKO tkoa rrp 200\nRRLD rrp 0 332k\n"
+            f"RRG rrn 0 110\nRRF rro rrm 8.45k\nCRF rro rrm 2.7n\nRRL rrm rrn 35.7k\nCRL rrm rrn 12n\n"
+            f"{opamp('RR', 'rrp', 'V(rrn)', 'rro', aol.gbw(OPA1655), OPA1655['sr'], -14.5, 14.5, 0.5, None, kn)}\n"
+            f"CRV rro rvc 4.7u\nRREVS rvc rvt 499\n"
+            f"RREV2 rvt 0 {r2:.6g}\nRREV1A rvt rvw {r1a:.6g}\nRREV1B rvw 0 {r1b:.6g}\nRREVP rvw 0 1Meg\nRMXR rvw pvi 10k")
 def srail(x, lo, hi, k):
     """the engine's softRail as an ngspice expression: x (a V(node)) itself up to k from a limit, then an exponential approach to it
     (an output stage saturating smoothly, as the engine's buf() (k 0.25 V) and LM3886 (k 1 V) do; a hard clamp aliased)"""
@@ -172,6 +194,8 @@ OPX_STAGES = {
     "INP": ("OPA197X", "vcc15", "vee15"),   # +/-15 V: Clip's modules and their rest; Sag's sense rectifier, limiter input, tail sink and injections
     "SBF": ("OPA2134", "vcc15", "vee15"),
     "SBV": ("OPA2134", "vcc15", "vee15"),   # the LEDs' bias followers, one OPA2134 on +/-15 V
+    "RD": ("OPA2134", "vcc15", "vee15"),    # HALL spring reverb driver (OPA2134 half on +/-15 V)
+    "RR": ("OPA1655X", "vcc15", "vee15"),   # HALL spring reverb recovery (OPA1655DR on +/-15 V)
 }
 # (2026-12-23) every op-amp stage of the netlist is listed: with opx(kn) a stage missing here stops the build (opamp()), so a new stage
 # cannot stay on constant rails in a power-event netlist unseen. The macros-only build (discrete=0) keeps ideal sources for the blocks
@@ -734,7 +758,7 @@ def pwl_source(amp, kn):
             f"AIN %v([in]) PWLSRC\n.model PWLSRC filesource (file=\"{inc}\" amploffset=[0] amplscale=[1] timeoffset=0 timescale=1 timerelative=false amplstep=false)")
 # (2026-12-15) every knob name the netlist reads; netlist() refuses any other, so a misspelt knob (clip= for jubilee=) fails loudly
 #   instead of leaving the default in place. A branch that adds a knob adds its name here.
-KNOBS = {"volume", "treble", "middle", "bass", "presence", "jubilee", "master", "drive", "sag", "bright", "level1", "ac", "burst",
+KNOBS = {"volume", "treble", "middle", "bass", "presence", "jubilee", "master", "drive", "sag", "reverb", "bright", "level1", "ac", "burst",
          "discrete", "dvb", "tq1", "tq2", "tq3", "esag", "fbdc", "freq", "ideal", "klu", "protect", "pwl", "pwl_inc", "pwl_rate", "pwl_t0", "rin", "sag1", "shift",
          "smooth", "supply", "temp", "tend", "tstart", "tstep", "turn", "_ctl", "_seed", "_noseed", "_drive_knob", "opx",
          "corner", "lm3886q", "live", "sig", "fault", "outsig",   # (2026-12-17) the builder's corner and events (netlist())
@@ -921,6 +945,7 @@ CS3 s3 k3cm 22u
 * (v0.5 final) Clip's makeup stage sits between the Master network and the pair (makeup(), the firmware's post_db)
 {bass_shelf(kn["bass"])}
 {presence_shelf(pres, kn)}
+{reverb_circuit(kn.get("reverb", 0), kn)}
 * (2026-12-17, R108) K3X2 gone: the Presence stage's output (half level) straight into SUMME's network
 RTH3 b3s d3b 4.7k
 C4 d3b a4 1u

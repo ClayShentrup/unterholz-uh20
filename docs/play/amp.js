@@ -39,6 +39,8 @@ export const amp = {
       help: "CLIP: a character knob. Gain sets how much distortion there is; Clip changes how it is made, at the same amount and the same level: from the JFET stages' soft squash at 0 to asymmetric red-LED clipping at 10 (a tighter, squarer, more aggressive edge). Little to change at clean settings. The diode-clipping idea of Marshall's JCM800 2205/2210 (1982) and Silver Jubilee 2555 (1987, LEDs). 0 = off." },
     { key: 'sag', cli: 'sag', label: 'DURCHHANG', sub: 'sag', accent: true, min: 0, max: 10, step: 0.1, def: 0, fmt: one,
       help: "DURCHHANG (sag): the power section's supply gives way when you dig in, as a real one does: it droops over a few tens of milliseconds and comes back over about 100 ms as you ease off. A harder pick against a softer body, earlier breakup and a longer tail, most at high SUMME; 10 is a brown-out, 2.5 dB quieter at the default settings and up to 6 dB with everything loud; it never swells back." },
+    { key: 'reverb', cli: 'reverb', label: 'HALL', sub: 'reverb', accent: true, min: 0, max: 10, step: 0.1, def: 0, fmt: one,
+      help: 'HALL (reverb): an Accutronics Type 9 three-spring reverb tank (9EB3C1B) tapped after the preamp and summed ahead of SUMME so both REC and AMP hear it. 0 = off; 2-4 = subtle room and studio halo; 5-7 = lush classic spring reverb; 8-10 = deep drenched wash.' },
     { key: 'master', cli: 'master', label: 'SUMME', sub: 'master', min: 0, max: 10, step: 0.1, def: 7.8, fmt: one,
       help: 'SUMME (master): level into the power stage. 7.8 = the studio clean tone; higher = more power-amp crunch and compression.' },
     { key: 'bright', cli: 'bright', label: 'HELL', sub: 'bright', kind: 'toggle', min: 0, max: 1, step: 1, def: 0,
@@ -58,12 +60,12 @@ export const amp = {
 
   // shared links: v0.5 changed what the knobs' numbers mean, so its links carry v=5 (the plug-in's stateVersion). One without it is from v0.4.x,
   // where a knob the link doesn't name stood at these defaults; it opens at the settings that sound like it did (source/dsp/UH20Migrate.h)
-  saved: { version: 5, before: 4, defaults: { volume: 5, drive: 0, treble: 3, middle: 7, bass: 5, presence: 5, clip: 0, sag: 0, master: 6.5, bright: 0, shift: 0, output: 0, trim: 0 } },
+  saved: { version: 5, before: 4, defaults: { volume: 5, drive: 0, treble: 3, middle: 7, bass: 5, presence: 5, clip: 0, sag: 0, reverb: 0, master: 6.5, bright: 0, shift: 0, output: 0, trim: 0 } },
 
   // the plug-in's panel: one row of knobs in its three sections (the switches sit under them)
   layout: [
     [ { title: 'VORSTUFE / preamp', keys: ['volume', 'drive', 'treble', 'middle', 'bass', 'presence'] },
-      { title: 'CHARAKTER', keys: ['clip', 'sag'] }, { title: 'AUSGANG', keys: ['master'], align: 'end' } ],
+      { title: 'CHARAKTER', keys: ['clip', 'sag', 'reverb'] }, { title: 'AUSGANG', keys: ['master'], align: 'end' } ],
   ],
   // the plug-in has no presets
   presets: [],
